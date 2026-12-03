@@ -24,11 +24,12 @@
   --el-color-primary-light-8: #d3e0fb;
   --el-color-primary-light-9: var(--color-primary-soft); /* soft 选中底 */
 
-  /* 语义色（旧 success/warning/danger 三件套） */
-  --el-color-success: #10b981;
-  --el-color-warning: #f59e0b;
-  --el-color-danger: #ef4444;
-  --el-color-error: #ef4444;
+  /* 语义色（旧 success/warning/danger 三件套）——2026-12-03 企业级主题收敛：
+     改引 --color-* 令牌（tokens.scss 单源），知识页子树随全站同值、暗态跟随翻暗 */
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger: var(--color-danger);
+  --el-color-error: var(--color-danger);
 
   /* 中性（旧 ink/border/bg）——T4 暗态令牌层：改引 --color-* 令牌（亮值与
      原字面量逐一同值 → 亮态零改动；html.dark 下随令牌翻暗。本块挂在
