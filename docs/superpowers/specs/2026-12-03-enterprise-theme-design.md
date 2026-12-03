@@ -39,6 +39,14 @@
 
 `--el-color-error` 全系与 danger 同步（现有桥接关系不变，改 danger 值即联动）。
 
+### 1.6 双源同步（tailwind.css @theme）
+
+项目令牌是**有意的同名双源**：`tokens.scss :root`（无 @layer，级联压过）为运行时真源；`src/style/tailwind.css` 的 `@theme` 块管 Tailwind utility 注册，注释已约定「同名双源，两处都要覆盖」。本规格所有改动在两个文件**同批同值**落地：
+
+- `@theme` 语义九值（L68-75）：success/warning/danger 各 base/soft/text
+- `@theme` 面值（L80/L82）：`--color-bg`、`--color-border`
+- `@theme` 的 `--color-fill`（=var(--color-neutral-soft) 引用）自动跟随，无需改
+
 ### 1.3 暗态分支（`html.dark` 块，只换值不动结构）
 
 | Token | 现值 | 新值 |
@@ -87,8 +95,8 @@ primary 系暗态（`#93b4f5` 等）不动。暗态画布（`#1a1a1a` 系）不�
 
 ### 2.3 全站细节加固
 
-- **el-table 表头**统一 `#f8fafc` 微灰底（全局样式一处；数据映射页已有的同款就地收敛到全局，删除页内重复定义）
-- **空态 / 引用块 / 代码块**底色 `#f8fafc`（白卡内的呼吸层次）
+- **el-table 表头**统一走 `var(--color-fill)`（亮 #f1f5f9 / 暗自动跟随）：`ruoyi.scss` 现硬编码 `#f8f8f9 !important` 就地 token 化（全局一处）；数据映射页页内 `:deep(.map-defs-table th)` 重复定义删除收敛（规格初稿写 #f8fafc 字面值，自检修正为 token——暗态跟随必须走引用）
+- **引用块**（审核行卡的引文 `<p>` 三处）底色 `var(--color-fill)` + 圆角内边距——白卡内的呼吸层次，暗态自动跟随。空态与代码块当前无具体站点，不做（YAGNI，规格初稿措辞收窄）
 - 其余壳层（侧栏/顶栏/tags-view/面包屑）**零改动**
 
 ## 3 回归与验证
