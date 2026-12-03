@@ -465,6 +465,25 @@ html.dark {
   --notice-tag-announce-color: #68d391;
 }
 
+/* danger plain/text/link：浅底配深字档（theme.scss 徽章契约 ≥4.5:1——EP 默认
+   用主色档 3.79 不达标）；悬停保持浅底语义不变实底红（2026-12-03 企业级主题收敛：
+   实底红回归告警稀缺，仅悬停闪现也算滥用）。
+   注意：上面 304 行的 primary plain 覆盖在 html.dark 块内（仅暗态生效），danger
+   这段必须亮暗两态都生效，故落本文件顶层——本文件经 index.scss 在 EP css 之后
+   装配（main.ts 引入序），等特异性（0,2,0）靠后序胜出，全局覆盖两页两种主题。 */
+.el-button--danger.is-plain,
+.el-button--danger.is-text,
+.el-button--danger.is-link {
+  --el-button-text-color: var(--color-danger-text);
+  --el-button-hover-text-color: var(--color-danger-text);
+  --el-button-hover-bg-color: var(--el-color-danger-light-8);
+  --el-button-hover-border-color: var(--el-color-danger-light-5);
+
+  &.is-disabled {
+    --el-button-text-color: var(--el-color-danger-light-5);
+  }
+}
+
 .notice-detail-drawer {
   .notice-content {
     color: var(--el-text-color-regular) !important;
