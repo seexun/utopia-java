@@ -150,7 +150,7 @@ function DailyBars(props: { days: ReviewSummary["decided"]["daily"] }) {
    数据依旧全来自 GET /review/summary，这里只画不算。 */
 import ChevronDownIcon from "~icons/lucide/chevron-down";
 
-/** KPI 概览条：四个数一行扫完。超 14 天未处理的量染红（国内 B 端告警档） */
+/** KPI 概览条：四个数一行扫完。常规计数墨色，超限才给警示（红=稀缺告警资源） */
 export const ReviewKpiBar = defineComponent({
   name: "ReviewKpiBar",
   props: {
@@ -179,16 +179,12 @@ export const ReviewKpiBar = defineComponent({
       ).length;
       const decided30 = props.summary.decided?.last_30d?.total ?? 0;
       const items = [
-        {
-          value: waitingTotal,
-          label: S.review.kpiWaiting,
-          cls: waitingTotal > 0 ? "text-primary" : "text-ink"
-        },
+        { value: waitingTotal, label: S.review.kpiWaiting, cls: "text-ink" },
         { value: decided30, label: S.review.kpiDone30, cls: "text-ink" },
         {
           value: oldest,
           label: S.review.kpiOldest,
-          cls: oldest >= 14 ? "text-danger" : "text-ink"
+          cls: oldest >= 14 ? "text-warning" : "text-ink"
         },
         {
           value: highRisk,

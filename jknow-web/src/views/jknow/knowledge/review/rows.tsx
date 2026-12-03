@@ -319,6 +319,7 @@ export const PendingFactRow = defineComponent({
             {props.canDecide && (
               <>
                 <el-button
+                  type="primary"
                   size="small"
                   disabled={props.busy}
                   onClick={() => emit("confirm")}
@@ -327,6 +328,7 @@ export const PendingFactRow = defineComponent({
                 </el-button>
                 <el-button
                   type="danger"
+                  plain
                   size="small"
                   disabled={props.busy}
                   onClick={() => emit("reject")}
@@ -406,6 +408,7 @@ export const FactRow = defineComponent({
           {props.canDecide && (
             <>
               <el-button
+                type="primary"
                 size="small"
                 disabled={props.busy}
                 onClick={() => emit("confirm")}
@@ -414,6 +417,7 @@ export const FactRow = defineComponent({
               </el-button>
               <el-button
                 type="danger"
+                plain
                 size="small"
                 disabled={props.busy}
                 onClick={() => emit("reject")}
@@ -500,6 +504,7 @@ export const UnconfirmedRow = defineComponent({
               </el-button>
               <el-button
                 type="danger"
+                plain
                 size="small"
                 disabled={props.busy}
                 onClick={() => emit("reject")}
@@ -581,6 +586,7 @@ export const ConflictRow = defineComponent({
                 />
               )}
               <el-button
+                type="primary"
                 size="small"
                 disabled={props.busy || (needsDate && !closeParsed.value)}
                 onClick={() =>
@@ -598,6 +604,7 @@ export const ConflictRow = defineComponent({
               </el-button>
               <el-button
                 type="danger"
+                plain
                 size="small"
                 disabled={props.busy}
                 onClick={() => emit("resolve", "reject_new")}
