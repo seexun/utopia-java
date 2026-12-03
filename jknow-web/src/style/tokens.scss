@@ -25,11 +25,15 @@
   --color-danger-soft: #fbedec;
   --color-danger-text: #aa3a34;
 
-  --color-bg: #f0f2f5;
+  /* 页面画布：中性浅灰（2026-12-03 用户走查「灰背景突兀」）——原 #f0f2f5 偏冷
+     （B−R=+5）贴着纯中性白的侧栏/顶栏色温不一致，边界会跳；#f2f3f5 抽掉大半
+     蓝调（B−R=+3），亮度差 12.8%→10.6% 仍保住「白卡浮起」。示意稿看不出色温差，
+     选型以 1920 宽实拍为准（.playwright-cli/canvas-ab.js） */
+  --color-bg: #f2f3f5;
   /* 画布底（图谱/本体工作区）：亮比页灰亮一档、比纯卡白暗一档——夹在白卡头与
      页面灰之间层次连续，且与页面灰不同色（同色会读成"白卡开了个洞"） */
   --color-canvas: #ffffff; /* 画布底：当前与卡面同值（2026-11-25 回归纯白，方案 A）——保留独立语义位，将来上色只改此处 */
-  --color-border: #dde3ec;
+  --color-border: #dfe3e8; /* 随画布转中性：蓝调同比例收敛（B−R 15→9），梯度序不变 */
   --color-neutral-soft: #f1f5f9;
   --color-ink: #1f2937;
   --color-ink-2: #6b7280;
