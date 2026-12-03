@@ -113,11 +113,11 @@ function addIframe(): void {
 }
 
 ::-webkit-scrollbar-track {
-  background-color: #f1f1f1;
+  background-color: #e8ebf0;
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: #c0c0c0;
+  background-color: #c8ced8;
   border-radius: 3px;
 }
 </style>

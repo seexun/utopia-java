@@ -77,9 +77,9 @@
   --color-violet: #7c3aed;
 
   /* 中性：card/fill/line 是工具别名 */
-  --color-bg: #fcfcfd;
+  --color-bg: #f0f2f5;
   --color-canvas: #ffffff; /* 画布底：与卡面同值（tokens.scss 同值双源，回归纯白） */
-  --color-border: #e5eaf0;
+  --color-border: #dde3ec;
   --color-neutral-soft: #f1f5f9;
   --color-ink: #1f2937;
   --color-ink-2: #6b7280;
