@@ -270,7 +270,7 @@ export const PendingFactRow = defineComponent({
       return (
         <div class={[ROW_CARD, "p-4"]}>
           {/* 原句先出。它是人自己说的，判断的依据就是它 */}
-          <p class="text-sub italic text-ink-2">“{sentence(f.quote)}”</p>
+          <p class="rounded-ctl bg-fill px-2 py-1 text-sub italic text-ink-2">“{sentence(f.quote)}”</p>
           <div class="mt-3 flex flex-wrap items-center gap-2">
             <span class="text-body font-medium text-ink">{f.subject_name}</span>
             <span class="text-sub text-ink-2">
@@ -400,7 +400,7 @@ export const FactRow = defineComponent({
           </span>
         </div>
         {fact.quote && (
-          <p class="mt-2 line-clamp-2 text-sub italic text-ink-2">
+          <p class="mt-2 line-clamp-2 rounded-ctl bg-fill px-2 py-1 text-sub italic text-ink-2">
             “{fact.quote}”
           </p>
         )}
@@ -472,7 +472,7 @@ export const UnconfirmedRow = defineComponent({
           )}
         </div>
         {fact.quote && (
-          <p class="mt-2 text-sub italic text-ink-2">“{fact.quote}”</p>
+          <p class="mt-2 rounded-ctl bg-fill px-2 py-1 text-sub italic text-ink-2">“{fact.quote}”</p>
         )}
         <div class={CARD_ACTIONS}>
           {props.canDecide && (

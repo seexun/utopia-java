@@ -793,14 +793,9 @@ const hasMounted = computed(() => mountedList.value.length > 0);
   line-height: 20px;
 }
 
-/* 表格：表头浅灰底 + 加粗、行高一致（若依 el-table 默认皮） */
+/* 表格：表头走全局 ruoyi.scss 皮（var(--color-fill)），此处只管字号与行高 */
 :deep(.map-defs-table) {
   font-size: 13px;
-}
-:deep(.map-defs-table th.el-table__cell) {
-  background-color: var(--color-fill);
-  color: var(--color-ink);
-  font-weight: 600;
 }
 :deep(.map-defs-table td.el-table__cell) {
   padding-top: 10px;
