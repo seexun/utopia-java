@@ -64,15 +64,15 @@
   --color-primary-hover: #1d4ed8;
   --color-primary-soft: #eff6ff;
   --color-primary-text: #1d4ed8;
-  --color-success: #10b981;
-  --color-success-soft: #ecfdf5;
-  --color-success-text: #047857;
-  --color-warning: #f59e0b;
-  --color-warning-soft: #fffbeb;
-  --color-warning-text: #b45309;
-  --color-danger: #ef4444;
-  --color-danger-soft: #fef2f2;
-  --color-danger-text: #b91c1c;
+  --color-success: #2ba471;
+  --color-success-soft: #eaf6f1;
+  --color-success-text: #1d7a52;
+  --color-warning: #e37318;
+  --color-warning-soft: #fcf1e8;
+  --color-warning-text: #a85410;
+  --color-danger: #d54941;
+  --color-danger-soft: #fbedec;
+  --color-danger-text: #aa3a34;
   /* 推导/派生语义的紫色 */
   --color-violet: #7c3aed;
 
