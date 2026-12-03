@@ -5,6 +5,15 @@
 - 决策记录：主色**维持 #2563eb**（用户拍板，C 换企业蓝选项否决）；画布选**甲（#f0f2f5 经典企业灰）**（视觉伴侣三方案中用户点选）；按钮主次归位与 KPI 墨色方案在整页对照示例中过目未提出异议。
 - 视觉伴侣选型存档：`.superpowers/brainstorm/21864-1796266952/content/`（problems / full-system / whiteness 三屏）。
 
+## 修订记录（2026-12-03 终审收口）
+
+执行期发现并修正的规格缺口（实现已按此落地）：
+
+- §1.6 原写「双源」，实为**三源**：`utopia.scss` 的 `.knowledge-page` 作用域块也声明 EP 语义桥接（第三源），已补记。
+- EP `dark/css-vars.css` 在暗态以 `html.dark`（0,1,1）重声明语义基色，压过 tokens.scss `:root`（0,1,0）的桥接——tokens.scss 的 `html.dark` 块须重申基色桥接，否则暗态下 `.knowledge-page` 之外的壳层回退 EP 旧色板（终审 C1）。
+- §1.4 的对比度契约原算的是 text 档对 soft，但 EP plain/text/link 按钮默认文字走主色档（对 soft 3.79 不达标）——需在 `variables.module.scss` 显式覆盖按钮变量。
+- plain 按钮的悬停/按下态 EP 默认变实底（字白、底回落 dark-2），与「红色回归稀缺」目标相悖——按钮变量覆盖须含 hover/active 态。
+
 ## 0 背景与问题
 
 用户走查（2026-12-03 审核页截图 + 伴侣问题板）定位四个问题：
@@ -39,13 +48,18 @@
 
 `--el-color-error` 全系与 danger 同步（现有桥接关系不变，改 danger 值即联动）。
 
-### 1.6 双源同步（tailwind.css @theme）
+### 1.6 多源同步（tailwind.css @theme + utopia.scss 知识页作用域块）
 
-项目令牌是**有意的同名双源**：`tokens.scss :root`（无 @layer，级联压过）为运行时真源；`src/style/tailwind.css` 的 `@theme` 块管 Tailwind utility 注册，注释已约定「同名双源，两处都要覆盖」。本规格所有改动在两个文件**同批同值**落地：
+项目令牌是**有意的同名多源**，三处同批同值落地：
 
-- `@theme` 语义九值（L68-75）：success/warning/danger 各 base/soft/text
-- `@theme` 面值（L80/L82）：`--color-bg`、`--color-border`
-- `@theme` 的 `--color-fill`（=var(--color-neutral-soft) 引用）自动跟随，无需改
+- `tokens.scss :root`（无 @layer，级联压过）为运行时真源；
+- `src/style/tailwind.css` 的 `@theme` 块管 Tailwind utility 注册，注释已约定「同名双源，两处都要覆盖」：
+  - `@theme` 语义九值（L68-75）：success/warning/danger 各 base/soft/text
+  - `@theme` 面值（L80/L82）：`--color-bg`、`--color-border`
+  - `@theme` 的 `--color-fill`（=var(--color-neutral-soft) 引用）自动跟随，无需改
+- `utopia.scss` 的 `.knowledge-page` 作用域块（语义四行 `--el-color-success/warning/danger/error` 改引 `var(--color-*)`）：存在理由是把 EP 语义变量限定在知识页子树、不污染若依原生页（挂 html:root 会把系统管理/监控页一并重涂）；其中性色部分早已 token 化，本次语义四行补齐。
+
+**暗态接管机制**：EP `dark/css-vars.css` 以 `html.dark`（0,1,1）重声明语义**基色与 light-3..9/dark-2 全套阶梯**为 EP 默认色板，等特异性下压过 tokens.scss `:root`（0,1,0）的桥接。故 tokens.scss 的 `html.dark` 块内**重申四行基色桥接**（tokens.scss 在 main.ts 装配件于 dark css-vars 之后，等特异性后手胜）。基色本身不随明暗变；暗态 light-N 阶梯仍由 EP dark css-vars 供值（本为暗底设计，实测达标），soft/text 档走本文件 html.dark 的令牌暗档。
 
 ### 1.3 暗态分支（`html.dark` 块，只换值不动结构）
 
@@ -67,6 +81,8 @@ primary 系暗态（`#93b4f5` 等）不动。暗态画布（`#1a1a1a` 系）不�
 - `#1d7a52` on `#eaf6f1` → **4.8:1** ✓
 
 暗态 text 对暗态 soft（22% 基色叠 `#1a1a1a`）走查时实测复核，沿用既有 ≥4.5:1 契约。
+
+**EP 按钮的事实修正**：EP plain/text/link 按钮默认文字走**主色档**（`--el-color-danger` 对 danger soft 仅 3.79:1，不达契约），并非上表 text 档——故在 `variables.module.scss` 顶层覆盖按钮变量改引深字档（`var(--color-danger-text)`），亮暗两态全局生效。覆盖**常态 / 悬停 / 按下三态**：EP 默认 hover/active 变实底（active 字白、底回落 danger-dark-2），与「红色回归稀缺」相悖；三态底色一律保持 light-9/light-8 浅底系——plain 的语义是「浅底描边」，实底红只留给真实告警。禁用态不在此覆盖（EP 的 `.is-plain.is-disabled` 规则直接落色 `color: var(--el-color-danger-light-5)`，不消费按钮文字变量，覆盖了也是 no-op）。
 
 ### 1.5 明确不动的
 
@@ -95,7 +111,7 @@ primary 系暗态（`#93b4f5` 等）不动。暗态画布（`#1a1a1a` 系）不�
 
 ### 2.3 全站细节加固
 
-- **el-table 表头**统一走 `var(--color-fill)`（亮 #f1f5f9 / 暗自动跟随）：`ruoyi.scss` 现硬编码 `#f8f8f9 !important` 就地 token 化（全局一处）；数据映射页页内 `:deep(.map-defs-table th)` 重复定义删除收敛（规格初稿写 #f8fafc 字面值，自检修正为 token——暗态跟随必须走引用）
+- **el-table 表头**统一走 `var(--color-fill)`（亮 #f1f5f9 / 暗自动跟随）：`ruoyi.scss` 现硬编码 `#f8f8f9 !important` 就地 token 化（全局一处）；数据映射页页内 `:deep(.map-defs-table th)` 重复定义删除收敛（规格初稿写 #f8fafc 字面值，自检修正为 token——暗态跟随必须走引用）。映射页收敛实况：页内规则删除后，表头字色回落到全局 `--color-ink-2`（中灰），与全站所有 el-table 一致；此前页内自定义的近黑字色是离群值。**这是预期结果，非回归**
 - **引用块**（审核行卡的引文 `<p>` 三处）底色 `var(--color-fill)` + 圆角内边距——白卡内的呼吸层次，暗态自动跟随。空态与代码块当前无具体站点，不做（YAGNI，规格初稿措辞收窄）
 - 其余壳层（侧栏/顶栏/tags-view/面包屑）**零改动**
 
