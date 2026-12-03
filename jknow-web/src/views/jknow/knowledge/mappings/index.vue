@@ -852,7 +852,13 @@ const hasMounted = computed(() => mountedList.value.length > 0);
   cursor: pointer;
 }
 .map-act--danger {
-  color: var(--color-danger);
+  /* 白卡上的小字用深字档（主色档对白 4.32:1 不达 theme.scss ≥4.5:1 契约，
+     与 danger plain 按钮同分档逻辑）；悬停回主色档作瞬态反馈 */
+  color: var(--color-danger-text);
+
+  &:hover:not(:disabled) {
+    color: var(--color-danger);
+  }
 }
 .map-act:hover:not(:disabled) {
   text-decoration: underline;

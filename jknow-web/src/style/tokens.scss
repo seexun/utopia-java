@@ -143,6 +143,14 @@
    （main.ts 已装）按 html.dark 接管，本块只管项目自有 --color-* 面。
    soft 系暗档为同色半透明洗底：在暗卡面上仍可辨（规格验收「徽章 soft 底可辨」）。 */
 html.dark {
+  /* 语义三基色的 EP 桥接在暗态重申：element-plus dark/css-vars.css 以 html.dark (0,1,1)
+     重声明 --el-color-danger/success/warning 为 EP 默认色板，压过上面 :root (0,1,0) 的
+     桥接——不重申则暗态下 .knowledge-page 之外的壳层全部回退 EP 旧色（2026-12-03
+     企业级主题收敛终审 C1）。基色本身不随明暗变，变的是 light-N 阶梯与 soft/text 档 */
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger: var(--color-danger);
+  --el-color-error: var(--color-danger);
   --color-bg: #1a1a1a;
   --color-canvas: #212121; /* 画布底暗档：与卡面同值（回归纯白，方案 A） */
   --color-neutral-soft: #262626;
