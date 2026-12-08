@@ -443,139 +443,172 @@ public final class Chunker {
                 flush();
             }
         }
+    }
 
-        /**
-         * 长段落的退路切分（text_splitter 的对等层级：<b>行</b>→句→词→字符）。
-         * 行不拆——一行放得下就整行走；一行单独超预算才退句界，句超退词界、词超退字符。
-         * 覆盖整段、无重叠；行边界对齐（块末不含尾随换行，续行完整保留）。
-         */
-        private static List<Blocks.Range> splitBySentence(byte[] bytes, Blocks.Range range,
-                int capacity) {
-            String block = new String(bytes, range.start(), range.end() - range.start(),
-                    StandardCharsets.UTF_8);
-            // 原子件：行（超容量的行退句/词/字符）。行区间不含尾随换行，覆盖不重叠
-            List<int[]> atoms = new ArrayList<>();
-            int lineStart = 0;
-            for (int i = 0; i <= block.length(); i++) {
-                if (i == block.length() || block.charAt(i) == '\n') {
-                    if (i > lineStart) {
-                        atoms.add(new int[] {lineStart, i});
-                    }
-                    lineStart = i + 1;
+    // ---- 长段落的退路切分（text_splitter 的对等层级：行→句→词→字符） ----
+
+    /**
+     * 行不拆——一行放得下就整行走；一行单独超预算才退句界，句超退词界、词超退字符。
+     * 覆盖整段、无重叠；行边界对齐（块末不含尾随换行，续行完整保留）。
+     * 包内可见供 {@code ChunkerSplitHardTests} 与修复前实现做逐字节对照。
+     */
+    static List<Blocks.Range> splitBySentence(byte[] bytes, Blocks.Range range,
+            int capacity) {
+        String block = new String(bytes, range.start(), range.end() - range.start(),
+                StandardCharsets.UTF_8);
+        // 原子件：行（超容量的行退句/词/字符）。行区间不含尾随换行，覆盖不重叠
+        List<int[]> atoms = new ArrayList<>();
+        int lineStart = 0;
+        for (int i = 0; i <= block.length(); i++) {
+            if (i == block.length() || block.charAt(i) == '\n') {
+                if (i > lineStart) {
+                    atoms.add(new int[] {lineStart, i});
                 }
+                lineStart = i + 1;
             }
-            List<int[]> refined = new ArrayList<>();
-            for (int[] line : atoms) {
-                if (TokenEstimator.tokens(block.substring(line[0], line[1])) <= capacity) {
-                    refined.add(line);
-                } else {
-                    refined.addAll(splitSentences(block, line, capacity));
-                }
-            }
-            // 相邻贪心合并（合并后含块内换行，逐块 flush 时一块一 piece——文本不变形）
-            List<int[]> packed = new ArrayList<>();
-            int[] run = null;
-            for (int[] p : refined) {
-                if (run == null) {
-                    run = p;
-                } else {
-                    String joined = block.substring(run[0], p[1]);
-                    if (TokenEstimator.tokens(joined) <= capacity) {
-                        run = new int[] {run[0], p[1]};
-                    } else {
-                        packed.add(run);
-                        run = p;
-                    }
-                }
-            }
-            if (run != null) {
-                packed.add(run);
-            }
-            // 字符区间 → 字节区间（块按 UTF-8 切片，逐件累计字节长）
-            List<Blocks.Range> out = new ArrayList<>();
-            for (int[] p : packed) {
-                byte[] head = block.substring(0, p[0]).getBytes(StandardCharsets.UTF_8);
-                byte[] piece = block.substring(p[0], p[1]).getBytes(StandardCharsets.UTF_8);
-                out.add(new Blocks.Range(range.start() + head.length,
-                        range.start() + head.length + piece.length));
-            }
-            if (out.isEmpty()) {
-                out.add(range);
-            }
-            return out;
         }
+        List<int[]> refined = new ArrayList<>();
+        for (int[] line : atoms) {
+            if (TokenEstimator.tokens(block.substring(line[0], line[1])) <= capacity) {
+                refined.add(line);
+            } else {
+                refined.addAll(splitSentences(block, line, capacity));
+            }
+        }
+        // 相邻贪心合并（合并后含块内换行，逐块 flush 时一块一 piece——文本不变形）
+        List<int[]> packed = new ArrayList<>();
+        int[] run = null;
+        for (int[] p : refined) {
+            if (run == null) {
+                run = p;
+            } else {
+                String joined = block.substring(run[0], p[1]);
+                if (TokenEstimator.tokens(joined) <= capacity) {
+                    run = new int[] {run[0], p[1]};
+                } else {
+                    packed.add(run);
+                    run = p;
+                }
+            }
+        }
+        if (run != null) {
+            packed.add(run);
+        }
+        // 字符区间 → 字节区间：块按 UTF-8 切片，逐件累计字节长（件与缝隙拼起来正好铺满
+        // 整段，每个字符只编码一次）。旧写法每件都从块头重算前缀字节长，长段上二次方
+        List<Blocks.Range> out = new ArrayList<>(packed.size());
+        int charAt = 0;
+        int byteAt = 0;
+        for (int[] p : packed) {
+            if (p[0] > charAt) {
+                byteAt += block.substring(charAt, p[0]).getBytes(StandardCharsets.UTF_8).length;
+                charAt = p[0];
+            }
+            int len = block.substring(p[0], p[1]).getBytes(StandardCharsets.UTF_8).length;
+            out.add(new Blocks.Range(range.start() + byteAt, range.start() + byteAt + len));
+            byteAt += len;
+            charAt = p[1];
+        }
+        if (out.isEmpty()) {
+            out.add(range);
+        }
+        return out;
+    }
 
-        /** 句界切（一行内部）：句超容量退词界、词也超退字符（splitHard）。 */
-        private static List<int[]> splitSentences(String block, int[] line, int capacity) {
-            List<int[]> sentences = new ArrayList<>();
-            int sentStart = line[0];
-            int i = line[0];
-            while (i < line[1]) {
-                char ch = block.charAt(i);
-                if (".!?…。！？".indexOf(ch) >= 0) {
-                    boolean cjkTerminator = "。！？…".indexOf(ch) >= 0;
-                    int end = i + 1;
-                    while (end < line[1] && ")」』”’\"".indexOf(block.charAt(end)) >= 0) {
+    /** 句界切（一行内部）：句超容量退词界、词也超退字符（splitHard）。 */
+    private static List<int[]> splitSentences(String block, int[] line, int capacity) {
+        List<int[]> sentences = new ArrayList<>();
+        int sentStart = line[0];
+        int i = line[0];
+        while (i < line[1]) {
+            char ch = block.charAt(i);
+            if (".!?…。！？".indexOf(ch) >= 0) {
+                boolean cjkTerminator = "。！？…".indexOf(ch) >= 0;
+                int end = i + 1;
+                while (end < line[1] && ")」』”’\"".indexOf(block.charAt(end)) >= 0) {
+                    end++;
+                }
+                if (cjkTerminator || end >= line[1]
+                        || Character.isWhitespace(block.charAt(end))
+                        || ".!?…。！？".indexOf(block.charAt(end)) >= 0) {
+                    // 句末空白并进上一句：下一句从实字起头
+                    while (end < line[1] && Character.isWhitespace(block.charAt(end))) {
                         end++;
                     }
-                    if (cjkTerminator || end >= line[1]
-                            || Character.isWhitespace(block.charAt(end))
-                            || ".!?…。！？".indexOf(block.charAt(end)) >= 0) {
-                        // 句末空白并进上一句：下一句从实字起头
-                        while (end < line[1] && Character.isWhitespace(block.charAt(end))) {
-                            end++;
-                        }
-                        sentences.add(new int[] {sentStart, end});
-                        sentStart = end;
-                    }
-                    i = end;
-                } else {
-                    i++;
+                    sentences.add(new int[] {sentStart, end});
+                    sentStart = end;
                 }
+                i = end;
+            } else {
+                i++;
             }
-            if (sentStart < line[1]) {
-                sentences.add(new int[] {sentStart, line[1]});
-            }
-            List<int[]> out = new ArrayList<>();
-            for (int[] s : sentences) {
-                if (TokenEstimator.tokens(block.substring(s[0], s[1])) > capacity) {
-                    out.addAll(splitHard(block, s, capacity));
-                } else {
-                    out.add(s);
-                }
-            }
-            if (out.isEmpty()) {
-                out.add(line);
-            }
-            return out;
         }
+        if (sentStart < line[1]) {
+            sentences.add(new int[] {sentStart, line[1]});
+        }
+        List<int[]> out = new ArrayList<>();
+        for (int[] s : sentences) {
+            if (TokenEstimator.tokens(block.substring(s[0], s[1])) > capacity) {
+                out.addAll(splitHard(block, s, capacity));
+            } else {
+                out.add(s);
+            }
+        }
+        if (out.isEmpty()) {
+            out.add(line);
+        }
+        return out;
+    }
 
-        private static List<int[]> splitHard(String block, int[] piece, int capacity) {
-            List<int[]> out = new ArrayList<>();
-            int start = piece[0];
-            int end = piece[1];
-            while (start < end) {
-                int cut = end;
-                while (cut > start + 1
-                        && TokenEstimator.tokens(block.substring(start, cut)) > capacity) {
-                    // 先退到词界，再退字符
-                    int space = block.lastIndexOf(' ', cut - 1);
-                    int newCut = space > start ? space : cut - 1;
-                    if (newCut >= cut) {
-                        newCut = cut - 1;
-                    }
-                    cut = newCut;
-                }
-                if (cut <= start) {
-                    cut = start + 1;
-                }
-                out.add(new int[] {start, cut});
-                start = cut;
-                while (start < end && Character.isWhitespace(block.charAt(start))) {
-                    start++;
-                }
+    /**
+     * 词界退路切：一个超预算的句子切成 ≤capacity 的件。语义与修复前的实现逐字节一致——
+     * 候选切点自 end 向左，依次是 end 本身、start 之后的每个空格（词界，自右向左）、
+     * 首个空格以下的逐字符位置；取第一个估数 ≤capacity 的（即最大适配候选）。
+     *
+     * <p>旧实现（2026-12 前，见 ChunkerSplitHardTests 的参照副本）沿候选序列逐个对
+     * 「起点到切点」的剩余全文重估 token——每件 O(剩余长 × 退的步数)，3MB 无空格无标点
+     * 的段落到不了终点（线上 46 分钟 CPU 还在烧）。这里改成：每个起点一次前缀扫描拿到
+     * 窗口内每个候选的精确估数（{@link TokenEstimator#prefixTokens}），直接取最大适配
+     * 候选。窗口长度有硬界——估数每字符 ≥1/14（词单元 ≥1/13、字母段 1/3.5、CJK 1.2），
+     * 长过 {@code 14×(capacity+0.5)} 字符的前缀必然超预算，不必再看——所以每个起点
+     * O(capacity)、件均推进 O(capacity)，整体接近线性。</p>
+     */
+    static List<int[]> splitHard(String block, int[] piece, int capacity) {
+        List<int[]> out = new ArrayList<>();
+        int start = piece[0];
+        int end = piece[1];
+        while (start < end) {
+            int cut = largestFittingCut(block, start, end, capacity);
+            out.add(new int[] {start, cut});
+            start = cut;
+            while (start < end && Character.isWhitespace(block.charAt(start))) {
+                start++;
             }
-            return out;
         }
+        return out;
+    }
+
+    /** 最大适配切点（语义见 {@link #splitHard}）。候选必适配；实在没有时退单字。 */
+    private static int largestFittingCut(String block, int start, int end, int capacity) {
+        int remaining = end - start;
+        long maxFit = 14L * capacity + 7; // 更长的前缀估数必然 > capacity（见 splitHard 注）
+        long windowEnd = Math.min((long) start + maxFit + 1, end);
+        int[] prefix = TokenEstimator.prefixTokens(block, start, (int) windowEnd);
+        if (windowEnd == end && prefix[remaining] <= capacity) {
+            return end; // 整段放得下
+        }
+        // 候选点：空格（词界）与首个空格以下的逐字符位置，自右向左取最大适配的。
+        // 窗口外的候选（更靠右的空格）已被 1/14 下界排除，不必看
+        int firstSpace = block.indexOf(' ', start + 1);
+        if (firstSpace < 0 || firstSpace >= end) {
+            firstSpace = end; // 无词界：start 之后处处是逐字符候选
+        }
+        for (int cut = (int) windowEnd - 1; cut > start; cut--) {
+            boolean candidate = block.charAt(cut) == ' ' || cut < firstSpace;
+            if (candidate && prefix[cut - start] <= capacity) {
+                return cut;
+            }
+        }
+        return start + 1; // 单字兜底（capacity ≥ 1 时单字必适配，到不了这里）
     }
 }

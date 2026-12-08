@@ -116,6 +116,87 @@ public final class TokenEstimator {
         return (int) Math.round(total + runCost(run, digitRun));
     }
 
+    /**
+     * 前缀估数：{@code prefix[k] = tokens(s.substring(from, from + k))}，{@code k ∈ [0, limit - from]}。
+     * 与 {@link #tokens(String)} 同一套状态机、同样的私有定价函数逐元素推进（浮点累加次序也一致，
+     * 逐前缀取整值完全相同），只把每个前缀位置的计价一次记下；词单元/代理对按整体计价的，
+     * 其内部前缀按截短后的价回填（截短解析与本状态机在同一位置进同一分支）。
+     * 调方 Chunker.splitHard 借此一次扫出窗口内所有候选切点的精确估数。
+     *
+     * <p><b>tokens(String) 动了这里必须同改</b>（ChunkerSplitHardTests 有旧实现逐字节对照兜底）。
+     * 另注意估数对前缀长度<b>不单调</b>——词单元整体计价，多扫一个字符可能反而更便宜
+     * （如「nnnnnnnnnnnn j」在空格处 2 token、空格后两字 1 token），找最大适配前缀不能二分，
+     * 只能按数组直查。</p>
+     */
+    static int[] prefixTokens(String s, int from, int limit) {
+        int[] prefix = new int[limit - from + 1];
+        double total = 0;
+        int run = 0;
+        boolean digitRun = false;
+        int i = from;
+        while (i < limit) {
+            prefix[i - from] = (int) Math.round(total + runCost(run, digitRun));
+            char ch = s.charAt(i);
+            // 词单元：空格紧跟 ASCII 字母（与 tokens() 同分支）。词内前缀的价：
+            // 止于空格的前缀进不了词分支（空格是末字），按孤立空格计；
+            // 止于词中的前缀按截短到 q-i 的词单元计
+            if (ch == ' ' && i + 1 < limit && isAsciiLetter(s.charAt(i + 1))) {
+                int j = i + 1;
+                while (j < limit) {
+                    char c2 = s.charAt(j);
+                    if (c2 == ' ' || c2 == '|' || c2 == '\n' || perChar(c2)) {
+                        break;
+                    }
+                    j++;
+                }
+                prefix[i + 1 - from] = (int) Math.round(total + (runCost(run, digitRun) + SPACE_TOKENS));
+                for (int q = i + 2; q <= j; q++) {
+                    prefix[q - from] = (int) Math.round(total + (runCost(run, digitRun) + wordCost(q - i)));
+                }
+                total += runCost(run, digitRun) + wordCost(j - i);
+                run = 0;
+                i = j;
+                continue;
+            }
+            int cp = ch;
+            int surrogateMid = -1;
+            if (Character.isHighSurrogate(ch) && i + 1 < limit
+                    && Character.isLowSurrogate(s.charAt(i + 1))) {
+                cp = Character.toCodePoint(ch, s.charAt(++i));
+                surrogateMid = i;
+            }
+            if (cp == '\n') {
+                total += runCost(run, digitRun) + NEWLINE_TOKENS;
+                run = 0;
+            } else if (perChar(cp)) {
+                total += runCost(run, digitRun) + CJK_TOKENS;
+                run = 0;
+            } else if (cp == ' ') {
+                total += runCost(run, digitRun) + SPACE_TOKENS;
+                run = 0;
+            } else if (cp == '|') {
+                total += runCost(run, digitRun) + PIPE_TOKENS;
+                run = 0;
+            } else {
+                boolean digit = cp >= '0' && cp <= '9';
+                if (run > 0 && digit != digitRun) {
+                    total += runCost(run, digitRun);
+                    run = 0;
+                }
+                digitRun = digit;
+                run++;
+            }
+            // 前缀恰好止于高位代理：解析按逐字符分支走（高位不成对进不了代理分支），
+            // 而代理与增补码点都非 CJK、非数字——与整对消费后的状态一致，补记同一个价
+            if (surrogateMid >= 0) {
+                prefix[surrogateMid - from] = (int) Math.round(total + runCost(run, digitRun));
+            }
+            i++;
+        }
+        prefix[limit - from] = (int) Math.round(total + runCost(run, digitRun));
+        return prefix;
+    }
+
     /** 词单元定价：短词 1 token；每超 {@link #WORD_FREE_CHARS} 约 {@value #WORD_EXTRA_CHARS_PER_TOKEN} 字符加 1。 */
     private static double wordCost(int charsIncludingSpace) {
         return 1 + Math.max(0, (charsIncludingSpace - WORD_FREE_CHARS) / WORD_EXTRA_CHARS_PER_TOKEN);
