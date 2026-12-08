@@ -15,6 +15,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -50,13 +55,38 @@ public final class ChatClient {
     static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
 
     /**
-     * lib.rs:464 READ_TIMEOUT：300 秒没有新字节算这个请求死了。量的是<b>沉默</b>不是总时长
-     * ——流式下 token 持续到达，永远碰不到它。没有它的代价实测过：7459 块的灌入死在
-     * 第 55 块上、一条错误都不报。JDK HttpClient 没有读超时原语，这里以请求级
-     * timeout 近似（流式下首帧到尾帧的间隔远小于它），并保留 Interrupted 判定兜「流断在
-     * 半路」的那一类。
+     * 请求级 timeout：JDK 的这条只管到<b>响应头到达</b>为止（流式正文开读之后它就
+     * 管不着了），兜的是「请求发出去连头都不回」。正文里的沉默由 {@link #READ_TIMEOUT}
+     * 的看门狗兜。
      */
     static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(300);
+
+    /**
+     * lib.rs:452-464 READ_TIMEOUT：300 秒没有新字节算这个请求死了。量的是<b>沉默</b>
+     * 不是总时长——流式下 token 持续到达，永远碰不到它。没有它的代价实测过：7459 块
+     * 的灌入死在第 55 块上、一条错误都不报。JDK HttpClient 没有读超时原语，正文这条
+     * 由 {@link ReadIdleWatchdog} 以「关流逼停阻塞中的 read」实现（见它的 javadoc）。
+     */
+    static final Duration READ_TIMEOUT = Duration.ofSeconds(300);
+
+    /**
+     * 读空闲看门狗共用的单线程调度器（daemon：不挡 JVM 退场）。一次调用在它上面只挂
+     * 一个任务，次数与并发调用数无关——不每次起线程。
+     */
+    private static final ScheduledExecutorService READ_WATCHDOG =
+            Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "jknow-llm-read-watchdog");
+                t.setDaemon(true);
+                return t;
+            });
+
+    /** 还挂着没收口的看门狗数（已开火或已取消都算收口）：只给测试断言泄漏用。 */
+    private static final AtomicInteger LIVE_WATCHDOGS = new AtomicInteger();
+
+    /** 测试观测面：并发/连续调用全部结束后应回到 0。 */
+    static int liveWatchdogs() {
+        return LIVE_WATCHDOGS.get();
+    }
 
     /** lib.rs:485 MAX_COMPLETION_TOKENS：上限归我们，不归端点的默认 4096（#760）。 */
     static final int MAX_COMPLETION_TOKENS = 65_536;
@@ -236,6 +266,8 @@ public final class ChatClient {
     private final String model;
     /** OpenAI 兼容的 reasoning_effort（lib.rs:516-526）；空则不带字段。 */
     private final String reasoningEffort;
+    /** 读空闲超时（lib.rs:464 READ_TIMEOUT 的量）：正文里两次字节间隔的死亡线。 */
+    private final Duration readTimeout;
     /**
      * 端点报过的上下文窗口（token），起初 Integer.MAX_VALUE。同一个客户端此后都按它算
      * 历史预算，只降不升（lib.rs history_char_budget / remember_context_window，#964）。
@@ -248,6 +280,15 @@ public final class ChatClient {
     }
 
     public ChatClient(String baseUrl, String apiKey, String model, String reasoningEffort) {
+        this(baseUrl, apiKey, model, reasoningEffort, READ_TIMEOUT);
+    }
+
+    /**
+     * 包级：读空闲超时可注入（lib.rs with_timeouts 的 read 参数对位）——公开签名不变，
+     * 测试用几百毫秒的值在 1-2 秒内跑完；生产侧三参/四参构造照旧拿 {@link #READ_TIMEOUT}。
+     */
+    ChatClient(String baseUrl, String apiKey, String model, String reasoningEffort,
+               Duration readTimeout) {
         this.http = HttpClient.newBuilder()
                 .connectTimeout(CONNECT_TIMEOUT)
                 .build();
@@ -257,16 +298,156 @@ public final class ChatClient {
         this.model = model;
         this.reasoningEffort = reasoningEffort == null || reasoningEffort.isBlank()
                 ? null : reasoningEffort;
+        this.readTimeout = readTimeout == null || readTimeout.isNegative() || readTimeout.isZero()
+                ? READ_TIMEOUT : readTimeout;
+    }
+
+    /**
+     * 一次调用的读空闲看门狗——lib.rs:452-464/540 {@code read_timeout} 的真移植：
+     * reqwest 的 read_timeout 生效到正文的每一次读，JDK HttpClient 没有这个原语，这里
+     * 以「调度器上一只闹钟 + 关流逼停阻塞中的 read」补齐。闹钟醒来量「现在 − 最后一次
+     * 读到字节」：沉默满 {@code readTimeout} 就关掉响应流，阻塞中的 {@code read()} 于是
+     * 抛 IOException 脱身，调用侧再按读超时成型（{@link #bodyReadFailure}）；还有字节在
+     * 来就把闹钟往后挪。流一直活着就永远点不着——量的<b>是沉默不是总时长</b>。
+     *
+     * <p>热路径（每次读到字节）只有 {@link #touch()} 的一次 volatile 写，量级是「刷新
+     * 一个时间戳」；闹钟每轮沉默期最多醒一次，与字节数无关。生命周期由调用侧的
+     * finally 收口（{@link #close()}）：正常结束、异常、开火三条路都只发生一次
+     * 收口（{@code settled} 的 CAS），任务要么被取消要么已跑完，不滞留调度器。
+     *
+     * <p>并发安全：所有状态要么 final 要么 volatile，一只看门狗只属于一次调用，
+     * 多线程各用各的（与共享 {@code http} 客户端同理）。
+     */
+    private final class ReadIdleWatchdog implements AutoCloseable {
+
+        private final java.io.InputStream source;
+        private final long timeoutNanos;
+        private volatile long lastByteAt;
+        private volatile ScheduledFuture<?> scheduled;
+        /** 开火标记：只由 {@link #fire()} 置位——close() 不能碰它，否则 catch 里分不出。 */
+        private volatile boolean fired;
+        /** 收口（开火或取消）只发生一次，配 {@link #LIVE_WATCHDOGS} 的加减对齐。 */
+        private final AtomicBoolean settled = new AtomicBoolean();
+
+        ReadIdleWatchdog(java.io.InputStream source) {
+            this.source = source;
+            this.timeoutNanos = readTimeout.toNanos();
+        }
+
+        ReadIdleWatchdog start() {
+            lastByteAt = System.nanoTime();
+            LIVE_WATCHDOGS.incrementAndGet();
+            scheduled = READ_WATCHDOG.schedule(this::check, timeoutNanos, TimeUnit.NANOSECONDS);
+            return this;
+        }
+
+        /** 每次读到字节后调一次。 */
+        void touch() {
+            lastByteAt = System.nanoTime();
+        }
+
+        /**
+         * 给源流套一层「读到就刷新」的皮：读循环本体（逐字符的 SSE 组帧、{@code
+         * readAllBytes}）一概不改，byte 级每次读到就摸一下钟。StreamDecoder 按块向皮
+         * 要字节，热路径一次字符读摊不到一次 touch。
+         */
+        java.io.InputStream touching(java.io.InputStream in) {
+            return new java.io.FilterInputStream(in) {
+                @Override
+                public int read() throws IOException {
+                    int c = super.read();
+                    if (c != -1) {
+                        touch();
+                    }
+                    return c;
+                }
+
+                @Override
+                public int read(byte[] b, int off, int len) throws IOException {
+                    int n = super.read(b, off, len);
+                    if (n > 0) {
+                        touch();
+                    }
+                    return n;
+                }
+            };
+        }
+
+        /** 闹钟醒：沉默已满就开火，否则挪到下一只（沉默还差的时长）。 */
+        private void check() {
+            long silence = System.nanoTime() - lastByteAt;
+            if (silence >= timeoutNanos) {
+                fire();
+                return;
+            }
+            scheduled = READ_WATCHDOG.schedule(this::check, timeoutNanos - silence,
+                    TimeUnit.NANOSECONDS);
+        }
+
+        private void fire() {
+            fired = true;
+            if (settled.compareAndSet(false, true)) {
+                LIVE_WATCHDOGS.decrementAndGet();
+            }
+            try {
+                // 关流就是杀请求：阻塞中的 read 抛 IOException 脱身（HttpInputStream
+                // 的 close 会把挂在队列上的读放出来）。读早完了的场合关了也无害。
+                source.close();
+            } catch (IOException ignored) {
+                // 关流自身失败不碍事：调用线程要么已读完，要么很快自己报 IO 错
+            }
+        }
+
+        /** 开火了吗——开了就按读超时成型，而不是普通传输错误。 */
+        boolean fired() {
+            return fired;
+        }
+
+        @Override
+        public void close() {
+            ScheduledFuture<?> f = scheduled;
+            if (f != null) {
+                // false：任务若已在跑就让它跑完——它顶多把已关/将关的流再关一遍
+                f.cancel(false);
+            }
+            if (settled.compareAndSet(false, true)) {
+                LIVE_WATCHDOGS.decrementAndGet();
+            }
+        }
+    }
+
+    /**
+     * 正文读取失败的统一成型：看门狗开过火就按<b>读超时</b>归档——主类 UNREACHABLE
+     * （lib.rs:119-121 is_unreachable 的 is_timeout() 不过滤：告警照发），cause 挂一条
+     * 非连接档的 {@link java.net.http.HttpTimeoutException}（lib.rs:163 transient 的
+     * {@code !u.0.is_timeout()} 过滤：{@link #transientHit} 据此把它滤出重试）。文案与
+     * send 档的「gave no usable answer」同款。普通 IO 错维持原样。
+     */
+    private LlmError bodyReadFailure(int status, IOException e, ReadIdleWatchdog wd) {
+        if (wd != null && wd.fired()) {
+            java.net.http.HttpTimeoutException timeout = new java.net.http.HttpTimeoutException(
+                    "no bytes for " + readTimeout.toSeconds() + "s (read idle timeout)");
+            timeout.initCause(e);
+            LlmError err = new LlmError(LlmError.Kind.UNREACHABLE, status, null,
+                    "LLM endpoint gave no usable answer: " + timeout);
+            err.initCause(timeout);
+            return err;
+        }
+        LlmError err = new LlmError(LlmError.Kind.UNREACHABLE, status, null,
+                "LLM endpoint gave no usable answer: " + e);
+        err.initCause(e);
+        return err;
     }
 
     /**
      * lib.rs:150-165 transient：值得再试一次的那几类失败，连它们各自的「等多久」。
      * 判据是「它会自己好」：限流、端点不可用、流半路断了、请求根本没送到（连接被拒/
      * DNS 失败/建连超时——审查 I-3）。<b>读超时不在里面</b>：一个总是超时的调用不会
-     * 因为多等而变好——Rust 以 {@code is_timeout()} 把它滤掉，这里以非连接档的
-     * {@link java.net.http.HttpTimeoutException} 对等（请求级 timeout 量的是「多久没有
-     * 新字节」，建连超时是 {@link java.net.http.HttpConnectTimeoutException} 子类、算
-     * 「没送到」可重试）。
+     * 因为多等而变好——Rust 以 {@code is_timeout()} 把它滤掉，这里以异常链上的
+     * {@link java.net.http.HttpTimeoutException}（非连接档，见
+     * {@link #causedByReadTimeout}）对等：请求级 timeout 在 send 档抛它，正文里的
+     * 读空闲由 {@link ReadIdleWatchdog} 开火后在 {@link #bodyReadFailure} 挂它。建连
+     * 超时是 {@link java.net.http.HttpConnectTimeoutException} 子类、算「没送到」可重试。
      */
     public static LlmError transientHit(Throwable t) {
         LlmError hit = LlmError.of(t, LlmError.Kind.RATE_LIMITED);
@@ -369,8 +550,18 @@ public final class ChatClient {
         }
         int status = resp.statusCode();
         if (status / 100 != 2) {
-            throw failure(status, resp.headers().firstValue("retry-after").orElse(null),
-                    readAll(resp.body()));
+            // 错误体也是正文读（lib.rs 的 read_timeout 盖到每一次读）：头发了、体卡住
+            // 同样要被看门狗放出来
+            String raw;
+            ReadIdleWatchdog errWd = new ReadIdleWatchdog(resp.body()).start();
+            try {
+                raw = readAll(errWd.touching(resp.body()));
+            } catch (IOException e) {
+                throw bodyReadFailure(status, e, errWd);
+            } finally {
+                errWd.close();
+            }
+            throw failure(status, resp.headers().firstValue("retry-after").orElse(null), raw);
         }
         // SSE 帧以空行分隔；最后一个不完整的帧没有尾随空行，读完流后也要交给解析
         SseBuffer buf = new SseBuffer();
@@ -379,8 +570,9 @@ public final class ChatClient {
         boolean[] ended = {false};
         String[] finishReason = {null};
         Usage[] usage = {null};
+        ReadIdleWatchdog wd = new ReadIdleWatchdog(resp.body()).start();
         try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(resp.body(), StandardCharsets.UTF_8))) {
+                new InputStreamReader(wd.touching(resp.body()), StandardCharsets.UTF_8))) {
             int c;
             StringBuilder line = new StringBuilder();
             boolean afterCr = false;
@@ -402,10 +594,9 @@ public final class ChatClient {
                 buf.pushLine(line.toString());
             }
         } catch (IOException e) {
-            LlmError err = new LlmError(LlmError.Kind.UNREACHABLE, status, null,
-                    "LLM endpoint gave no usable answer: " + e);
-            err.initCause(e);
-            throw err;
+            throw bodyReadFailure(status, e, wd);
+        } finally {
+            wd.close();
         }
         buf.flushTail();
         for (String frame : buf.takeFrames()) {
@@ -554,8 +745,9 @@ public final class ChatClient {
     /**
      * 带每次请求时限的档：收尾作答的 120s 总时限盖住两次尝试（chat_finalization.rs 的
      * tokio::time::timeout 对位）——每一试的请求超时取「deadline 减现在」，第一次耗掉的
-     * 时间第二次不补。时限量法仍是 {@link #REQUEST_TIMEOUT} 的口径（到响应头为止的
-     * 近似，读体沉默由缺省档兜底）。
+     * 时间第二次不补。请求级 timeout 只管到响应头为止；正文里的读空闲由
+     * {@link ReadIdleWatchdog} 按 {@link #READ_TIMEOUT}（缺省 300s）盯着，在这个
+     * ≤120s 的窗口里点不着——总时限到点的唯一来源仍是 allowance 本身。
      */
     public AssistantTurn chatToolsStream(List<JsonNode> messages, JsonNode tools,
                                          JsonNode toolChoice, Consumer<String> onDelta,
@@ -579,13 +771,12 @@ public final class ChatClient {
             body.put("reasoning_effort", reasoningEffort);
         }
         HttpResponse<java.io.InputStream> resp = post(body, requestTimeout);
-        java.io.InputStream in = resp.body();
         StringBuilder content = new StringBuilder();
         List<ToolCall> calls = new ArrayList<>();
         String[] finishReason = {null};
         boolean[] done = {false};
         boolean[] sawFrame = {false};
-        forEachSseFrame(in, frame -> {
+        forEachSseFrameWatched(resp, frame -> {
             for (String line : frame.split("\n", -1)) {
                 if (!line.startsWith("data:")) {
                     continue;
@@ -685,7 +876,7 @@ public final class ChatClient {
         HttpResponse<java.io.InputStream> resp = post(body);
         boolean[] ended = {false};
         long[] got = {0};
-        forEachSseFrame(resp.body(), frame -> {
+        forEachSseFrameWatched(resp, frame -> {
             for (String line : frame.split("\n", -1)) {
                 if (!line.startsWith("data:")) {
                     continue;
@@ -736,6 +927,25 @@ public final class ChatClient {
         return body.toString().getBytes(StandardCharsets.UTF_8).length;
     }
 
+    /**
+     * {@link #forEachSseFrame} 的看门狗档：正文读全程由读空闲闹钟盯着，沉默满
+     * {@code readTimeout} 开火关流放人，IOException 再按读超时成型
+     * （{@link #bodyReadFailure}）。收口（finally）不漏：正常、异常、回调抛
+     * RuntimeException 三条路都取消闹钟。
+     */
+    private void forEachSseFrameWatched(HttpResponse<java.io.InputStream> resp,
+                                        java.util.function.Consumer<String> frameConsumer)
+            throws IOException {
+        ReadIdleWatchdog wd = new ReadIdleWatchdog(resp.body()).start();
+        try {
+            forEachSseFrame(wd.touching(resp.body()), frameConsumer);
+        } catch (IOException e) {
+            throw bodyReadFailure(resp.statusCode(), e, wd);
+        } finally {
+            wd.close();
+        }
+    }
+
     /** 共用的 POST + 状态分类（失败在 failure() 里成型，含 CONTEXT_TOO_LONG 档）。 */
     private HttpResponse<java.io.InputStream> post(ObjectNode body)
             throws IOException, InterruptedException {
@@ -765,9 +975,20 @@ public final class ChatClient {
             throw err;
         }
         if (resp.statusCode() / 100 != 2) {
+            // 错误体也是正文读（同 chatAtStreaming 的非 2xx 档）：头发了、体卡住同样
+            // 要被看门狗放出来
+            String raw;
+            ReadIdleWatchdog wd = new ReadIdleWatchdog(resp.body()).start();
+            try {
+                raw = readAll(wd.touching(resp.body()));
+            } catch (IOException e) {
+                throw bodyReadFailure(resp.statusCode(), e, wd);
+            } finally {
+                wd.close();
+            }
             throw failure(resp.statusCode(),
                     resp.headers().firstValue("retry-after").orElse(null),
-                    readAll(resp.body()));
+                    raw);
         }
         return resp;
     }
