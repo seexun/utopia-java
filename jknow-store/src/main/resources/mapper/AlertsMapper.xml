@@ -203,4 +203,10 @@
     END)
     ON CONFLICT DO NOTHING
   </insert>
+
+  <!-- alerts.rs:113-119（purge_older_than 逐字，$1→#{days}）：删 days 天前的告警。
+       已读记录不需要单独删——alert_reads.alert_id ON DELETE CASCADE（V0009） -->
+  <delete id="purgeOlderThan">
+    DELETE FROM alerts WHERE created_at &lt; now() - make_interval(days =&gt; #{days})
+  </delete>
 </mapper>

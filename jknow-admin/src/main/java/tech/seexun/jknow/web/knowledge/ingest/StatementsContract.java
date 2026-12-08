@@ -2,7 +2,7 @@ package tech.seexun.jknow.web.knowledge.ingest;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.nio.charset.StandardCharsets;
+import java.nio.charset.CharacterCodingException;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.OffsetDateTime;
@@ -59,7 +59,10 @@ final class StatementsContract {
         }
         JsonNode value;
         try {
-            value = JSON.readTree(new String(raw, StandardCharsets.UTF_8));
+            // serde_json 强制合法 UTF-8（sources_routes.rs:645）：非法字节不再被 U+FFFD 洗白
+            value = JSON.readTree(StrictUtf8.decode(raw));
+        } catch (CharacterCodingException e) {
+            throw rejected("Invalid JSON payload: invalid utf-8 sequence");
         } catch (Exception e) {
             throw rejected("Invalid JSON payload: " + e.getMessage());
         }
@@ -80,7 +83,14 @@ final class StatementsContract {
         if (externalId == null || externalId.trim().isEmpty()) {
             throw rejected("external_id is required");
         }
-        boolean deleted = value.path("deleted").asBoolean(false);
+        // serde `#[serde(default)] deleted: bool`（sources_routes.rs:625-626）：缺键 → false，
+        // 显式 null/非布尔都是类型错即拒——此前的 asBoolean(false) 会把 "true"/5 静默当
+        // false 收下。文案口径与 ApiPushController 的字段校验同一份（serde invalid type）
+        JsonNode deletedNode = value.get("deleted");
+        if (deletedNode != null && !deletedNode.isBoolean()) {
+            throw rejected(ApiPushController.invalidType("deleted", deletedNode, "a boolean"));
+        }
+        boolean deleted = deletedNode != null && deletedNode.booleanValue();
         OffsetDateTime docTime = docTimeOf(value.get("doc_time"));
         if (deleted) {
             return new Validated(externalId.trim(), docTime, true, null);

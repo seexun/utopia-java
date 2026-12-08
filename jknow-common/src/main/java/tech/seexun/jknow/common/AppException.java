@@ -27,6 +27,8 @@ public final class AppException extends RuntimeException {
         CONFLICT,
         /** 409：带稳定 code 的冲突（对齐 CodedConflict）。 */
         CODED_CONFLICT,
+        /** 413：请求体超出入口硬帽（axum DefaultBodyLimit 的 PayloadTooLarge 对位）。 */
+        PAYLOAD_TOO_LARGE,
         /** 500 "Internal server error"（Db/Other，细节不出响应体）。 */
         INTERNAL
     }
@@ -36,6 +38,9 @@ public final class AppException extends RuntimeException {
             new AppException(Kind.UNAUTHORIZED, "Not signed in or invalid credentials", null, null);
     public static final AppException FORBIDDEN =
             new AppException(Kind.FORBIDDEN, "You don't have permission to do that", null, null);
+    /** 413 常量（错误形状对齐：{"error": msg}；axum 超帽回 413，api/mod.rs:491-500）。 */
+    public static final AppException PAYLOAD_TOO_LARGE =
+            new AppException(Kind.PAYLOAD_TOO_LARGE, "payload too large", null, null);
 
     private final Kind kind;
     /** 稳定错误码（INVALID/CODED_CONFLICT 才有），进响应体 {@code code} 字段。 */

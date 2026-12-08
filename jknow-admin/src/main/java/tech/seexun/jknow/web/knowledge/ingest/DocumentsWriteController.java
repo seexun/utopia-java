@@ -426,9 +426,15 @@ public class DocumentsWriteController {
         return doc;
     }
 
+    /** sources_routes.rs:396-425 ingest 的 Json&lt;IngestBody&gt;：doc_time 是
+     *  Option&lt;DateTime&gt;——缺省/显式 null 都是无日期，但类型错（数字等非文本）在
+     *  反序列化阶段就被拒（D-10 收口：不再静默当 null），解析不动同一文案。 */
     private static OffsetDateTime parseDocTime(JsonNode node) {
-        if (node == null || !node.isTextual()) {
+        if (node == null || node.isNull()) {
             return null;
+        }
+        if (!node.isTextual()) {
+            throw AppException.validation("doc_time must be an RFC 3339 timestamp");
         }
         try {
             return OffsetDateTime.parse(node.asText());

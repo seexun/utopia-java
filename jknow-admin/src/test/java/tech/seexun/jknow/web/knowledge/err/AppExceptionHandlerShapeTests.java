@@ -1,6 +1,7 @@
 package tech.seexun.jknow.web.knowledge.err;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -54,5 +55,21 @@ class AppExceptionHandlerShapeTests {
         String body = res.getBody();
         assertTrue(body != null && body.contains("\"msg\":\"验证码已失效\"") && body.contains("\"code\":500"),
                 "shape must be {\"msg\":\"验证码已失效\",\"code\":500}, got: " + body);
+    }
+
+    /**
+     * 客户端断开（SSE 事件流随浏览器离开页面断掉）不算未处理异常：DEBUG 记录、
+     * 不写响应体、不是 500。异常形状照 sys-error.log 实测构造——容器错误通知包成的
+     * AsyncRequestNotUsableException（"Servlet container error notification for
+     * disconnected client"），根因是 SSE 写上的断管一族 IOException（Windows 实文案）。
+     */
+    @Test
+    void disconnectedSseClientIsQuietNotAnInternalError() {
+        var cause = new java.io.IOException("你的主机中的软件中止了一个已建立的连接");
+        var e = new org.springframework.web.context.request.async.AsyncRequestNotUsableException(
+                "Servlet container error notification for disconnected client", cause);
+        var res = handler.clientDisconnected(e);
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertNull(res.getBody(), "响应已不可用，不写响应体");
     }
 }

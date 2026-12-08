@@ -71,6 +71,11 @@ public class AppExceptionHandler {
                 body.put("code", e.code().orElseThrow());
                 return respond(HttpStatus.CONFLICT, body);
             }
+            case PAYLOAD_TOO_LARGE -> {
+                // 413（D-7 收口）：axum DefaultBodyLimit 超帽同状态；响应体走本项目的
+                // {"error": …} 形状而非 axum 的纯文本 "Failed to buffer the request body"
+                return respond(HttpStatus.PAYLOAD_TOO_LARGE, body);
+            }
             default -> {
                 // Db/Other：细节只进日志（error.rs:49-60），响应体恒定一句
                 log.error("internal error: kind={} message={}", e.kind(), e.getMessage(), e);
@@ -146,6 +151,26 @@ public class AppExceptionHandler {
         ObjectNode body = mapper.createObjectNode();
         body.put("error", "Internal server error");
         return respond(HttpStatus.INTERNAL_SERVER_ERROR, body);
+    }
+
+    /**
+     * 客户端断开（KB 页面挂着 SSE 事件流，离开页面即断）：容器把「连接没了」以错误
+     * 通知派回异步请求，Spring 包成 {@link AsyncRequestNotUsableException}——栈根是
+     * 断管一族的 IOException（Broken pipe / Connection reset / Windows 连接中止，
+     * 实测全部落在 keepAlive 心跳与事件直发的 SSE 写上）。这不是服务端故障：DEBUG
+     * 记录、不写响应体、不算 500（响应已不可用，写了也送不出去——返回值只是给
+     * 容器的收尾信号，Spring 对该类型也明确不许改写响应）。
+     *
+     * <p>到达本 advice 的只有这一种形状：AppEventBus 的发送口自己接住 IOException/
+     * IllegalStateException 并注销订阅（掉线即断），断开冒上来靠的是容器的错误派发，
+     * 而那条路只产 {@code AsyncRequestNotUsableException}。非异步路径的
+     * ClientAbortException 在日志里从未到过这里（sys-error.log 全量核对），不接。
+     */
+    @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+    ResponseEntity<Void> clientDisconnected(
+            org.springframework.web.context.request.async.AsyncRequestNotUsableException e) {
+        log.debug("客户端已断开（异步响应不再可用）: {}", e.getMessage());
+        return ResponseEntity.ok().build();
     }
 
     /**

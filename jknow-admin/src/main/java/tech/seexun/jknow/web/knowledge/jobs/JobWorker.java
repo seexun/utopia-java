@@ -15,10 +15,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
+import tech.seexun.jknow.common.jobs.JobFailures;
+import tech.seexun.jknow.common.jobs.TerminalFailure;
 import tech.seexun.jknow.store.JobsService;
 import tech.seexun.jknow.store.entity.Job;
 import tech.seexun.jknow.store.mapper.DeploymentSettingsMapper;
 import tech.seexun.jknow.store.secrets.SealingService;
+import tech.seexun.jknow.web.knowledge.llm.AlertingSupport;
 
 /**
  * 任务 worker（逐字对齐旧仓库 crates/utopia-store/src/jobs.rs:495-575 run_worker 的
@@ -59,6 +62,7 @@ public class JobWorker implements SmartLifecycle {
     private final SealingService sealing;
     private final DeploymentSettingsMapper deploymentSettings;
     private final DataSource dataSource;
+    private final AlertingSupport alerting;
     private final boolean enabled;
 
     /** 运行中任务数（run_worker 的 running AtomicUsize）。 */
@@ -77,12 +81,14 @@ public class JobWorker implements SmartLifecycle {
 
     public JobWorker(JobsService jobs, JobDispatcher dispatcher, SealingService sealing,
                      DeploymentSettingsMapper deploymentSettings, DataSource dataSource,
+                     AlertingSupport alerting,
                      @Value("${jknow.jobs.worker-enabled:false}") boolean enabled) {
         this.jobs = jobs;
         this.dispatcher = dispatcher;
         this.sealing = sealing;
         this.deploymentSettings = deploymentSettings;
         this.dataSource = dataSource;
+        this.alerting = alerting;
         this.enabled = enabled;
     }
 
@@ -173,7 +179,14 @@ public class JobWorker implements SmartLifecycle {
         try {
             dispatcher.dispatch(job);
             jobs.markDone(job.id());
-        } catch (Throwable t) {
+        } catch (Throwable raw) {
+            // main.rs:197-202 的 map_err：没救的失败（欠费，#195）挂上 Terminal 标记，
+            // 队列据此不再退避重试——三次隔几分钟的退避只是把运维该看见的「失败」
+            // 推迟七分钟。判据在这一侧（utopia-store 看不见 LLM 的错误类型）
+            Throwable t = markHopelessTerminal(raw);
+            // main.rs:203-205：失败时看一眼是不是模型端点连不上——那是系统级故障，
+            // 只留在 jobs.last_error 里没有任何界面看得到；终态才报，写完发告警事件
+            alerting.observeJobFailure(job, t);
             // 处理器 panic 也要收尸：不接住的话任务行永远停在 running、无错误无重试
             log.warn("任务执行失败 job_id={} kind={}: {}", job.id(), job.kind(), t.toString());
             try {
@@ -184,6 +197,19 @@ public class JobWorker implements SmartLifecycle {
         } finally {
             running.decrementAndGet();
         }
+    }
+
+    /**
+     * main.rs:199-202 的 `map_err(|e| match alerting::hopeless(&e) { true =>
+     * e.context(Terminal), false => e })`：欠费的失败包上
+     * {@link TerminalFailure}（队列认的那枚标记，JobsService.markFailed 据此第一次就落
+     * failed）。链文本与 Rust 的 `{err:#}` 同形——Terminal 的 Display「will not recover
+     * by retrying」在最前。public：标记选型由测试直驱锁定。
+     */
+    public static Throwable markHopelessTerminal(Throwable t) {
+        return AlertingSupport.hopeless(t)
+                ? new TerminalFailure("will not recover by retrying", t)
+                : t;
     }
 
     // ---- LISTEN（listen_for_jobs jobs.rs:217-230：连接一直握着，还回池里状态就没了） ----

@@ -148,4 +148,36 @@ class DocumentsWriteTests extends ApiTestBase {
         assertEquals(401, upload(kbId, "noauth.txt", "x", false).code(),
                 "无凭据：若依链拒（体 code 401）");
     }
+
+    // ==== KB 直灌（sources_routes.rs:396-425）门口守卫（D-7/D-10 收口） ====
+
+    @Test
+    void kbIngestRefusesNonTextDocTime() throws Exception {
+        // 非文本 doc_time 在反序列化阶段就该被拒（Option<DateTime> 类型错）——不再静默当 null
+        Resp bad = post("/api/v1/kbs/" + kbId + "/ingest", userId,
+                "{\"filename\":\"a.txt\",\"content\":\"x\",\"doc_time\":5}");
+        assertEquals(422, bad.status(), bad.raw());
+        assertEquals("doc_time must be an RFC 3339 timestamp", bad.body().path("error").asText());
+        // 显式 null 与缺省同义（Option 语义），照常受理
+        Resp nulled = post("/api/v1/kbs/" + kbId + "/ingest", userId,
+                "{\"filename\":\"a2.txt\",\"content\":\"x\",\"doc_time\":null}");
+        assertEquals(200, nulled.status(), nulled.raw());
+        assertEquals("created", nulled.body().path("action").asText());
+    }
+
+    @Test
+    void kbIngestOver2MiBIs413() throws Exception {
+        // 2 MiB + 1 字节：axum 0.8 缺省体上限（api/mod.rs:491-494）对齐
+        byte[] body = new byte[2 * 1024 * 1024 + 1];
+        var result = mockMvc.perform(org.springframework.test.web.servlet.request
+                        .MockMvcRequestBuilders.post("/api/v1/kbs/" + kbId + "/ingest")
+                        .with(ruoyi(userId))
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andReturn();
+        assertEquals(413, result.getResponse().getStatus());
+        assertEquals("payload too large",
+                mapper.readTree(result.getResponse().getContentAsString(
+                        java.nio.charset.StandardCharsets.UTF_8)).path("error").asText());
+    }
 }

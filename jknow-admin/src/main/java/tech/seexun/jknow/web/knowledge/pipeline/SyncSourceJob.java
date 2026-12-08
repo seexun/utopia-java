@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tech.seexun.jknow.common.jobs.JobFailures;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
 import tech.seexun.jknow.web.knowledge.ingest.SourceIngestService;
 import tech.seexun.jknow.web.knowledge.ingest.WebdavConnector;
@@ -140,8 +141,13 @@ public class SyncSourceJob {
                     stats.created(), stats.updated(), stats.discovered(),
                     stats.queuedForContent(), stats.contentTerminal());
         } else {
-            sources.finishRun(runId, sourceId, failure.toString(), 0, 0);
-            sources.finishSync(sourceId, failure.toString(), 0);
+            // ingest_sources.rs:130-141 的 `e.to_string()`（anyhow Display）：只有消息与
+            // 原因链，没有 Java 类名。走 jobs.last_error 同一个格式化口径
+            // （JobFailures.chainText = Rust format!("{err:#}") 同构），来源状态条、
+            // 同步历史与失败任务面板看到的不再有 "java.lang.xxxException:" 前缀
+            String errorText = JobFailures.chainText(failure);
+            sources.finishRun(runId, sourceId, errorText, 0, 0);
+            sources.finishSync(sourceId, errorText, 0);
             events.emitSource(source.kbId());
             throw failure;
         }
@@ -176,7 +182,9 @@ public class SyncSourceJob {
                         filenameFromUrl(url, mime), mime, page.bytes(), null));
             } catch (Exception e) {
                 log.warn("抓取失败 url={} error={}", url, e.toString());
-                lastErr = url + ": " + e;
+                // ingest_sources.rs:408 的 format!("{url}: {e}")：消息不带 Java 类名
+                //（这句最后会进 finishRun/finishSync，落到界面上）
+                lastErr = url + ": " + JobFailures.chainText(e);
             }
         }
         // 部分失败：有产出则视为成功（错误进日志），全军覆没才报错
@@ -282,8 +290,9 @@ public class SyncSourceJob {
     /**
      * 台账首态判据（ingest_sources.rs:545-551）：feed 内嵌正文过质量门，或有文章链接。
      * 质量门在 {@link HydrateRssEntryJob#qualityCheck}（同一套词数/摘要比对）。
+     * 包级可见——ingest_sources.rs:1233-1241 内联测试的等价用例直接驱动它。
      */
-    private static boolean hasUsableRssContent(RssFeeds.Observation o) {
+    static boolean hasUsableRssContent(RssFeeds.Observation o) {
         if (o.embeddedHtml() != null) {
             String markdown = tech.seexun.jknow.ingest.HtmlText.fragment(o.embeddedHtml());
             try {

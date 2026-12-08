@@ -57,4 +57,10 @@ public interface AlertsMapper {
     int markAllRead(@Param("userId") UUID userId, @Param("isAdmin") boolean isAdmin,
                     @Param("kbIds") java.util.List<UUID> kbIds,
                     @Param("kbRanks") java.util.List<Integer> kbRanks);
+
+    /**
+     * alerts.rs:113-119 purge_older_than：删 days 天前的告警，行数返回。已读记录靠
+     * alert_reads 的外键级联一起走（V0009 ON DELETE CASCADE）。
+     */
+    int purgeOlderThan(@Param("days") int days);
 }
