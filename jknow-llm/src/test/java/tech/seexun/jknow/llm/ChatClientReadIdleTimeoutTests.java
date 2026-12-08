@@ -50,6 +50,7 @@ import tech.seexun.jknow.llm.ChatClient.Reply;
  *   <li><b>慢但活着</b>的流（帧间隔 &lt; 读超时、总时长 &gt; 读超时）→ 成功拿到完整回答
  *       ——量的是沉默不是总时长；
  *   <li>流式工具调用路径（chatToolsStream / chatStreamRaw）停流 → 同第一条；
+ *   <li>非流式 chatTools 正文停住/慢但活着 → 同上（正文与流式同一只钟）；
  *   <li>503 错误体发一半停住 → 同第一条（read_timeout 盖到每一次正文读）。
  * </ul>
  *
@@ -190,6 +191,50 @@ class ChatClientReadIdleTimeoutTests {
         assertTimingFitsReadIdle(elapsedMs);
     }
 
+    // ---- 非流式 chatTools：正文与流式同一只钟 -----------------------------------
+
+    /** 头已发、正文发一半停住：ofString 的 send 要等正文读完，看门狗必须放人。 */
+    @Test
+    void chatToolsStallingMidBodyFailsAtReadIdleTimeout() throws Exception {
+        ChatClient client = client(startServer(stall(200, List.of(
+                "{\"choices\":[{\"message\":{\"content\":\"hal"
+                        .getBytes(StandardCharsets.UTF_8)))));
+        long startedAt = System.nanoTime();
+        Throwable failure = assertTimeoutPreemptively(GUARD, () ->
+                capture(() -> client.chatTools(jsonUserTurn("hi"), null)));
+        long elapsedMs = elapsedMs(startedAt);
+
+        assertReadTimeoutShape(failure);
+        assertTimingFitsReadIdle(elapsedMs);
+    }
+
+    /**
+     * 非流式正文也是「慢但活着」：块间隔（200ms）小于读超时（500ms）、总时长大于读超时
+     * ——必须成功拿到完整回答，量的是沉默不是总时长。
+     */
+    @Test
+    void chatToolsSlowButAliveBodyCompletesEvenWhenTotalExceedsTheReadTimeout()
+            throws Exception {
+        String json = "{\"choices\":[{\"message\":{\"content\":\"slow answer\"},"
+                + "\"finish_reason\":\"stop\"}]}";
+        List<byte[]> chunks = List.of(
+                json.substring(0, 28).getBytes(StandardCharsets.UTF_8),
+                json.substring(28, 56).getBytes(StandardCharsets.UTF_8),
+                json.substring(56).getBytes(StandardCharsets.UTF_8));
+        ChatClient client = client(startServer(
+                new CompleteStream(chunks, Duration.ofMillis(200))));
+        long startedAt = System.nanoTime();
+
+        ChatClient.AssistantTurn turn = assertTimeoutPreemptively(GUARD, () ->
+                client.chatTools(jsonUserTurn("hi"), null));
+        long elapsedMs = elapsedMs(startedAt);
+
+        assertEquals("slow answer", turn.content);
+        assertTrue(elapsedMs > READ_IDLE.toMillis(),
+                "总时长应当超过读超时才对得起「慢但活着」：" + elapsedMs + "ms");
+        assertTrue(elapsedMs < 5_000, elapsedMs + "ms");
+    }
+
     // ---- 不许被带坏的既有语义 ---------------------------------------------------
 
     /** 干净断流（EOF 无 [DONE]）仍按 INTERRUPTED 抛，且在可重试之列。 */
@@ -221,7 +266,7 @@ class ChatClientReadIdleTimeoutTests {
         assertTimeoutPreemptively(GUARD, () ->
                 capture(() -> stallClient.chatAtStreaming(
                         List.of(ChatMessage.user("hi")), null)));
-        assertEquals(0, ChatClient.liveWatchdogs());
+        assertEquals(0, ReadIdleWatchdog.liveWatchdogs());
 
         // 并发：8 线程共用同一个 client（与共享 http 同理），各自 3 次成功 + 1 次停流失败
         int threads = 8;
@@ -247,10 +292,10 @@ class ChatClientReadIdleTimeoutTests {
 
         // 收口后的残留只可能是调度器还没醒——给它一小段余量，然后断言归零
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-        while (ChatClient.liveWatchdogs() > 0 && System.nanoTime() < deadline) {
+        while (ReadIdleWatchdog.liveWatchdogs() > 0 && System.nanoTime() < deadline) {
             Thread.sleep(20);
         }
-        assertEquals(0, ChatClient.liveWatchdogs(),
+        assertEquals(0, ReadIdleWatchdog.liveWatchdogs(),
                 "看门狗泄漏：调用全部结束后调度器里还挂着任务");
         long watchdogThreads = Thread.getAllStackTraces().keySet().stream()
                 .filter(t -> "jknow-llm-read-watchdog".equals(t.getName()))

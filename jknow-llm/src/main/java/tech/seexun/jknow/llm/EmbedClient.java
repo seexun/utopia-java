@@ -22,6 +22,12 @@ import java.util.List;
  * <p>取舍：JDK HttpClient 零新依赖（Spring AI 留给对话域里程碑）；每批一次请求，
  * 批间并发由调用方（ProcessDocumentJob 的批 16/并发 4）编排。响应形状对不上按
  * IOException 上抛——一批错位会把向量写到别人身上（pipeline.rs:355-360 同理由）。
+ *
+ * <p>超时与对话客户端同一口径（原版 embed 就是同一个 LlmClient：lib.rs:530-540
+ * with_timeouts 的 connect+read_timeout 也盖着它）：请求级 timeout 只管到响应头，
+ * 正文里的沉默由 {@link ReadIdleWatchdog} 按 {@link ChatClient#READ_TIMEOUT}（缺省
+ * 300s，包级构造可注入）盯着——成功体与错误体同一读，读超时按 UNREACHABLE +
+ * 非连接档 {@code HttpTimeoutException} 成型（同 ChatClient 正文路径）。
  */
 public final class EmbedClient {
 
@@ -31,14 +37,26 @@ public final class EmbedClient {
     private final String baseUrl;
     private final String apiKey;
     private final String model;
+    /** 读空闲超时（lib.rs:464 READ_TIMEOUT 的量）：正文里两次字节间隔的死亡线。 */
+    private final Duration readTimeout;
 
     public EmbedClient(String baseUrl, String apiKey, String model) {
+        this(baseUrl, apiKey, model, ChatClient.READ_TIMEOUT);
+    }
+
+    /**
+     * 包级：读空闲超时可注入（与 ChatClient 同一 lib.rs:464 口径）——公开签名不变，
+     * 测试用几百毫秒的值在 1-2 秒内跑完；生产侧三参构造照旧拿缺省。
+     */
+    EmbedClient(String baseUrl, String apiKey, String model, Duration readTimeout) {
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.apiKey = apiKey;
         this.model = model;
+        this.readTimeout = readTimeout == null || readTimeout.isNegative() || readTimeout.isZero()
+                ? ChatClient.READ_TIMEOUT : readTimeout;
     }
 
     /**
@@ -58,13 +76,25 @@ public final class EmbedClient {
         if (apiKey != null && !apiKey.isBlank()) {
             req.header("Authorization", "Bearer " + apiKey);
         }
-        HttpResponse<String> resp =
-                http.send(req.build(), HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() / 100 != 2) {
-            throw new IOException("Embedding 请求失败 HTTP " + resp.statusCode()
-                    + ": " + truncate(resp.body()));
+        HttpResponse<java.io.InputStream> resp =
+                http.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+        int status = resp.statusCode();
+        // 正文（成功体与错误体同一读）全在看门狗之下：ofString 的 send 要等正文读完
+        // 才返回，正文停住就永久阻塞——改拉流式句柄、读完按 ofString 的字符集语义解码
+        ReadIdleWatchdog wd = new ReadIdleWatchdog(resp.body(), readTimeout).start();
+        String rawBody;
+        try (java.io.InputStream in = wd.touching(resp.body())) {
+            rawBody = new String(in.readAllBytes(), ChatClient.charsetFrom(resp.headers()));
+        } catch (IOException e) {
+            throw wd.bodyReadFailure(status, e);
+        } finally {
+            wd.close();
         }
-        JsonNode data = JSON.readTree(resp.body()).path("data");
+        if (status / 100 != 2) {
+            throw new IOException("Embedding 请求失败 HTTP " + status
+                    + ": " + truncate(rawBody));
+        }
+        JsonNode data = JSON.readTree(rawBody).path("data");
         if (!data.isArray() || data.size() != texts.size()) {
             throw new IOException("嵌入返回 " + (data.isArray() ? data.size() : 0) + " 条，送去的是 "
                     + texts.size() + " 条");
