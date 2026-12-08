@@ -11,6 +11,8 @@ import java.util.Set;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.nodes.Node;
+import org.jsoup.nodes.TextNode;
 import org.jsoup.select.Elements;
 
 /**
@@ -149,22 +151,32 @@ public final class HtmlText {
                 }
             }
             default -> {
-                // 容器：只有文本没有块级子的时候按一段收，否则递归
-                boolean hasBlockChild = element.children().stream()
-                        .anyMatch(c -> !isInline(c.tagName()));
-                if (!hasBlockChild && !element.ownText().isBlank()
-                        && element.childNodeSize() == element.textNodes().size()) {
-                    block(out, inlineText(element));
-                } else {
-                    for (var child : element.children()) {
+                // 容器：按文档顺序走子节点。连续的行内内容（文本 + 行内元素）攒成一段，块级
+                // 子元素各自递归——夹在块之间的裸文本不会丢：仅订阅模式的 RSS 文档就是
+                // <h1>标题</h1><p>链接</p> 后面直接跟条目摘要（htmd 同样按文档顺序全收）
+                Element run = null;
+                for (Node node : element.childNodes()) {
+                    if (node instanceof Element child && !isInline(child.tagName())) {
+                        run = flushRun(run, out);
                         walk(child, out, lifted);
-                    }
-                    if (!element.ownText().isBlank() && element.children().isEmpty()) {
-                        block(out, element.ownText().strip());
+                    } else {
+                        if (run == null) {
+                            run = new Element("p");
+                        }
+                        run.appendChild(node.clone());
                     }
                 }
+                flushRun(run, out);
             }
         }
+    }
+
+    /** 把攒起来的一段行内内容吐成一个块；空的（纯空白）不吐。 */
+    private static Element flushRun(Element run, StringBuilder out) {
+        if (run != null) {
+            block(out, inlineText(run));
+        }
+        return null;
     }
 
     private static boolean isInline(String tag) {
@@ -175,13 +187,17 @@ public final class HtmlText {
         };
     }
 
-    /** 行内文本：链接剥危险目标只留锚文本，空白折一。 */
+    /** 行内文本：按文档顺序收，链接剥危险目标只留锚文本，空白折一。 */
     private static String inlineText(Element element) {
         StringBuilder sb = new StringBuilder();
         collectInline(element, sb);
-        return MarkdownTables.clean(sb.toString());
+        return MarkdownTables.clean(sb.toString()).replaceAll("\\s+", " ").strip();
     }
 
+    /**
+     * 子节点按出现顺序逐个收（文本与行内元素交错时不乱序）。此前先接元素自己的全部文本、
+     * 再接子元素——「见&lt;a&gt;文档&lt;/a&gt;了解详情」会被拼成「见了解详情[文档]」。
+     */
     private static void collectInline(Element element, StringBuilder sb) {
         String tag = element.tagName().toLowerCase(Locale.ROOT);
         if (DROP.contains(tag)) {
@@ -199,11 +215,15 @@ public final class HtmlText {
             sb.append(' ');
             return;
         }
-        sb.append(element.ownText());
-        for (Element child : element.children()) {
-            collectInline(child, sb);
-            if (isInline(child.tagName()) && !child.ownText().isBlank()) {
-                sb.append(' ');
+        for (Node node : element.childNodes()) {
+            if (node instanceof TextNode textNode) {
+                sb.append(textNode.text());
+            } else if (node instanceof Element child) {
+                if (!isInline(child.tagName())) {
+                    // 行内上下文里混进的块级子元素（列表项里套段落）：各块之间隔开
+                    sb.append(' ');
+                }
+                collectInline(child, sb);
             }
         }
     }
