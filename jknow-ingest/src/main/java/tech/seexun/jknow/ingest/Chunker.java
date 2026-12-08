@@ -598,8 +598,10 @@ public final class Chunker {
             return end; // 整段放得下
         }
         // 候选点：空格（词界）与首个空格以下的逐字符位置，自右向左取最大适配的。
-        // 窗口外的候选（更靠右的空格）已被 1/14 下界排除，不必看
-        int firstSpace = block.indexOf(' ', start + 1);
+        // 窗口外的候选（更靠右的空格）已被 1/14 下界排除，不必看——所以找首个空格也
+        // 只找窗口内：窗口里没有空格时窗口内处处是逐字符候选，与「全段无词界」同解；
+        // 若在这里对整个剩余段 indexOf，每出一件都要扫到段尾，超大无空格输入又会平方
+        int firstSpace = block.indexOf(' ', start + 1, (int) windowEnd);
         if (firstSpace < 0 || firstSpace >= end) {
             firstSpace = end; // 无词界：start 之后处处是逐字符候选
         }
