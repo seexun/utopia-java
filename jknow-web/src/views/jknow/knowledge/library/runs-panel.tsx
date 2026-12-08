@@ -13,7 +13,10 @@ export const RunsPanel = defineComponent({
   setup(props) {
     const runs = useQuery({
       queryKey: computed(() => ["sourceRuns", props.kbId, props.sourceId]),
-      queryFn: () => sourceRuns(props.kbId, props.sourceId)
+      queryFn: () => sourceRuns(props.kbId, props.sourceId),
+      // 旧仓这条查询没有 staleTime（每次挂面板都重取）：全局默认的 15 秒会让
+      // 刚结束的同步在重新打开面板时还显示成 running
+      staleTime: 0
     });
     return () => {
       const list = runs.data.value?.runs ?? [];
@@ -35,7 +38,12 @@ export const RunsPanel = defineComponent({
                   class="flex items-center gap-3 border-b border-line py-2 text-sub last:border-0"
                 >
                   <span
-                    class="h-1.5 w-1.5 shrink-0 rounded-full"
+                    class={
+                      "h-1.5 w-1.5 shrink-0 rounded-full" +
+                      // running 补呼吸动画（对照旧仓 RunsPanel 的
+                      // "bg-warning animate-pulse"）：同步还在跑，点该动
+                      (r.status === "running" ? " animate-pulse" : "")
+                    }
                     style={{
                       background:
                         r.status === "ok"

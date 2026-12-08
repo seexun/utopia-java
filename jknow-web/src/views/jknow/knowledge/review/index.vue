@@ -232,7 +232,8 @@ const picked = ref(new Set<string>());
 const batchWhy = ref("");
 watch([page, sel, types], () => picked.value = new Set());
 
-// 队列变化经 SSE 事件流推送（useKbEvents 挂在壳上），无需轮询。
+// 队列变化经 SSE 事件流推送（useKbEvents 挂在若依 Layout 壳层 src/layout/index.vue，
+// 随 route.params.kbId 订当前库；本页 ["review", kbId] 键在其失效面内），无需轮询。
 // 按分档 + 页码取：计数每次都回（服务端 COUNT），内容只回当前这一档的一页。
 const queueSel = computed<ReviewQueue>(() =>
   QUEUE_FETCHED.includes(

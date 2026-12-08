@@ -19,6 +19,7 @@ import Sidebar from './components/Sidebar/index.vue'
 import { AppMain, Navbar, Settings, TagsView } from './components'
 import useAppStore from '@/store/modules/app'
 import useSettingsStore from '@/store/modules/settings'
+import { useKbEvents } from '@/composables/useKbEvents'
 
 const settingsStore = useSettingsStore()
 const theme = computed(() => settingsStore.theme)
@@ -26,6 +27,14 @@ const sidebar = computed(() => useAppStore().sidebar)
 const device = computed(() => useAppStore().device)
 const needTagsView = computed(() => settingsStore.tagsView)
 const fixedHeader = computed(() => settingsStore.fixedHeader)
+
+// KB 事件流（G3，对照旧仓 Shell.tsx:73 的壳级 useKbEvents(kb?.id)）：/kb/:kbId/*
+// 的全部子路由都渲染在本 Layout 下（router/index.ts 的 /kb 记录），这里就是
+// 移植版的「KB 壳」。全局唯一一条连接随 route.params.kbId 订当前库；离开 kb
+// 路由（kbId 为空）composable 内部 watch 退订，切库时先退订再重订，登出卸载
+// 时 onScopeDispose 兜底。纯若依页（system/monitor 等）没有 kbId 参数，不订阅。
+const route = useRoute()
+useKbEvents(computed(() => (route.params as { kbId?: string }).kbId))
 
 const classObj = computed(() => ({
   hideSidebar: !sidebar.value.opened,

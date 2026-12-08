@@ -18,6 +18,10 @@ import HistoryIcon from "~icons/lucide/history";
 import RefreshCwIcon from "~icons/lucide/refresh-cw";
 import UploadIcon from "~icons/lucide/upload";
 import SettingsIcon from "~icons/lucide/settings";
+/* 来源状态条动作钮图标（对照旧仓 SourceBar 的 BookOpen/KeyRound/Waypoints） */
+import BookOpenIcon from "~icons/lucide/book-open";
+import KeyRoundIcon from "~icons/lucide/key-round";
+import WaypointsIcon from "~icons/lucide/waypoints";
 /* 重造新增 import（reskin-b1）：纯展示件——统计卡图标 + 失败徽章图标 */
 import CircleAlertIcon from "~icons/lucide/circle-alert";
 import FileTextIcon from "~icons/lucide/file-text";
@@ -34,7 +38,14 @@ import {
   reprocessDocument,
   retryFailedDocs
 } from "@/api/knowledge/documents";
-import { rebuildGraph, sources as sourcesApi, deleteSource } from "@/api/knowledge/sources";
+import {
+  cleanupMissing as cleanupMissingApi,
+  rebuildGraph,
+  sources as sourcesApi,
+  deleteSource,
+  syncSource,
+  reExtractSource as reExtractSourceApi
+} from "@/api/knowledge/sources";
 import type { Doc, ExtractionDrop, SourceView } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
@@ -46,6 +57,7 @@ import {
   scheduleLabel,
   sourceIcon,
   SYNCING_KINDS,
+  SYNC_DOT,
   formatSize,
   type LibrarySelection
 } from "@/components/knowledge/sources-rail";
@@ -276,6 +288,41 @@ const rebuild = useMutation({
   onError: (e: Error) => toast.error(e.message)
 });
 
+/* ---------- 来源级动作（对照旧仓 Library.tsx 的四个来源 mutation；api 函数
+   syncSource / cleanupMissing / reExtractSource 此前已随迁但无 UI 调用） ---------- */
+
+// 清理缺失文档确认框（missing_count > 0 时状态条出现按钮）
+const cleaning = ref(false);
+// 来源级重抽确认框（轻确认，不毁数据）
+const reExtracting = ref(false);
+
+// 立即同步（对照旧仓 syncNow L482-485）：拉取型来源手动重新同步——建好时的首次
+// 同步是自动的（SourcesController.create 的 IMMEDIATELY_SYNCED），这里管的是之后
+const syncNow = useMutation({
+  mutationFn: (id: string) => syncSource(kbId.value, id),
+  onSuccess: invalidate,
+  onError: (e: Error) => toast.error(e.message)
+});
+// 清理缺失（对照旧仓 cleanupMissing L493-499）：墓碑移出知识库
+const cleanupMissing = useMutation({
+  mutationFn: (id: string) => cleanupMissingApi(kbId.value, id),
+  onSuccess: () => {
+    cleaning.value = false;
+    invalidate();
+  },
+  onError: (e: Error) => toast.error(e.message)
+});
+// 来源级重抽（对照旧仓 reExtractSource L464-472）：增量语义，成功报排队篇数
+const reExtractSource = useMutation({
+  mutationFn: (id: string) => reExtractSourceApi(kbId.value, id),
+  onSuccess: r => {
+    toast.success(S.library.queuedDocs(r.queued));
+    reExtracting.value = false;
+    invalidate();
+  },
+  onError: (e: Error) => toast.error(e.message)
+});
+
 function onPickFiles(e: Event) {
   const files = (e.target as HTMLInputElement).files;
   // **先快照再清空**：`value = ""` 会把 FileList 掏空——mutation 真正发请求时
@@ -324,6 +371,29 @@ const hasDocs = computed(() => pagedDocs.value.length > 0);
 function isSyncingSource(s: SourceView): boolean {
   return SYNCING_KINDS.has(s.kind) || s.kind === "api" || s.kind === "statements";
 }
+/** 推送类来源：api 推文档，statements 推陈述（0054）——令牌与指南同一套 */
+function isPushSource(s: SourceView): boolean {
+  return s.kind === "api" || s.kind === "statements";
+}
+/** 立即同步的联动禁用（对照旧仓 SourceBar busy prop）：来源已在跑/排队时按钮不动 */
+const sourceBusy = computed(
+  () =>
+    selectedSource.value?.last_sync_status === "running" ||
+    selectedSource.value?.last_sync_status === "queued"
+);
+/** RSS 内容模式徽标（对照旧仓 SourceBar rssMode）：config 缺省按 feed 档 */
+const rssMode = computed<"feed" | "full_new_items">(() =>
+  selectedSource.value?.config?.content_mode === "full_new_items"
+    ? "full_new_items"
+    : "feed"
+);
+/** RSS 全文补全进度（对照旧仓 SourceBar hydration）：state=disabled 的来源
+ *  没有补全队列，那五个 0 不是「队列空着」，是「这里没有队列」，不该显示 */
+const rssHydration = computed(() =>
+  selectedSource.value?.rss_full_content?.state === "disabled"
+    ? null
+    : (selectedSource.value?.rss_full_content ?? null)
+);
 function sourceConfigSummary(s: SourceView): string {
   const cfg = s.config ?? {};
   const urls = cfg.urls;
@@ -475,15 +545,11 @@ function rowSourceIcon(row: SourceDoc): Component | null {
         >
           <div class="flex items-center gap-3 px-4 py-3 text-sub">
             <template v-if="isSyncingSource(selectedSource)">
+              <!-- 状态点五档映射（G1，对照旧仓 SYNC_DOT 表）：never 灰 / queued 黄 /
+                   running 黄+呼吸 / ok 绿 / failed 红——表与来源栏同一份（sources-rail） -->
               <span
                 class="h-1.5 w-1.5 shrink-0 rounded-full"
-                :class="
-                  selectedSource.last_sync_status === 'ok'
-                    ? 'bg-success'
-                    : selectedSource.last_sync_status === 'failed'
-                      ? 'bg-danger'
-                      : 'bg-warning'
-                "
+                :class="SYNC_DOT[selectedSource.last_sync_status]"
               />
               <span class="shrink-0 whitespace-nowrap text-ink-2">
                 {{
@@ -527,6 +593,27 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               >
                 {{ scheduleLabel(selectedSource) }}
               </span>
+              <!-- RSS 内容模式徽标（M1，对照旧仓 Library.tsx:981-987）：模式一眼可辨，
+                   悬停有「只为开启之后新出现的条目抓取全文。」提示 -->
+              <span
+                v-if="selectedSource.kind === 'rss'"
+                class="shrink-0 text-ink-2"
+                :title="S.library.rssContentModeHint"
+              >
+                {{
+                  rssMode === "full_new_items"
+                    ? S.library.rssModeFullShort
+                    : S.library.rssModeFeedShort
+                }}
+              </span>
+              <!-- RSS 全文补全进度五计数（M2，对照旧仓 Library.tsx:994-998）：
+                   只在这一档开着（服务端 state ≠ disabled）时有话可说 -->
+              <span
+                v-if="rssHydration"
+                class="shrink-0 tabular-nums text-ink-2"
+              >
+                {{ S.library.rssHydrationCounts(rssHydration) }}
+              </span>
             </template>
             <span v-else class="min-w-0 truncate text-ink-2">
               {{
@@ -536,6 +623,27 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               }}
             </span>
             <div class="ml-auto flex shrink-0 items-center gap-2">
+              <!-- 摄入接口指南（M3，对照旧仓 Library.tsx:1011-1022）：custom 拉取 /
+                  api·statements 推送的集成文档随手可达（新标签打开 /docs/ingest）；
+                  样式取 kit UIconButton 的 ghost 图标钮几何（原版 buttonLike ghost sm） -->
+              <RouterLink
+                v-if="selectedSource.kind === 'custom' || isPushSource(selectedSource)"
+                to="/docs/ingest"
+                target="_blank"
+                class="inline-flex h-7 w-7 items-center justify-center rounded-ctl text-ink-2 transition-colors hover:bg-fill hover:text-ink"
+                :title="S.library.ingestGuideTitle"
+              >
+                <BookOpenIcon width="12" height="12" />
+              </RouterLink>
+              <!-- 清理缺失（M4，对照旧仓 Library.tsx:1023-1029）：同步后源里消失的
+                  文档在这里批量移出。写动作：随本文件权限闸纪律只给非 viewer -->
+              <el-button
+                v-if="canWrite && selectedSource.missing_count > 0"
+                size="small"
+                @click="cleaning = true"
+              >
+                {{ S.library.cleanupMissing(selectedSource.missing_count) }}
+              </el-button>
               <el-button
                 v-if="isSyncingSource(selectedSource)"
                 size="small"
@@ -544,6 +652,54 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               >
                 <HistoryIcon width="11" height="11" class="mr-1" />
                 {{ S.library.syncHistory }}
+              </el-button>
+              <!-- 立即同步（M5，对照旧仓 Library.tsx:1041-1049）：拉取型手动触发；
+                  来源已在跑/排队（busy）或请求在途时禁用，busy 时图标旋转。
+                  写动作：随本文件权限闸纪律只给非 viewer -->
+              <el-button
+                v-if="canWrite && SYNCING_KINDS.has(selectedSource.kind)"
+                size="small"
+                :disabled="sourceBusy || syncNow.isPending.value"
+                @click="syncNow.mutate(selectedSource.id)"
+              >
+                <RefreshCwIcon
+                  width="11"
+                  height="11"
+                  class="mr-1"
+                  :class="sourceBusy ? 'animate-spin' : ''"
+                />
+                {{ S.library.syncNow }}
+              </el-button>
+              <!-- 令牌（M6，对照旧仓 Library.tsx:1050-1057）：api/statements 的常驻
+                  密钥入口——查看/轮换不再只在新建后那一拍可达。写动作（弹窗内含
+                  轮换）：随本文件权限闸纪律只给非 viewer -->
+              <el-button
+                v-if="canWrite && isPushSource(selectedSource)"
+                size="small"
+                @click="
+                  tokenTarget = {
+                    id: selectedSource.id,
+                    kind: selectedSource.kind
+                  }
+                "
+              >
+                <KeyRoundIcon width="11" height="11" class="mr-1" />
+                {{ S.library.viewToken }}
+              </el-button>
+              <!-- 来源级重新抽取（M7，对照旧仓 Library.tsx:1058-1067）：有文档且
+                  没说「不抽取」（schema 文档，后端会拒）才出现；确认框在下面，
+                  轻确认——写动作随本文件权限闸纪律只给非 viewer（原版 editor+） -->
+              <el-button
+                v-if="
+                  canWrite &&
+                    selectedSource.doc_count > 0 &&
+                    selectedSource.config?.extract !== false
+                "
+                size="small"
+                @click="reExtracting = true"
+              >
+                <WaypointsIcon width="11" height="11" class="mr-1" />
+                {{ S.library.reExtractSource }}
               </el-button>
               <!-- 来源设置（遗留 3 收口，对照旧仓状态条的 Settings 图标钮）：
                   编辑是写动作，随新壳 W2 权限闸纪律只给非 viewer -->
@@ -947,6 +1103,40 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       :busy="rebuild.isPending.value"
       @confirm="rebuild.mutate()"
       @cancel="rebuilding = false"
+    />
+    <!-- 清理缺失文档（M4，对照旧仓 Library.tsx:831-841）：确认即执行，无需打字解锁 -->
+    <DangerConfirm
+      v-if="cleaning && selectedSource"
+      :title="S.library.cleanupTitle"
+      :hint="
+        S.library.cleanupHint(
+          selectedSource.missing_count,
+          selectedSource.name
+        )
+      "
+      :confirm-label="S.library.cleanupConfirm"
+      :cancel-label="S.library.cancel"
+      :busy="cleanupMissing.isPending.value"
+      @confirm="cleanupMissing.mutate(selectedSource.id)"
+      @cancel="cleaning = false"
+    />
+    <!-- 来源重抽（M7，对照旧仓 Library.tsx:843-856）：轻确认（不毁数据，只是
+        费时费钱），无需打字解锁；hint 报当前作用域已就绪篇数（选中来源时 =
+        该来源的篇数，旧仓 docs.data.ready 同款口径） -->
+    <DangerConfirm
+      v-if="reExtracting && selectedSource"
+      :title="S.library.reExtractTitle"
+      :hint="
+        S.library.reExtractHint(
+          docs.data.value?.ready ?? 0,
+          selectedSource.name
+        )
+      "
+      :confirm-label="S.library.reExtractConfirm"
+      :cancel-label="S.library.cancel"
+      :busy="reExtractSource.isPending.value"
+      @confirm="reExtractSource.mutate(selectedSource.id)"
+      @cancel="reExtracting = false"
     />
 
     <!-- 新建来源（W3 补迁）：建成 api/statements 直接转令牌窗（0014 的一次性显形） -->

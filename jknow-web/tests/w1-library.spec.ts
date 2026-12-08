@@ -21,7 +21,14 @@ vi.mock("@/api/knowledge/documents", () => ({
   documents: documentsMock,
   extractionDrops: dropsMock
 }));
-vi.mock("@/api/knowledge/sources", () => ({ sources: sourcesMock }));
+// 来源级动作钮（立即同步/清理缺失/来源重抽）进页面 import 面后的桩补齐——
+// 本 spec 只测读面数据层，这三个 mutation 不被触到
+vi.mock("@/api/knowledge/sources", () => ({
+  sources: sourcesMock,
+  syncSource: vi.fn(),
+  cleanupMissing: vi.fn(),
+  reExtractSource: vi.fn()
+}));
 
 function doc(over: Record<string, unknown> = {}) {
   return {

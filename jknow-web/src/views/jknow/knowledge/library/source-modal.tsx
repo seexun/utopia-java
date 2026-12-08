@@ -597,7 +597,14 @@ export const SourceTokenModal = defineComponent({
       onError: (e: Error) => toast.error(e.message)
     });
     const token = computed(() => tokenQuery.data.value?.ingest_token ?? null);
-    const endpoint = pushEndpoint(window.location.origin, props.sourceId, props.kind);
+    // 接口挂在 VITE_APP_BASE_API 这层前缀后面（与 request.ts 的 baseURL 同一个来源）——
+    // 弹窗里的地址是给人复制去对接的，少了前缀推过去就是 404
+    const endpoint = pushEndpoint(
+      window.location.origin,
+      props.sourceId,
+      props.kind,
+      String(import.meta.env.VITE_APP_BASE_API ?? ""),
+    );
 
     const blockBtn =
       "h-auto w-full justify-start whitespace-normal break-all rounded-ctl border border-line bg-card px-3 py-3 text-left font-mono text-body text-ink hover:bg-fill";
