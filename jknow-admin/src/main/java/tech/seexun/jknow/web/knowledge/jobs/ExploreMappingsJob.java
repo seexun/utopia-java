@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tech.seexun.jknow.common.jobs.JobFailures;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.llm.ChatClient;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
@@ -113,9 +114,10 @@ public class ExploreMappingsJob {
         try {
             explore(kbId, run);
         } catch (Exception e) {
-            // 报错路径上的失败不该淹掉它要报的那件事（与 source_name 同一条理由）
+            // 报错路径上的失败不该淹掉它要报的那件事（与 source_name 同一条理由）；
+            // 记原因链本身——这段文字页面直接给人看，与 jobs.last_error 同一拼法
             try {
-                runs.fail(run, e.toString());
+                runs.fail(run, JobFailures.chainText(e));
             } catch (Exception fe) {
                 log.warn("kb={} run={} 探索失败账也没记上: {}", kbId, run, fe.toString());
             }

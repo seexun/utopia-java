@@ -1,6 +1,7 @@
 package tech.seexun.jknow.web.knowledge.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -20,7 +21,7 @@ import tech.seexun.jknow.store.entity.ExplorationRun;
 
 /**
  * 探索 job 的一轮（脚本化模型——四 job 脚本化测试的 explore 面：drop 分类账/单源全收
- * #501/decided 不复活/空告警 MAPPING_EXPLORATION_EMPTY）。挂载的源就指共享测试库本体
+ * #501/decided 不复活/空告警 MAPPING_EXPLORATION_EMPTY）。挂载的源就指测试库本体
  * （postgres 引擎 fetchSchema 读 information_schema——只读，表数由库决定，断言不依赖
  * 具体表名：covered 的分子是提议<b>声明</b>的表，不是库里真有的表）。
  *
@@ -55,7 +56,7 @@ class ExploreMappingsAgentTests extends StoreTestBase {
     private record Fx(UUID org, UUID ws, UUID kb, UUID user, ScriptedModelServer model) {
     }
 
-    /** 一座自拆的库 + 指共享 PG 的挂载源（engine_for 走真 postgres 引擎）。 */
+    /** 一座自拆的库 + 指测试库本体的挂载源（engine_for 走真 postgres 引擎）。 */
     private Fx seed(List<String> script, List<String> sourceNames) throws java.io.IOException {
         UUID org = Uuids.nowV7();
         UUID ws = Uuids.nowV7();
@@ -69,7 +70,8 @@ class ExploreMappingsAgentTests extends StoreTestBase {
                 + "'explore-agent')", kb, ws);
         jdbc.update("CALL jknow_test_user(?, ?, ? || '@e.test', 'e')", user, org, user);
         settings.upsert(ws, model.endpoint(), null, "scripted", null, null, null, null);
-        String conn = "postgres://" + DB_USER + ":" + DB_PASS + "@localhost:15432/jknow";
+        String conn = "postgres://" + DB_USER + ":" + DB_PASS + "@"
+                + DB_URL.substring("jdbc:postgresql://".length());
         for (String name : sourceNames) {
             UUID ds = datasources.create(name, "postgres", conn, user);
             datasources.grant(ds, ws, user);
@@ -176,6 +178,33 @@ class ExploreMappingsAgentTests extends StoreTestBase {
                     "accepted=0 走告警中心（MAPPING_EXPLORATION_EMPTY）");
         } finally {
             cleanup(f);
+        }
+    }
+
+    /**
+     * 跑挂的那一轮也留一行，记的是原因本身（与 jobs.last_error 同一拼法）——页面直接把
+     * 这段文字给人看，不带 Java 类名。
+     */
+    @Test
+    void aFailedRunRecordsTheReasonItself() {
+        UUID org = Uuids.nowV7();
+        UUID ws = Uuids.nowV7();
+        UUID kb = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'explore-fail-test')", org);
+        jdbc.update("INSERT INTO workspaces (id, org_id, name) VALUES (?, ?, 'explore-fail-test')",
+                ws, org);
+        jdbc.update("INSERT INTO knowledge_bases (id, workspace_id, name) VALUES (?, ?, "
+                + "'explore-fail-test')", kb, ws);
+        try {
+            // 这个库没配模型：探索第一步就挂
+            IllegalStateException e = assertThrows(IllegalStateException.class,
+                    () -> explore.exploreMappings(kb));
+            assertEquals("Chat model not configured", e.getMessage());
+            List<ExplorationRun> got = runs.recent(kb, 5);
+            assertEquals(1, got.size(), "挂了的那一轮也留一行");
+            assertEquals("Chat model not configured", got.get(0).error());
+        } finally {
+            jdbc.update("DELETE FROM organizations WHERE id = ?", org);
         }
     }
 }
