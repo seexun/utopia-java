@@ -302,8 +302,12 @@
   overflow-y: auto;
 }
 
-/* ===== el-dialog：卡片圆角 + 浮层阴影 + 头部分割线 ===== */
+/* ===== el-dialog：卡片圆角 + 浮层阴影 + 头/脚分割线 ===== */
 .el-dialog {
+  /* EP 给整块弹窗 16px 内边距，叠在头/身/脚各自的 15px 20px 外面：内容离边成了
+     36px、分割线两头缩进 16px。知识页弹窗（UDialog）是离边 20px、分割线通到
+     两边，按它来 */
+  padding: 0;
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-pop);
 
@@ -317,11 +321,53 @@
       font-weight: 700; /* 与知识页弹窗的 .dialog-head 同值 */
       color: var(--color-ink);
     }
+
+    /* 关闭钮：EP 默认 48×48 贴着角、16px 图标。收到 UDialog 那个位置（图标中心
+       离右边 33px、离顶 27px）、14px，悬停同 UDialog（浅底 + 墨色） */
+    .el-dialog__headerbtn {
+      top: 11px;
+      right: 17px;
+      width: 32px;
+      height: 32px;
+      font-size: 14px;
+      border-radius: var(--radius-ctl);
+
+      .el-dialog__close {
+        color: var(--color-ink-2);
+      }
+
+      &:hover,
+      &:focus {
+        background: var(--color-fill);
+
+        .el-dialog__close {
+          color: var(--color-ink);
+        }
+      }
+
+      /* EP 给它写了 outline: none（未分层，压得过 base 层的通用焦点环），这里补回 */
+      &:focus-visible {
+        outline: 2px solid var(--color-link);
+        outline-offset: 2px;
+      }
+    }
   }
 
   .el-dialog__body,
   .el-dialog__footer {
     padding: 15px 20px;
+  }
+
+  .el-dialog__footer {
+    border-top: 1px solid var(--el-border-color-lighter);
+  }
+
+  /* 正文超高时在正文里滚，头和脚始终留在视口里。限高 = 视口高 − 上留白 6vh
+     （gvdata.scss 定的）− 下留白 50px − 头 55px − 脚 55px。标签挪到上面后表单
+     变高，角色、字典数据两扇在 768 高的屏幕上底部按钮会掉出首屏 */
+  &:not(.is-fullscreen) .el-dialog__body {
+    max-height: calc(100vh - 6vh - 164px);
+    overflow-y: auto;
   }
 
   /* 若依表单弹窗对齐知识页弹窗（2026-12-10 全站走查）。知识页的弹窗（UDialog 一族）
