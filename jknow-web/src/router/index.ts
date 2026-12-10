@@ -226,6 +226,8 @@ export const constantRoutes = [
         name: "Account",
         component: () => import("@/views/jknow/knowledge/account/shell.vue"),
         hidden: true,
+        // 贴边：账户壳自带页签条与灰底，主区不留那圈 16px 内边距（见 AppMain）
+        meta: { flush: true },
         children: [
           {
             path: "profile",

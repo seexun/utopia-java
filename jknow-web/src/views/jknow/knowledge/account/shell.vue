@@ -102,11 +102,13 @@ function goAdminTab(key: string) {
 </template>
 
 <style scoped>
-/* 页签条（antd Tabs 底线式）：高 44px、下分割线；选中 = 主色 + 2px 底线 */
+/* 页签条（antd Tabs 底线式）：高 44px、下分割线；选中 = 主色 + 2px 底线。
+   贴边（路由 meta.flush）后条的左缘就是侧栏右缘：左右各留 32px，第一个页签
+   与上面若依标签栏的首个标签对齐 */
 .account-tabs {
   display: flex;
   gap: 4px;
-  padding: 0 16px;
+  padding: 0 32px;
   border-bottom: 1px solid var(--el-border-color-light, var(--color-border));
   background: var(--el-bg-color, var(--color-card));
 }
@@ -136,12 +138,13 @@ function goAdminTab(key: string) {
   border-bottom-color: var(--el-color-primary, var(--color-primary));
 }
 
-/* 管理页子页签行：贴主页签之下、内容区之上（缩进子项的横排化） */
+/* 管理页子页签行：贴主页签之下、内容区之上（缩进子项的横排化）。
+   左内边距 32px：按钮自带 14px，子页签的文字正好与主页签文字对齐 */
 .admin-subtabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 20px;
+  padding: 10px 32px;
   border-bottom: 1px solid var(--el-border-color-lighter, var(--color-border));
   background: var(--el-bg-color, var(--color-card));
 }
