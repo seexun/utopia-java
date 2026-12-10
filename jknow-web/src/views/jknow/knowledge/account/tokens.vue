@@ -139,12 +139,12 @@ const snippetCandidates = computed(() => {
 
 <template>
   <div class="px-8 py-6">
-    <div class="mx-auto w-full max-w-4xl">
+    <div class="mx-auto w-full max-w-6xl">
       <!-- 页头（reskin-b4）：hint 升副题；唯一主行动=新令牌（发放是个动作，
            不是这一页的常驻内容：表单住在弹窗里） -->
       <PageHeader :title="S.account.tokensTitle" :subtitle="S.account.tokensHint">
         <template #extra>
-          <el-button type="primary" size="small" @click="creating = true">
+          <el-button type="primary" @click="creating = true">
             {{ S.account.newToken }}
           </el-button>
         </template>
@@ -159,13 +159,13 @@ const snippetCandidates = computed(() => {
       <div v-else class="overflow-hidden rounded-card border border-line bg-card">
         <table class="w-full text-body">
           <thead>
-            <tr class="text-left text-sub text-ink-2">
-              <th class="px-4 py-3 font-medium">{{ S.account.tokenName }}</th>
-              <th class="px-4 py-3 font-medium">{{ S.account.tokenScope }}</th>
-              <th class="px-4 py-3 font-medium">{{ S.account.tokenKbs }}</th>
-              <th class="px-4 py-3 font-medium">{{ S.account.colLastUsed }}</th>
-              <th class="px-4 py-3 font-medium">{{ S.account.tokenExpires }}</th>
-              <th class="px-4 py-3 font-medium">{{ S.account.colCreated }}</th>
+            <tr class="bg-fill text-left text-sub text-ink">
+              <th class="px-4 py-3 font-semibold">{{ S.account.tokenName }}</th>
+              <th class="px-4 py-3 font-semibold">{{ S.account.tokenScope }}</th>
+              <th class="px-4 py-3 font-semibold">{{ S.account.tokenKbs }}</th>
+              <th class="px-4 py-3 font-semibold">{{ S.account.colLastUsed }}</th>
+              <th class="px-4 py-3 font-semibold">{{ S.account.tokenExpires }}</th>
+              <th class="px-4 py-3 font-semibold">{{ S.account.colCreated }}</th>
               <th class="px-4 py-3" />
             </tr>
           </thead>

@@ -184,20 +184,20 @@ const grantable = computed(() =>
     <div v-else class="overflow-hidden rounded-card border border-line bg-card">
       <table class="w-full text-body">
         <thead>
-          <tr class="border-b border-line text-left text-sub text-ink-2">
-            <th class="px-4 py-3 font-medium">
+          <tr class="border-b border-line bg-fill text-left text-sub text-ink">
+            <th class="px-4 py-3 font-semibold">
               {{ S.settings.datasources.name }}
             </th>
-            <th class="px-4 py-3 font-medium">
+            <th class="px-4 py-3 font-semibold">
               {{ S.settings.datasources.engine }}
             </th>
-            <th class="px-4 py-3 font-medium">
+            <th class="px-4 py-3 font-semibold">
               {{ S.settings.datasources.colConn }}
             </th>
-            <th class="px-4 py-3 font-medium">
+            <th class="px-4 py-3 font-semibold">
               {{ S.settings.datasources.grants }}
             </th>
-            <th class="px-4 py-3 font-medium">
+            <th class="px-4 py-3 font-semibold">
               {{ S.settings.datasources.colStatus }}
             </th>
             <th class="px-4 py-3" />

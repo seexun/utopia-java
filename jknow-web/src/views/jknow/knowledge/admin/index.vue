@@ -43,7 +43,7 @@ function goTab(key: string) {
 
 <template>
   <div class="knowledge-page px-8 py-6">
-    <div class="mx-auto w-full max-w-4xl">
+    <div class="mx-auto w-full max-w-6xl">
       <!-- 页头（reskin-b4）：/admin 独立路由位——页头报当前节名（与旧 h1 同源，
            shell 子页签之上再放大一档） -->
       <PageHeader

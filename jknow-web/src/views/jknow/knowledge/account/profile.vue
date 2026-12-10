@@ -101,7 +101,7 @@ void field;
 <template>
   <div class="px-8 py-6">
     <!-- 与管理页同一副身材：内容居中限宽，行长不随窗口拉长 -->
-    <div class="mx-auto w-full max-w-4xl">
+    <div class="mx-auto w-full max-w-6xl">
       <!-- 页头（reskin-b4）：导航已由 shell 页签承担，页头只报页名 -->
       <PageHeader :title="S.account.profileTitle" />
 

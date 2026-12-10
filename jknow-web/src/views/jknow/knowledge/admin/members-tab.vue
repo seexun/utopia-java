@@ -254,10 +254,10 @@ function reset(fn: () => void) {
     <div class="overflow-hidden rounded-card border border-line bg-card">
       <table class="w-full text-body">
         <thead>
-          <tr class="border-b border-line text-left text-sub text-ink-2">
-            <th class="px-4 py-3 font-medium">{{ S.members.userLabel }}</th>
-            <th class="px-4 py-3 font-medium">{{ S.members.roleLabel }}</th>
-            <th class="px-4 py-3 font-medium">{{ S.members.statusLabel }}</th>
+          <tr class="border-b border-line bg-fill text-left text-sub text-ink">
+            <th class="px-4 py-3 font-semibold">{{ S.members.userLabel }}</th>
+            <th class="px-4 py-3 font-semibold">{{ S.members.roleLabel }}</th>
+            <th class="px-4 py-3 font-semibold">{{ S.members.statusLabel }}</th>
             <th class="px-4 py-3" />
           </tr>
         </thead>
