@@ -63,10 +63,8 @@ class TypeAlignmentReviewLocksTests extends ApiTestBase {
         jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'alignment-audit')", org);
         jdbc.update("INSERT INTO workspaces (id, org_id, name) VALUES (?, ?, 'alignment-audit')",
                 ws, org);
-        // materialize_inferences 关掉：避开共享栈调度器对新库的 materialize 排队（快照对账）
-        jdbc.update("INSERT INTO knowledge_bases (id, workspace_id, name, materialize_inferences) "
-                        + "VALUES (?, ?, 'alignment-audit', FALSE)",
-                kb, ws);
+        jdbc.update("INSERT INTO knowledge_bases (id, workspace_id, name) "
+                + "VALUES (?, ?, 'alignment-audit')", kb, ws);
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Lock Test')", user, org,
                 user + "@example.test");
         jdbc.update("INSERT INTO kb_members (kb_id, user_id, role) VALUES (?, ?, 'editor')", kb, user);

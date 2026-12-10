@@ -85,71 +85,6 @@ class ImplicationRulesTests extends HeartStoreTestBase {
         jdbc.update("DELETE FROM organizations WHERE id = ?", f.org());
     }
 
-    /**
-     * 双打环境的确定性闸门：共享栈上活着的 Rust worker 会真处理 materialize_typed
-     * （轮到它先物化，测试自己的 materialize 就只剩空转）。判定入队时拿会话级
-     * typed_materialize 锁挡住它（Rust 试锁不得 → Deferred 10s 挂回），随后释放，
-     * 测试自己的直调 materialize 在这 10 秒窗里跑完。
-     */
-    private java.sql.Connection workerGate(UUID kb) throws Exception {
-        java.sql.Connection gate = java.sql.DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
-        gate.setAutoCommit(false);
-        try (var ps = gate.prepareStatement(
-                "SELECT pg_advisory_lock(hashtext('typed_materialize'), hashtext(?))")) {
-            ps.setString(1, kb.toString());
-            ps.executeQuery();
-        }
-        return gate;
-    }
-
-    /** 推到一小时后：worker 的 claim 只认 run_at 到期；cleanup 收走。 */
-    private void parkJob(Long jobId) {
-        if (jobId == null) {
-            return;
-        }
-        jdbc.update("UPDATE jobs SET run_at = now() + interval '1 hour' WHERE id = ?", jobId);
-    }
-
-    /**
-     * 把共享栈 Rust worker 的处理彻底静默：等到任务回到 queued 且 run_at 已被推到
-     * 一小时之后（Rust 的退避写回会把 park 覆盖成 +30s——看到就再 park 一次），
-     * 之后 worker 的 claim（只认 run_at 到期）再也拿不到它，断言/直调独占。
-     */
-    private void quiesceJob(long jobId) throws Exception {
-        long deadline = System.currentTimeMillis() + 30_000;
-        while (System.currentTimeMillis() < deadline) {
-            var row = jdbc.queryForMap(
-                    "SELECT status, run_at > now() + interval '50 minutes' AS parked FROM jobs WHERE id = ?",
-                    jobId);
-            if ("queued".equals(row.get("status")) && Boolean.TRUE.equals(row.get("parked"))) {
-                return;
-            }
-            if ("queued".equals(row.get("status"))) {
-                parkJob(jobId);
-            }
-            Thread.sleep(25);
-        }
-        assertEquals("queued(parked)", jdbc.queryForObject(
-                "SELECT status FROM jobs WHERE id = ?", String.class, jobId));
-    }
-
-    /** 等 Rust worker 把 Deferred/退避的任务挂回 queued（共享栈双打的等待语义）。 */
-    private void awaitQueued(Long jobId) throws Exception {
-        if (jobId == null) {
-            return;
-        }
-        long deadline = System.currentTimeMillis() + 30_000;
-        String status = null;
-        while (System.currentTimeMillis() < deadline) {
-            status = jdbc.queryForObject("SELECT status FROM jobs WHERE id = ?", String.class, jobId);
-            if ("queued".equals(status)) {
-                return;
-            }
-            Thread.sleep(25);
-        }
-        assertEquals("queued", status);
-    }
-
     private Proposal phraseRule(Fx f, String reading, UUID property) {
         return new Proposal("phrase", "located in", f.film(), f.place(), false, property, reading,
                 "proposed", JsonNodeFactory.instance.nullNode(), "b1", 1, List.of());
@@ -175,13 +110,9 @@ class ImplicationRulesTests extends HeartStoreTestBase {
             assertEquals(id, implicationRules.propose(f.kb(), p));
             assertEquals(1, implicationRules.list(f.kb(), "proposed").size());
             // 人批：状态 approved，同事务排了 read_phrases（要读数）
-            Long job;
-            try (java.sql.Connection gate = workerGate(f.kb())) {
-                job = implicationRules.decideWithDelivery(f.kb(), id, true,
-                        JsonNodeFactory.instance.objectNode());
-                assertNotNull(job);
-                quiesceJob(job);
-            }
+            Long job = implicationRules.decideWithDelivery(f.kb(), id, true,
+                    JsonNodeFactory.instance.objectNode());
+            assertNotNull(job);
             var kindStatus = jdbc.queryForMap("SELECT kind, status FROM jobs WHERE id = ?", job);
             assertEquals(ImplicationRulesService.READ_KIND, kindStatus.get("kind"));
             assertEquals("queued", kindStatus.get("status"));
@@ -193,13 +124,9 @@ class ImplicationRulesTests extends HeartStoreTestBase {
             // 不要读数的规则，批了直接排物化
             UUID plain = implicationRules.propose(f.kb(), phraseRule(f, null, f.countryOfOrigin()));
             assertNotNull(plain);
-            Long job2;
-            try (java.sql.Connection gate = workerGate(f.kb())) {
-                job2 = implicationRules.decideWithDelivery(f.kb(), plain, true,
-                        JsonNodeFactory.instance.objectNode());
-                assertNotNull(job2);
-                quiesceJob(job2);
-            }
+            Long job2 = implicationRules.decideWithDelivery(f.kb(), plain, true,
+                    JsonNodeFactory.instance.objectNode());
+            assertNotNull(job2);
             String kind2 = jdbc.queryForObject("SELECT kind FROM jobs WHERE id = ?", String.class,
                     job2);
             assertEquals("materialize_typed", kind2);
@@ -215,12 +142,8 @@ class ImplicationRulesTests extends HeartStoreTestBase {
             UUID id = implicationRules.propose(f.kb(),
                     phraseRule(f, "country_of_place", f.country()));
             assertNotNull(id);
-            Long readingJob;
-            try (java.sql.Connection gate = workerGate(f.kb())) {
-                readingJob = implicationRules.decideWithDelivery(f.kb(), id, true,
-                        JsonNodeFactory.instance.objectNode());
-                quiesceJob(readingJob);
-            }
+            implicationRules.decideWithDelivery(f.kb(), id, true,
+                    JsonNodeFactory.instance.objectNode());
             // 待读：陈述的宾语「piedmont」按 country_of_place
             List<PendingReading> pending = implicationRules.pendingReadings(f.kb());
             assertEquals(1, pending.size());
@@ -267,25 +190,18 @@ class ImplicationRulesTests extends HeartStoreTestBase {
             UUID id = implicationRules.propose(f.kb(),
                     phraseRule(f, null, f.countryOfOrigin()));
             assertNotNull(id);
-            try (java.sql.Connection gate = workerGate(f.kb())) {
-                quiesceJob(implicationRules.decideWithDelivery(f.kb(), id, true,
-                        JsonNodeFactory.instance.objectNode()));
-            }
+            implicationRules.decideWithDelivery(f.kb(), id, true,
+                    JsonNodeFactory.instance.objectNode());
             assertEquals(1L, materialize.materialize(f.kb()).implied());
             assertEquals(1, impliedRows(f.kb()).size());
             // 驳回：来源删、行作废
-            try (java.sql.Connection gate = workerGate(f.kb())) {
-                quiesceJob(implicationRules.decideWithDelivery(f.kb(), id, false,
-                        JsonNodeFactory.instance.objectNode()));
-            }
+            implicationRules.decideWithDelivery(f.kb(), id, false,
+                    JsonNodeFactory.instance.objectNode());
             assertEquals(1L, materialize.materialize(f.kb()).retired());
             assertTrue(impliedRows(f.kb()).isEmpty());
             // 再批回来，行回来；陈述作废，行再退
-            try (java.sql.Connection gate = workerGate(f.kb())) {
-                Long j = implicationRules.decideWithDelivery(f.kb(), id, true,
-                        JsonNodeFactory.instance.objectNode());
-                quiesceJob(j);
-            }
+            implicationRules.decideWithDelivery(f.kb(), id, true,
+                    JsonNodeFactory.instance.objectNode());
             assertEquals(1L, materialize.materialize(f.kb()).implied());
             jdbc.update("UPDATE facts SET invalidated_at = now() WHERE id = ?", f.statement());
             assertEquals(1L, materialize.materialize(f.kb()).retired());
@@ -304,10 +220,7 @@ class ImplicationRulesTests extends HeartStoreTestBase {
                     null, null, false, f.countryOfOrigin(), "country_of_nationality", "proposed",
                     votes, "k1", 1, List.of()));
             assertNotNull(id);
-            try (java.sql.Connection gate = workerGate(f.kb())) {
-                Long j = implicationRules.decideWithDelivery(f.kb(), id, true, votes);
-                quiesceJob(j);
-            }
+            implicationRules.decideWithDelivery(f.kb(), id, true, votes);
             List<PendingReading> pending = implicationRules.pendingReadings(f.kb());
             assertEquals(1, pending.size());
             assertEquals("country_of_nationality", pending.get(0).reading());
@@ -344,31 +257,25 @@ class ImplicationRulesTests extends HeartStoreTestBase {
                 tech.seexun.jknow.web.knowledge.extraction.ScriptedModelServer.start(
                         List.of("{\"r\":[[0,\"United States\"]]}"));
         try {
-            UUID id;
-            try (java.sql.Connection gate = workerGate(f.kb())) {
-                UUID ws = jdbc.queryForObject(
-                        "SELECT workspace_id FROM knowledge_bases WHERE id = ?", UUID.class,
-                        f.kb());
-                settings.upsert(ws, model.endpoint(), null, "scripted", null, null, null, null);
-                // 提案幂等：同一条再提返回同一个 id（代理的行被覆盖，不是第二行）
-                Proposal p = phraseRule(f, "country_of_place", f.country());
-                id = implicationRules.propose(f.kb(), p);
-                assertNotNull(id);
-                assertEquals(id, implicationRules.propose(f.kb(), p));
-                Long job = implicationRules.decideWithDelivery(f.kb(), id, true,
-                        JsonNodeFactory.instance.objectNode());
-                assertNotNull(job);
-                quiesceJob(job);
-                jdbc.update("DELETE FROM jobs WHERE id = ?", job);
-                // 待读的字就是陈述的宾语「Piedmont」；read_phrases 真身把它问出去、建出实体
-                List<PendingReading> pending = implicationRules.pendingReadings(f.kb());
-                assertEquals(1, pending.size());
-                assertEquals("piedmont", pending.get(0).phrase());
-                readPhrases.readPhrases(f.kb());
-                // read_phrases 收尾排的物化任务在锁还握着时收走（放了锁 Rust worker 认领
-                // 已删的库只会写失败噪音；物化在锁外直调——materialize 等的正是这把锁）
-                jdbc.update("DELETE FROM jobs WHERE payload->>'kb_id' = ?", f.kb().toString());
-            }
+            UUID ws = jdbc.queryForObject(
+                    "SELECT workspace_id FROM knowledge_bases WHERE id = ?", UUID.class,
+                    f.kb());
+            settings.upsert(ws, model.endpoint(), null, "scripted", null, null, null, null);
+            // 提案幂等：同一条再提返回同一个 id（代理的行被覆盖，不是第二行）
+            Proposal p = phraseRule(f, "country_of_place", f.country());
+            UUID id = implicationRules.propose(f.kb(), p);
+            assertNotNull(id);
+            assertEquals(id, implicationRules.propose(f.kb(), p));
+            Long job = implicationRules.decideWithDelivery(f.kb(), id, true,
+                    JsonNodeFactory.instance.objectNode());
+            assertNotNull(job);
+            // 读数任务不留给 worker：下面直调 read_phrases 真身
+            jdbc.update("DELETE FROM jobs WHERE id = ?", job);
+            // 待读的字就是陈述的宾语「Piedmont」；read_phrases 真身把它问出去、建出实体
+            List<PendingReading> pending = implicationRules.pendingReadings(f.kb());
+            assertEquals(1, pending.size());
+            assertEquals("piedmont", pending.get(0).phrase());
+            readPhrases.readPhrases(f.kb());
             // 物化：一条隐含行，证据链从触发它的陈述抄来（规则与陈述都记着）
             Outcome o = materialize.materialize(f.kb());
             assertEquals(1L, o.implied());

@@ -19,8 +19,7 @@ import tech.seexun.jknow.store.SettingsService;
  * 类型消解 job 的脚本化全链（任务书「resolve 跨轴分档」——type_resolution.rs:434-639
  * 的判定面）：候选内高置信且在粗类子树里→自动 retype；换了分类轴→留给人不动；
  * "null"/"none" 当 null；候选之外的 key 不认；看过打 type_resolved_at 防同批回流；
- * 审计 ontology.types_resolved{via:job}。直调 {@link ResolveTypesJob#resolveTypesJob}
- * （不经队列——共享栈 Rust worker 会消费同名 kind）。
+ * 审计 ontology.types_resolved{via:job}。直调 {@link ResolveTypesJob#resolveTypesJob}（不经队列）。
  */
 class ResolveTypesAgentTests extends StoreTestBase {
 

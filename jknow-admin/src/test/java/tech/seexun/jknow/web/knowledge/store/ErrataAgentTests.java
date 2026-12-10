@@ -19,8 +19,7 @@ import tech.seexun.jknow.store.SettingsService;
 /**
  * 勘误 agent 走脚本化的模型端点（crates/utopia-server/src/errata_tests.rs 3 例逐字移植，
  * 断言不改写）：结构报了的先送去看，撤落地、keep 记账、引文不是原话的加被拒；账上记着
- * 请求数与端点报的 token；看完的文档不再问。直调 {@link ErrataReviewJob#review}（不经
- * 队列——共享栈 Rust worker 会消费同名 kind，AdjudicationAgentTests 同口径）。
+ * 请求数与端点报的 token；看完的文档不再问。直调 {@link ErrataReviewJob#review}（不经队列）。
  *
  * <p>fixture 与 Rust Fx::new 同一套：organization/place/person；based_in、ceo；文档
  * 「Acme is based in London. Jane Roe runs Acme.」；两条类型化行：Acme —based_in→

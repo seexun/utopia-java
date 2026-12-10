@@ -32,8 +32,7 @@ import tech.seexun.jknow.store.mapper.QuestionsMapper.QuestionRow;
  * 本体代理的一轮（ontology_agent_tests.rs 4 例逐字移植，断言不改写）：没绑上的形状和
  * 接受了的问题交给脚本化的模型，提案落进 ontology_proposals 并记下服务的问题与形状；
  * 采纳建出属性并排对齐；提过的形状下一轮不再送；declined 的陈述数翻倍再送；没问题的
- * 库先提问题。直调 {@link ProposeOntologyJob#proposeWith}（不经队列——共享栈 Rust
- * worker 会消费同名 kind，ErrataAgentTests 同口径）。
+ * 库先提问题。直调 {@link ProposeOntologyJob#proposeWith}（不经队列）。
  */
 class OntologyAgentTests extends StoreTestBase {
 

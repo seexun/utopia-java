@@ -21,8 +21,7 @@ import tech.seexun.jknow.store.SettingsService;
 /**
  * 治理任务全链（M4 任务 4 交付测试——Rust 侧 govern 无 server 集成测试，按 m4-plan
  * 「脚本化端点的 govern 全链」补）：脚本化模型端点（攒批走 SSE、带 tools 的第二层走
- * 非流式 JSON）+ 真库自建自拆，直调 {@link GovernJob#govern}（不经队列——共享栈 Rust
- * worker 会消费同名 kind，与 AdjudicationAgentTests 同口径）。
+ * 非流式 JSON）+ 真库自建自拆，直调 {@link GovernJob#govern}（不经队列）。
  *
  * <p>覆盖：无模型/开关关的原地等待、Propose 落库（question/trace/calls/precedents
  * JSON）、Apply same 合并（governed|{conf} + 台账 via=governor）、Apply different kept、
@@ -85,16 +84,6 @@ class GovernAgentTests extends HeartStoreTestBase {
 
     /** 治理开关开着 + 可选脚本模型（null = 不配模型）。 */
     private Fx seed(List<String> replies, List<String> toolTurns) throws java.io.IOException {
-        // 自愈：名字空间内清掉先前异常中断留下的库与其悬空 govern 任务（250 实体会
-        // 盖过共享示例库的「实体最多」探针，拖坏 GraphStoreTests 这类按数据取 demoKb
-        // 的测试；任务先删——kb 行没了就再也对不上号，JVM 中途被杀后它会一直在共享栈
-        // 被 worker 反复重试）
-        jdbc.update("""
-                DELETE FROM jobs WHERE kind = 'govern' AND payload->>'kb_id' IN
-                 (SELECT id::text FROM knowledge_bases WHERE name = 'govern-agent-test')
-                """);
-        jdbc.update("DELETE FROM knowledge_bases WHERE name = 'govern-agent-test'");
-        jdbc.update("DELETE FROM organizations WHERE name = 'govern-agent-test'");
         UUID org = Uuids.nowV7();
         UUID ws = Uuids.nowV7();
         UUID kb = Uuids.nowV7();
@@ -157,7 +146,7 @@ class GovernAgentTests extends HeartStoreTestBase {
     }
 
     private void cleanup(Fx f) {
-        // 先删我们排下的 govern 任务：kb 即将删除，别让共享栈的 worker 拿到悬空载荷
+        // 先删我们排下的 govern 任务（任务行不随库级联）
         jdbc.update("DELETE FROM jobs WHERE kind = 'govern' AND payload->>'kb_id' = ?",
                 f.kb.toString());
         if (f.model != null) {

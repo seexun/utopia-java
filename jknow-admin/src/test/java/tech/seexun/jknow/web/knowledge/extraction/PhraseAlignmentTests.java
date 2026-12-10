@@ -160,14 +160,10 @@ class PhraseAlignmentTests extends HeartStoreTestBase {
         return materialize.count(f.kb);
     }
 
-    /**
-     * 这一轮结束后有没有再排一次对齐（收敛判据）。共享栈上活着的 Rust worker 会真认领
-     * 立即到期的 align_phrases（status 离开 queued）——数 job 行的存在，不数状态
-     * （Rust 侧私库无 worker，原断言只数 queued；语义等价点记 javadoc）。
-     */
+    /** 这一轮结束后有没有再排一次对齐（收敛判据）。 */
     private boolean requeued(Fx f) {
         Long n = jdbc.queryForObject("SELECT count(*) FROM jobs WHERE kind = 'align_phrases'"
-                + " AND payload->>'kb_id' = ?", Long.class, f.kb.toString());
+                + " AND status = 'queued' AND payload->>'kb_id' = ?", Long.class, f.kb.toString());
         return n > 0;
     }
 
@@ -799,10 +795,6 @@ class PhraseAlignmentTests extends HeartStoreTestBase {
      * 编辑器建的属性先有向量，短语对齐才开跑：处理函数把 embed_ontology 排在 align_phrases
      * 前面，对齐看见补齐还排着就等；补齐跑完向量在表里，对齐才问模型，而且新属性在候选里。
      * 改了描述再走一遍：存下的原文对不上，同一个任务把它重嵌。
-     *
-     * <p>共享栈纪律：活着的 Rust worker（1516）会真认领 embed_ontology/align_phrases——
-     * 每次编辑器写入后立刻把这两个 kind park 到 +1h（embed 先、align 后，保住
-     * queued() 的 run_at 序断言），窗口只有毫秒级（Rust 私库无 worker，原断言无此干扰）。
      */
     @Test
     void aPropertyCreatedInTheEditorHasItsVectorBeforePhrasesAreAligned() throws Exception {
@@ -823,7 +815,6 @@ class PhraseAlignmentTests extends HeartStoreTestBase {
             var created = ontologyApi.createRelationType(editor, f.kb, req);
             UUID id = UUID.fromString(created.get("id").asText());
 
-            parkAlignJobs(f);
             assertEquals(List.of("embed_ontology", "align_phrases"), queued(f),
                     "the index refresh is queued ahead of the alignment");
             assertEquals(java.util.Arrays.asList(false, null), vectorOf(f, id),
@@ -865,7 +856,6 @@ class PhraseAlignmentTests extends HeartStoreTestBase {
                     """);
             var updated = ontologyApi.updateRelationType(editor, f.kb, id, update);
             assertTrue(updated.get("ok").asBoolean());
-            parkAlignJobs(f);
             assertEquals(List.of("embed_ontology", "align_phrases"), queued(f),
                     "a changed description queues the refresh ahead of the alignment again");
             assertEquals(1, embedOntology.refresh(f.kb),
@@ -899,19 +889,5 @@ class PhraseAlignmentTests extends HeartStoreTestBase {
                     row.add(rs.getString(2));
                     return row;
                 }, id).get(0);
-    }
-
-    /**
-     * 共享栈双打纪律：编辑器写入刚排下的 embed_ontology/align_phrases 立即 park 到 +1h
-     * （embed 先 park，保住 run_at 序）；窗口只有「写入提交→park 提交」的毫秒级——
-     * Rust worker 的空闲轮询 2s、embed 的 run_at 本来就在 +2s，撞不进窗口。
-     */
-    private void parkAlignJobs(Fx f) {
-        jdbc.update("UPDATE jobs SET run_at = now() + interval '1 hour'"
-                + " WHERE kind = 'embed_ontology' AND status = 'queued'"
-                + " AND payload->>'kb_id' = ?", f.kb.toString());
-        jdbc.update("UPDATE jobs SET run_at = now() + interval '1 hour'"
-                + " WHERE kind = 'align_phrases' AND status = 'queued'"
-                + " AND payload->>'kb_id' = ?", f.kb.toString());
     }
 }

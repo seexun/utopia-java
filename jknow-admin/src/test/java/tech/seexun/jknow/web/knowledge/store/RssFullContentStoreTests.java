@@ -40,8 +40,6 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
     @Autowired
     tech.seexun.jknow.store.SourcesService sources;
 
-    @Autowired
-    org.springframework.transaction.PlatformTransactionManager txManager;
 
     record Seed(UUID org, UUID kb, UUID source, UUID ws) {
     }
@@ -94,18 +92,16 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
             entries.add(entry("capacity-" + i));
         }
         rss.discover(f.source(), 1, entries);
-        assertEquals(25, claimAndPark(f.source(), 25));
+        assertEquals(25, claim(f.source(), 25));
         jdbc.update("UPDATE jobs SET status = 'failed' WHERE payload->>'source_id' = ?",
                 f.source().toString());
-        assertEquals(15, claimAndPark(f.source(), 25));
+        assertEquals(15, claim(f.source(), 25));
         JobsService.RequeueScope scope = new JobsService.RequeueScope(f.kb(), null, null);
         assertEquals(0, jobs.requeueFailed(scope), "generic retries must not bypass RSS admission");
         // 两路并发重试也超不过准入帽（tokio::join! → 线程池）
         var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         var a = pool.submit(() -> rss.requeueFailed(scope));
-        parkJobs(f.source());
         var b = pool.submit(() -> rss.requeueFailed(scope));
-        parkJobs(f.source());
         int requeued = a.get() + b.get();
         pool.shutdown();
         long live = jdbc.queryForObject(
@@ -152,11 +148,11 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
         documents.delete(f.kb(), doc.id(), null);
         documents.purge(f.kb(), doc.id());
         rss.discoverObserved(f.source(), 1, List.of(entry("race-key")), observation.observedAt());
-        assertEquals(0, claimAndPark(f.source(), 25));
+        assertEquals(0, claim(f.source(), 25));
         List<RssEntries.Entry> rows = rss.listCurrentEntries(f.source(), 100);
         assertEquals("deleted", rows.get(0).state());
         rss.discover(f.source(), 1, List.of(entry("race-key")));
-        assertEquals(1, claimAndPark(f.source(), 25));
+        assertEquals(1, claim(f.source(), 25));
         RssEntries.Entry row = rss.listCurrentEntries(f.source(), 100).get(0);
         String secret = "nested: https://user:password@example.com/?token=SECRET "
                 + "é".repeat(3000);
@@ -205,9 +201,9 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
         documents.delete(f.kb(), doc.id(), null);
         documents.purge(f.kb(), doc.id());
         rss.discover(f.source(), 1, List.of(poor));
-        assertEquals(0, claimAndPark(f.source(), 25));
+        assertEquals(0, claim(f.source(), 25));
         rss.discover(f.source(), 1, List.of(rich));
-        assertEquals(1, claimAndPark(f.source(), 25));
+        assertEquals(1, claim(f.source(), 25));
         cleanup(f.org());
     }
 
@@ -248,7 +244,7 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
                 new RssEntries.NewEntry("terminal", "Test entry",
                         "https://example.com/article", "A useful summary", null, null, false));
         rss.discover(f.source(), 1, entries);
-        assertEquals(6, claimAndPark(f.source(), 6));
+        assertEquals(6, claim(f.source(), 6));
         System.err.println("[P1] " + jdbc.queryForList(
                 "SELECT id, status, attempts, run_at FROM jobs WHERE kind='hydrate_rss_entry' AND payload->>'source_id' = ? ORDER BY id", f.source().toString()));
         rss.discover(f.source(), 1, List.of(entry("pending")));
@@ -377,7 +373,7 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
         jdbc.update("UPDATE sources SET rss_generation=1 WHERE id = ?", f.source());
         rss.recordBaseline(f.source(), 1, List.of());
         rss.discover(f.source(), 1, List.of(entry("preexisting-key")));
-        assertEquals(0, claimAndPark(f.source(), 0));
+        assertEquals(0, claim(f.source(), 0));
         documents.delete(f.kb(), original.id(), null);
         documents.purge(f.kb(), original.id());
         Boolean released = jdbc.queryForObject(
@@ -386,7 +382,7 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
         assertTrue(released, "exercise real purge, including identity release");
 
         // 重启/积压 tick 不是又一次出版方观察
-        claimAndPark(f.source(), 25);
+        claim(f.source(), 25);
         var rows = rss.listCurrentEntries(f.source(), 100);
         RssEntries.Entry observation = rows.stream()
                 .filter(e -> e.externalKey().equals("preexisting-key")).findFirst().orElseThrow();
@@ -435,7 +431,7 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
             if (!createdLater) {
                 rss.discover(f.source(), 1, List.of(entry("race-key")));
             }
-            claimAndPark(f.source(), admitted ? 25 : 0);
+            claim(f.source(), admitted ? 25 : 0);
             RssEntries.Entry old = rss.listCurrentEntries(f.source(), 100).get(0);
             documents.delete(f.kb(), original.id(), null);
             // 已删的再删报错（documents.rs 的 not deleted）
@@ -453,7 +449,7 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
             }
             documents.purge(f.kb(), original.id());
             assertThrows(AppException.class, () -> documents.purge(f.kb(), original.id()));
-            assertEquals(0, claimAndPark(f.source(), 25));
+            assertEquals(0, claim(f.source(), 25));
             if (old.hydrationJobId() != null) {
                 assertTrue(finishEntry(f.kb(), f.source(), old.id(), old.hydrationJobId())
                         .isEmpty(), "late worker recreated purged content");
@@ -462,7 +458,7 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
                     "SELECT count(*) FROM documents WHERE source_id = ? AND deleted_at IS NULL",
                     Long.class, f.source()));
             rss.discover(f.source(), 1, List.of(entry("race-key")));
-            assertEquals(1, claimAndPark(f.source(), 25),
+            assertEquals(1, claim(f.source(), 25),
                     "actual later observation permits replacement");
             RssEntries.Entry fresh = rss.listCurrentEntries(f.source(), 100).get(0);
             if (old.hydrationJobId() != null) {
@@ -487,14 +483,14 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
         jdbc.update("UPDATE sources SET rss_generation=1 WHERE id = ?", f.source());
         rss.recordBaseline(f.source(), 1, List.of());
         rss.discover(f.source(), 1, List.of(entry("race-key")));
-        claimAndPark(f.source(), 25);
+        claim(f.source(), 25);
         RssEntries.Entry old = rss.listCurrentEntries(f.source(), 100).get(0);
         java.util.UUID original = finishEntry(f.kb(), f.source(), old.id(),
                 old.hydrationJobId()).orElseThrow();
         documents.delete(f.kb(), original, null);
         assertTrue(finishEntry(f.kb(), f.source(), old.id(), old.hydrationJobId()).isEmpty());
         rss.discover(f.source(), 1, List.of(entry("race-key")));
-        assertEquals(1, claimAndPark(f.source(), 25));
+        assertEquals(1, claim(f.source(), 25));
         RssEntries.Entry fresh = rss.listCurrentEntries(f.source(), 100).get(0);
         assertEquals(java.util.Optional.of(original), finishEntry(f.kb(), f.source(),
                 fresh.id(), fresh.hydrationJobId()));
@@ -514,7 +510,7 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
                     "text/markdown", 10, "a".repeat(64), f.source(), null, "source", "race-key",
                     false);
             rss.discover(f.source(), 1, List.of(entry("race-key")));
-            claimAndPark(f.source(), 25);
+            claim(f.source(), 25);
             RssEntries.Entry observation = rss.listCurrentEntries(f.source(), 100).get(0);
             long job = observation.hydrationJobId();
             var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -538,9 +534,8 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
             // 模拟重启 + 一次通用 failed 重排——都不是 feed 证据
             jdbc.update("UPDATE jobs SET status='failed' WHERE id = ?", job);
             rss.requeueFailed(new JobsService.RequeueScope(f.kb(), "hydrate_rss_entry", null));
-            parkJobs(f.source());
             assertTrue(finishEntry(f.kb(), f.source(), observation.id(), job).isEmpty());
-            assertEquals(0, claimAndPark(f.source(), 25));
+            assertEquals(0, claim(f.source(), 25));
             cleanup(f.org());
         }
     }
@@ -582,8 +577,8 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
         assertEquals(0, first.terminal());
         var second = rss.discover(f.source(), 1, entries);
         assertEquals(0, second.discovered());
-        assertEquals(25, claimAndPark(f.source(), 25));
-        assertEquals(0, claimAndPark(f.source(), 25));
+        assertEquals(25, claim(f.source(), 25));
+        assertEquals(0, claim(f.source(), 25));
         RssFullContentService.Counts counts = rss.counts(f.source());
         assertEquals(5, counts.pendingCount());
         assertEquals(25, counts.queuedCount());
@@ -623,32 +618,9 @@ class RssFullContentStoreTests extends HeartStoreTestBase {
 
     // ---- 工具 ----
 
-    /**
-     * 共享库纪律（M2 workerGate/quiesceJob 同法）：入队的 hydrate job 立即 park
-     * （run_at+1h），别让共享 Rust worker 在断言途中把它认领走——1516 的参照实例
-     * 还在跑。Rust 测试自建自拆不需要这一步；等价点记在此。
-     */
-    private void parkJobs(UUID source) {
-        jdbc.update("""
-                UPDATE jobs SET run_at = now() + interval '1 hour'
-                 WHERE kind = 'hydrate_rss_entry' AND status = 'queued'
-                   AND payload->>'source_id' = ?
-                """, source.toString());
-    }
-
-    /**
-     * 领取 + park <b>同一事务</b>：enqueue（含 pg_notify）与 run_at+1h 一起提交——
-     * worker 在提交前看不到这批 job，提交后它们已不可认领，窗口不存在（M2
-     * workerGate/quiesceJob 纪律的 RSS 形态）。
-     */
-    private int claimAndPark(UUID source, int maxInflight) {
-        var tx = new org.springframework.transaction.support.TransactionTemplate(txManager);
-        Integer n = tx.execute(status -> {
-            int claimed = rss.claimPendingAndEnqueue(source, 1, maxInflight, 5);
-            parkJobs(source);
-            return claimed;
-        });
-        return n == null ? 0 : n;
+    /** 领取准入：把到期的 RSS 条目领出来入队（单次上限 maxInflight）。 */
+    private int claim(UUID source, int maxInflight) {
+        return rss.claimPendingAndEnqueue(source, 1, maxInflight, 5);
     }
 
     private static com.fasterxml.jackson.databind.JsonNode config() throws Exception {

@@ -17,8 +17,6 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.store.VectorIndexService;
 import tech.seexun.jknow.store.VectorIndexService.Target;
@@ -30,9 +28,7 @@ import tech.seexun.jknow.store.VectorIndexService.Target;
  * 一轮约一半概率 40P01）。
  *
  * <p>Rust 侧这三例留在 tests/ 顶层独立二进制（碰 chunks 全表状态，不进合并测试进程）；
- * Java 侧 surefire 类内串行、类间不并行，同一档隔离。<b>共享栈纪律</b>：活着的 Rust
- * worker（1516）会认领立即到期的 build_vector_index——request 与「park 到 +1h」放同一
- * 事务（M2 claimAndPark 纪律），提交前 worker 看不见、提交后已不可认领，窗口不存在。
+ * Java 侧 surefire 类内串行、类间不并行，同一档隔离。
  */
 class AVectorIndexIsBuiltByAJobTests extends HeartStoreTestBase {
 
@@ -41,9 +37,6 @@ class AVectorIndexIsBuiltByAJobTests extends HeartStoreTestBase {
 
     @Autowired
     VectorIndexService vectorIndexes;
-    @Autowired
-    PlatformTransactionManager txManager;
-
     private long queued(int dims) {
         Long n = jdbc.queryForObject(
                 "SELECT count(*) FROM jobs WHERE kind = ? AND payload = ?::jsonb"
@@ -51,19 +44,6 @@ class AVectorIndexIsBuiltByAJobTests extends HeartStoreTestBase {
                 Long.class, VectorIndexService.JOB_KIND,
                 "{\"table\": \"chunks\", \"dims\": " + dims + "}");
         return n == null ? 0 : n;
-    }
-
-    /** request + park 同一事务：job 行随 park 一起提交，worker 无窗口可认领。 */
-    private Long requestParked(Target target, int dims) {
-        TransactionTemplate tx = new TransactionTemplate(txManager);
-        Long id = tx.execute(status -> {
-            Long inserted = vectorIndexes.request(target, dims);
-            jdbc.update("UPDATE jobs SET run_at = now() + interval '1 hour'"
-                    + " WHERE kind = ? AND payload->>'dims' = ?",
-                    VectorIndexService.JOB_KIND, Integer.toString(dims));
-            return inserted;
-        });
-        return id;
     }
 
     /** dropping_an_index_waits_for_a_build：删与建同锁——分开的并发索引操作互相死锁。 */
@@ -128,7 +108,7 @@ class AVectorIndexIsBuiltByAJobTests extends HeartStoreTestBase {
         jdbc.update("DELETE FROM jobs WHERE kind = ? AND payload->>'dims' = ?",
                 VectorIndexService.JOB_KIND, Integer.toString(DIMS));
         try {
-            Long first = requestParked(Target.CHUNKS, DIMS);
+            Long first = vectorIndexes.request(Target.CHUNKS, DIMS);
             assertNotNull(first, "第一次写下 9 维：排上一条");
             assertEquals(1L, queued(DIMS));
             Long second = vectorIndexes.request(Target.CHUNKS, DIMS);

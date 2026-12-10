@@ -18,8 +18,7 @@ import tech.seexun.jknow.store.SettingsService;
 /**
  * 自动裁决 agent 全链（M4 任务 3 交付测试——Rust 侧无同款 server 集成测试，按
  * m4-plan「脚本化端点的裁决全链测试」补）：脚本化 SSE 模型端点 + 真库自建自拆，
- * 直调 {@link AdjudicateEntitiesJob#adjudicate}（不经队列——共享栈 Rust worker 会
- * 消费同名 kind；断言窗口内不让它插手，与 ExtractionOpenKnownFlowTests 同口径）。
+ * 直调 {@link AdjudicateEntitiesJob#adjudicate}（不经队列）。
  *
  * <p>覆盖七条主链 + 两条钉子：无模型全升 human（escalate_no_model）/缓存命中第二轮
  * 不问模型（脚本端点计数断言）/执行闸门拦（矛盾 → escalate_impact 不合并）/same 高置信

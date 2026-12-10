@@ -65,6 +65,7 @@ class SixDomainStoreTests extends StoreTestBase {
     private static UUID kbOpen; // open 库（部署成员可见）
     private static UUID kbRestricted; // restricted 库（仅矩阵）
     private static UUID sourceId; // 文档来源（作用域筛选用）
+    private static UUID systemAlert; // 系统级告警（不挂库，收尾自己删）
     private static UUID docA; // 活文档（带来源）
     private static UUID docB; // 活文档（无来源）
     private static UUID docDead; // 墓碑
@@ -117,7 +118,8 @@ class SixDomainStoreTests extends StoreTestBase {
         insertAlert(kbRestricted, "warning", "source.sync_failed", "editor", "{\"source\":\"s2\"}", "9 minutes");
         insertAlert(kbRestricted, "warning", "llm.rate_limited", "admin", "{\"model\":\"m\"}", "8 minutes");
         insertAlert(kbRestricted, "warning", "source.sync_failed", "editor", "{\"source\":\"s3\"}", "7 minutes");
-        insertAlert(null, "error", "llm.unreachable", "admin", "{\"endpoint\":\"e\"}", "6 minutes");
+        systemAlert = insertAlert(null, "error", "llm.unreachable", "admin", "{\"endpoint\":\"e\"}",
+                "6 minutes");
         // owner（矩阵 admin）读过最早那条 → sync_failed 组 unread=2；rate_limited 组 admin 级仍可见
         jdbc.update("INSERT INTO alert_reads (alert_id, user_id) "
                 + "SELECT id, ? FROM alerts WHERE kb_id = ? AND kind = 'source.sync_failed' "
@@ -274,7 +276,7 @@ class SixDomainStoreTests extends StoreTestBase {
         assertEquals(1, onOpen.unread(), "admin 对 kbOpen 无矩阵记录仍是全库 Owner（rank 3 ≥ admin 级 min_role）");
         assertTrue(alertsList(ownerId, null).stream().noneMatch(g -> kbOpen.equals(g.kbId())),
                 "对照：owner 对 kbOpen 只是 open+membership 的 Viewer（rank 0），admin 级告警不可见");
-        // ≥ 而不是 ==：共享库可能另有他库/系统级告警，对 admin 全可见（fixture 自带 4+1+1=6 条）
+        // ≥ 而不是 ==：同一个库里别的测试可能留有系统级告警，对 admin 全可见（fixture 自带 4+1+1=6 条）
         assertTrue(alertsService.unread(admin) >= 6, "admin 未读至少含本 fixture 的 6 条（restricted 4 + kbOpen 1 + 系统级 1）");
     }
 
@@ -551,10 +553,13 @@ class SixDomainStoreTests extends StoreTestBase {
         return id;
     }
 
-    private void insertAlert(UUID kbId, String severity, String kind, String minRole, String detail, String ago) {
+    private UUID insertAlert(UUID kbId, String severity, String kind, String minRole, String detail,
+                            String ago) {
+        UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO alerts (id, kb_id, severity, kind, min_role, detail, created_at) "
                 + "VALUES (?, ?, ?, ?, ?, ?::jsonb, now() - interval '" + ago + "')",
-                UUID.randomUUID(), kbId, severity, kind, minRole, detail);
+                id, kbId, severity, kind, minRole, detail);
+        return id;
     }
 
     private UUID insertDoc(UUID kb, UUID source, String filename, String status, String graphStatus) {
@@ -647,6 +652,7 @@ class SixDomainStoreTests extends StoreTestBase {
                 + "OR (payload ?? 'source_id' AND payload->>'source_id' = ?::text)",
                 docA.toString(), docB.toString(), kbOpen, sourceId);
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId); // 级联 kb/documents/alerts/tokens 引用行
+        jdbc.update("DELETE FROM alerts WHERE id = ?", systemAlert); // 系统级告警不挂库，不随工作空间级联
         jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("DELETE FROM data_sources WHERE name LIKE 'task5-%-" + RUN + "'");
         jdbc.update("CALL jknow_test_user_cleanup_like('task5-%-" + RUN + "%')");

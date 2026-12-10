@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tech.seexun.jknow.common.uuids.Uuids;
+import tech.seexun.jknow.store.JobsService;
 import tech.seexun.jknow.store.ResolutionService;
 
 /**
@@ -26,15 +28,14 @@ import tech.seexun.jknow.store.ResolutionService;
  *     那条跑完（不再 queued）之后才能再排。</li>
  * </ol>
  *
- * <p>自建自拆，绝不碰已有的库。<b>共享库适配</b>（Rust 原测试独占库）：共享栈的
- * 常驻 worker 在毫秒级认领 queued 行——排下的行把 run_at 钉到一小时后保持
- * status='queued'（enqueue_unless_queued 的去重语义只看 kind+payload+queued，钉
- * run_at 不改任何断言口径），测试自己置 done、自己删行。
+ * <p>自建自拆，绝不碰别的测试建的行：排下的任务自己置 done、自己删行。
  */
 class AJudgedEntityWaitsItsTurnTests extends HeartStoreTestBase {
 
     @Autowired
     ResolutionService resolution;
+    @Autowired
+    JobsService jobs;
 
     private record Fixture(UUID org, UUID kb, UUID thing) {
     }
@@ -85,28 +86,14 @@ class AJudgedEntityWaitsItsTurnTests extends HeartStoreTestBase {
                 .stream().map(s -> s.id()).toList();
     }
 
-    /**
-     * enqueue_unless_queued 的去重 INSERT（JobsMapper insertUnlessQueuedTx 逐字）+
-     * run_at 钉到一小时后，<b>同一条语句</b>落地：共享库的常驻 worker 收到 NOTIFY 或
-     * 2s 轮询会毫秒级认领 queued 行（Rust 原测试独占库无此问题）；钉在 INSERT 里、
-     * 不再走 notifyWorker，行落地时就是不可认领的。去重语义（kind+payload+
-     * status='queued' 的 NOT EXISTS）与断言口径一字不改；JobsService 通知面由
-     * JobsFrameworkTests（隔离容器）覆盖。
-     */
-    private Long pinnedEnqueue(String payload) {
-        List<Long> ids = jdbc.queryForList("""
-                INSERT INTO jobs (kind, payload, run_at)
-                 SELECT 'resolve_types', ?::jsonb, now() + interval '1 hour'
-                  WHERE NOT EXISTS (SELECT 1 FROM jobs
-                                     WHERE kind = 'resolve_types' AND payload = ?::jsonb
-                                       AND status = 'queued')
-                 RETURNING id
-                """, Long.class, payload, payload);
-        if (!ids.isEmpty()) {
-            jobIds.add(ids.get(0));
-            return ids.get(0);
+    /** 同库的任务不重复排：走生产入口 enqueueUnlessQueued（jobs.rs 的 enqueue_unless_queued）。 */
+    private Long enqueue() {
+        Long id = jobs.enqueueUnlessQueued("resolve_types",
+                JsonNodeFactory.instance.objectNode().put("kb_id", f.kb().toString()));
+        if (id != null) {
+            jobIds.add(id);
         }
-        return null;
+        return id;
     }
 
     @Test
@@ -128,12 +115,11 @@ class AJudgedEntityWaitsItsTurnTests extends HeartStoreTestBase {
         assertFalse(manual.contains(human));
 
         // 3. 同库的任务不重复排
-        String payload = "{\"kb_id\": \"" + f.kb() + "\"}";
-        Long first = pinnedEnqueue(payload);
+        Long first = enqueue();
         assertNotNull(first);
-        assertNull(pinnedEnqueue(payload), "one queued job per base is enough");
+        assertNull(enqueue(), "one queued job per base is enough");
         jdbc.update("UPDATE jobs SET status = 'done' WHERE id = ?", first);
-        Long third = pinnedEnqueue(payload);
+        Long third = enqueue();
         assertTrue(third != null && !third.equals(first), "once it ran, the next one may queue");
     }
 }

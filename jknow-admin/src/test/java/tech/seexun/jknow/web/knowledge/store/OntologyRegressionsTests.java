@@ -33,59 +33,6 @@ class OntologyRegressionsTests extends HeartStoreTestBase {
     @Autowired
     GraphWriteService writes;
 
-    /**
-     * Rust 测试开跑都先 {@code db::migrate()}（把共享库补到迁移头）——共享栈常驻的 Rust
-     * 实例比迁移集旧时（当前 0106，本例要 0109 的 {@code ontology_regression_cases}），
-     * 这里做同一件事：按 sqlx 的簿记（版本/描述/SHA-384 校验和，文件按 LF 字节）把缺的
-     * 迁移补上。Java classpath 的 V 文件是 Rust 迁移的逐字拷贝（换行除外），校验和按
-     * LF 归一计算——与 Rust sqlx 对同一文件算出的值一致，日后 Rust 实例升级再跑
-     * migrate 会按版本跳过、不报校验和冲突。
-     */
-    @org.junit.jupiter.api.BeforeAll
-    void migrateSharedDbToHead() throws Exception {
-        if (jdbc.queryForObject("SELECT to_regclass('ontology_regression_cases') IS NOT NULL",
-                Boolean.class)) {
-            return;
-        }
-        long applied = jdbc.queryForObject(
-                "SELECT coalesce(max(version), 0) FROM _sqlx_migrations", Long.class);
-        for (String name : new String[]{
-                "V0109__a_human_example_records_the_existing_alignment_outcome.sql",
-                "V0110__a_signature_is_embedded_once.sql"}) {
-            long version = Long.parseLong(name.substring(1, 5));
-            if (version <= applied) {
-                continue;
-            }
-            String description = name.substring(7, name.length() - 4);
-            byte[] raw;
-            try (var in = getClass().getResourceAsStream("/db/migration/" + name)) {
-                raw = in.readAllBytes();
-            }
-            // LF 归一：sqlx 的校验和按它自己迁移文件的字节（LF）算
-            byte[] lf = new String(raw, java.nio.charset.StandardCharsets.UTF_8)
-                    .replace("\r\n", "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-384");
-            byte[] checksum = sha.digest(lf);
-            long started = System.nanoTime();
-            try (var conn = jdbc.getDataSource().getConnection()) {
-                conn.setAutoCommit(false);
-                try (var stmt = conn.createStatement()) {
-                    stmt.execute(new String(lf, java.nio.charset.StandardCharsets.UTF_8));
-                }
-                try (var ps = conn.prepareStatement(
-                        "INSERT INTO _sqlx_migrations (version, description, checksum, execution_time, success)"
-                                + " VALUES (?, ?, ?, ?, true)")) {
-                    ps.setLong(1, version);
-                    ps.setString(2, description);
-                    ps.setBytes(3, checksum);
-                    ps.setLong(4, (System.nanoTime() - started) / 1_000_000);
-                    ps.executeUpdate();
-                }
-                conn.commit();
-            }
-        }
-    }
-
     @Test
     void committedDecisionsReportMatchesAndHumanBindings() {
         UUID org = Uuids.nowV7();

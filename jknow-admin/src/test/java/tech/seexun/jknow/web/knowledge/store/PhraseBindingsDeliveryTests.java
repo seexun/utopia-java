@@ -84,65 +84,16 @@ class PhraseBindingsDeliveryTests extends HeartStoreTestBase {
         jdbc.update("DELETE FROM organizations WHERE id = ?", f.org());
     }
 
-    /**
-     * 双打环境的确定性闸门：共享栈上活着的 Rust worker（docker 网段）会真处理
-     * materialize_typed 任务（job_id 会离开 queued、轮到它物化）。测试里拿会话级
-     * typed_materialize 锁挡住它——Rust 的 try_materialize 试锁不得 → Deferred 10s
-     * 挂回 queued（0051 语义跨实现成立）。用完 rollback 释放。
-     */
-    private Connection workerGate(UUID kb) throws Exception {
-        Connection gate = java.sql.DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
-        gate.setAutoCommit(false);
-        try (var ps = gate.prepareStatement(
+    /** 另一条连接抱着 typed_materialize 会话锁（模拟别处正在物化）；用完 rollback 释放。 */
+    private Connection lockHolder(UUID kb) throws Exception {
+        Connection holder = java.sql.DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
+        holder.setAutoCommit(false);
+        try (var ps = holder.prepareStatement(
                 "SELECT pg_advisory_lock(hashtext('typed_materialize'), hashtext(?))")) {
             ps.setString(1, kb.toString());
             ps.executeQuery();
         }
-        return gate;
-    }
-
-    /** 等 Rust worker 把 Deferred/退避的任务挂回 queued（共享栈双打的等待语义）。 */
-    private void awaitQueued(long jobId) throws Exception {
-        long deadline = System.currentTimeMillis() + 5_000;
-        String status = null;
-        while (System.currentTimeMillis() < deadline) {
-            status = jdbc.queryForObject("SELECT status FROM jobs WHERE id = ?", String.class, jobId);
-            if ("queued".equals(status)) {
-                return;
-            }
-            Thread.sleep(25);
-        }
-        assertEquals("queued", status);
-    }
-
-    /**
-     * 把任务推到一小时之后（Rust claim 只认 run_at 到期的）——闸门释放后共享栈的
-     * Rust worker 也不会再碰它，测试自己的断言/直调就有了独占窗口；cleanup 收走。
-     */
-    private void parkJob(long jobId) {
-        jdbc.update("UPDATE jobs SET run_at = now() + interval '1 hour' WHERE id = ?", jobId);
-    }
-
-    /**
-     * 彻底静默：等到任务回到 queued 且 run_at 已在一小时之后（Rust 的退避写回会覆盖
-     * park，看到就再 park），之后 worker 再也拿不到它。
-     */
-    private void quiesceJob(long jobId) throws Exception {
-        long deadline = System.currentTimeMillis() + 30_000;
-        while (System.currentTimeMillis() < deadline) {
-            var row = jdbc.queryForMap(
-                    "SELECT status, run_at > now() + interval '50 minutes' AS parked FROM jobs WHERE id = ?",
-                    jobId);
-            if ("queued".equals(row.get("status")) && Boolean.TRUE.equals(row.get("parked"))) {
-                return;
-            }
-            if ("queued".equals(row.get("status"))) {
-                parkJob(jobId);
-            }
-            Thread.sleep(25);
-        }
-        assertEquals("queued", jdbc.queryForObject(
-                "SELECT status FROM jobs WHERE id = ?", String.class, jobId));
+        return holder;
     }
 
     private PhraseBindingsService.Decision bound(UUID property) {
@@ -165,29 +116,22 @@ class PhraseBindingsDeliveryTests extends HeartStoreTestBase {
     void aDecisionAndItsJobCommitTogether() throws Exception {
         Fx f = seed();
         try {
-            Long id;
-            try (Connection gate = workerGate(f.kb())) {
-                id = phraseBindings.decideWithDelivery(f.kb(), f.sig(), bound(f.property()));
-                assertNotNull(id, "a person's decision is always written");
-                quiesceJob(id);
-                List<Object[]> jobs = jobsFor(f.kb());
-                assertEquals(1, jobs.size());
-                assertEquals(id, jobs.get(0)[0]);
-                assertEquals(PhraseBindingsService.MATERIALIZE_KIND, jobs.get(0)[1]);
-                assertEquals("queued", jobs.get(0)[2]);
-                var bindings = phraseBindings.bindings(f.kb());
-                assertEquals(1, bindings.size());
-                assertEquals("bound", bindings.get(0).status());
-                // 载荷只带库：job 读当前绑定，不回放这次判定的属性
-                JsonNode payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
-                        jdbc.queryForObject("SELECT payload::text FROM jobs WHERE id = ?",
-                                String.class, id));
-                assertEquals(f.kb().toString(), payload.get("kb_id").asText());
-                // Rust 的 #526 Deferred 路径会往 payload 里补 deferred_since——那是共享栈
-                // worker 试锁不得的痕迹，不是这次入队带的；剥掉后断言「载荷只带库」
-                ((com.fasterxml.jackson.databind.node.ObjectNode) payload).remove("deferred_since");
-                assertEquals(1, payload.size());
-            }
+            Long id = phraseBindings.decideWithDelivery(f.kb(), f.sig(), bound(f.property()));
+            assertNotNull(id, "a person's decision is always written");
+            List<Object[]> jobs = jobsFor(f.kb());
+            assertEquals(1, jobs.size());
+            assertEquals(id, jobs.get(0)[0]);
+            assertEquals(PhraseBindingsService.MATERIALIZE_KIND, jobs.get(0)[1]);
+            assertEquals("queued", jobs.get(0)[2]);
+            var bindings = phraseBindings.bindings(f.kb());
+            assertEquals(1, bindings.size());
+            assertEquals("bound", bindings.get(0).status());
+            // 载荷只带库：job 读当前绑定，不回放这次判定的属性
+            JsonNode payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                    jdbc.queryForObject("SELECT payload::text FROM jobs WHERE id = ?",
+                            String.class, id));
+            assertEquals(f.kb().toString(), payload.get("kb_id").asText());
+            assertEquals(1, payload.size(), "载荷只带库");
         } finally {
             cleanup(f);
         }
@@ -211,16 +155,12 @@ class PhraseBindingsDeliveryTests extends HeartStoreTestBase {
     void aBusyProjectionIsDeclinedNotWaitedFor() throws Exception {
         Fx f = seed();
         try {
-            // 闸门先于判定：共享栈的 Rust worker 拿不到锁，它那份 job 只能 Deferred 挂回
-            // （run_at=+10s，cleanup 先收走）；这条测试自己的两条 try 才是锁的竞争者
-            long enqueued;
-            try (Connection gate = workerGate(f.kb())) {
-                enqueued = phraseBindings.decideWithDelivery(f.kb(), f.sig(), bound(f.property()));
+            phraseBindings.decideWithDelivery(f.kb(), f.sig(), bound(f.property()));
+            try (Connection gate = lockHolder(f.kb())) {
                 // 另一条连接抱着锁：try 版本立刻回 null，不占第二条连接排队
                 long started = System.nanoTime();
                 assertNull(materialize.tryMaterialize(f.kb()));
                 assertTrue(System.nanoTime() - started < Duration.ofSeconds(1).toNanos());
-                quiesceJob(enqueued);
                 gate.rollback();
             }
             Outcome outcome = materialize.tryMaterialize(f.kb());
@@ -235,27 +175,16 @@ class PhraseBindingsDeliveryTests extends HeartStoreTestBase {
     void jobsProcessedInAnyOrderConvergeOnTheLastDecision() throws Exception {
         Fx f = seed();
         try {
-            Long first;
-            Long second;
-            try (Connection gate = workerGate(f.kb())) {
-                first = phraseBindings.decideWithDelivery(f.kb(), f.sig(), bound(f.property()));
-                quiesceJob(first);
-                second = phraseBindings.decideWithDelivery(f.kb(), f.sig(), none());
-                quiesceJob(second);
-            }
+            Long first = phraseBindings.decideWithDelivery(f.kb(), f.sig(), bound(f.property()));
+            Long second = phraseBindings.decideWithDelivery(f.kb(), f.sig(), none());
             assertTrue(first < second);
-            // 两个 job 都排着；先处理后来的，再处理先来的——每次都读当前绑定。
-            // 双打环境：把两份 job 推到一小时后（共享栈 Rust worker 不得代跑），
-            // 下面自己的 tryMaterialize 才是这里唯一的物化者
+            // 两个 job 都排着；先处理后来的，再处理先来的——每次都读当前绑定
             assertEquals(2, jobsFor(f.kb()).size());
             materialize.tryMaterialize(f.kb());
             materialize.tryMaterialize(f.kb());
             assertEquals(0L, materialize.count(f.kb()), "the last decision was none");
             // 反过来：先绑、再解绑、先处理老的
-            try (Connection gate = workerGate(f.kb())) {
-                long again = phraseBindings.decideWithDelivery(f.kb(), f.sig(), bound(f.property()));
-                quiesceJob(again);
-            }
+            phraseBindings.decideWithDelivery(f.kb(), f.sig(), bound(f.property()));
             materialize.tryMaterialize(f.kb());
             assertEquals(1L, materialize.count(f.kb()));
         } finally {

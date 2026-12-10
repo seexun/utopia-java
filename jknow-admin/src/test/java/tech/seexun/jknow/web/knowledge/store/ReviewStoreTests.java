@@ -210,7 +210,7 @@ class ReviewStoreTests extends StoreTestBase {
     @AfterAll
     void cleanup() {
         // audit_events 是 append-only 台账（库上有触发器拒 DELETE）且无 kb FK：fixture 的
-        // 台账行留账（与任务 1/2 双打 login/register 写入的审计行同性质）；其余随 kb 级联
+        // 台账行留账；其余随 kb 级联
         jdbc.update("DELETE FROM knowledge_bases WHERE id = ?", kbId);
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
         jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);

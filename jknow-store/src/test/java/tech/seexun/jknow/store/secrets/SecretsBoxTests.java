@@ -16,8 +16,8 @@ import tech.seexun.jknow.common.AppException;
 
 /**
  * 封印盒单元测试（对齐旧仓库 utopia-core/src/secrets.rs:140-198 的测试族逐条：
- * 往返/新 nonce/幂等/明文透传/篡改报错/JSON 键/钥匙解析）。跨实现互通
- * （Java 开 Rust 封的行）由 SealInteropTests 在共享库上用真钥匙真密文验证。
+ * 往返/新 nonce/幂等/明文透传/篡改报错/JSON 键/钥匙解析）。密文布局与 Rust 版的
+ * enc:v1: 逐字节一致，由 {@link #wireFormatMatchesRustLayout()} 钉死。
  */
 class SecretsBoxTests {
 

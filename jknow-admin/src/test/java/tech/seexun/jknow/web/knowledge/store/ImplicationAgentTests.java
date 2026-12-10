@@ -43,12 +43,6 @@ import tech.seexun.jknow.store.mapper.TypeBindingsMapper.KindWordSignature;
  * ——隐含行在那里算。另补 read_phrases 问模型段的三条路径单测（malformed 年份留待读不
  * 失败整批 / null 落缓存不再问 / 名字答案建出带名字事实的实体）与一例对齐收尾接线
  * （任务 8：AlignPhrasesJob 收尾把带修饰词的类别词攒给 RuleProposer）。
- *
- * <p>共享栈纪律（Rust 自建库没有的一面，ImplicationRulesTests 同款）：批准规则排下的
- * read_phrases 先 quiesceJob 挂稳再删（Rust 测试直接删——挂稳防止删除前的认领窗口被
- * Rust worker 拿去打我们的脚本端点）；read_phrases 收尾排的 materialize_typed 同样挂稳
- * ——它 run_at 即到，不挂会被 Rust worker 认领试锁（typed_materialize 会话锁在我们手里
- * → Deferred）抢走「物化算出隐含行」这一幕。
  */
 class ImplicationAgentTests extends HeartStoreTestBase {
 
@@ -175,40 +169,30 @@ class ImplicationAgentTests extends HeartStoreTestBase {
     void readPhrasesFillsTheCacheNamesAThingAndQueuesTheMaterialization() throws Exception {
         Fx f = seed(List.of("{\"r\":[[0,\"United Kingdom\"]]}"));
         try {
-            try (java.sql.Connection gate = workerGate(f.kb)) {
-                var votes = JsonNodeFactory.instance.objectNode();
-                UUID id = implicationRules.propose(f.kb, new Proposal("kind_word", "british film",
-                        null, null, false, f.countryOfOrigin, "country_of_nationality",
-                        "proposed", votes, "k1", 1, List.of()));
-                assertNotNull(id);
-                Long job = implicationRules.decideWithDelivery(f.kb, id, true, votes);
-                assertNotNull(job);
-                quiesceJob(job);
-                // Rust 测试删掉排下的任务再直调（挂稳后删——认领窗口不存在）
-                jdbc.update("DELETE FROM jobs WHERE id = ?", job);
-                readPhrases.readPhrases(f.kb);
-                var row = jdbc.queryForMap("""
-                        SELECT entity_id, value FROM phrase_readings
-                          WHERE kb_id = ? AND reading = 'country_of_nationality' AND phrase = 'british film'
-                        """, f.kb);
-                assertNull(row.get("value"));
-                String name = jdbc.queryForObject(
-                        "SELECT canonical_name FROM entities WHERE id = ?", String.class,
-                        (UUID) row.get("entity_id"));
-                assertEquals("United Kingdom", name);
-                // 收尾必排物化：挂稳它（Rust worker 认领会抢走这一幕），它仍是 queued 的唯一一条
-                Long materializeJob = awaitQueuedJob(f.kb,
-                        PhraseBindingsService.MATERIALIZE_KIND);
-                assertNotNull(materializeJob);
-                quiesceJob(materializeJob);
-                List<String> kinds = jdbc.queryForList(
-                        "SELECT kind FROM jobs WHERE payload->>'kb_id' = ? AND status = 'queued'",
-                        String.class, f.kb.toString());
-                assertEquals(List.of(PhraseBindingsService.MATERIALIZE_KIND), kinds);
-                // 物化在锁外直调：TypedMaterializeService.materialize 等的正是 gate 手里
-                // 那把 typed_materialize 锁，开着 gate 调就自锁死（ImplicationRulesTests
-                // 同款——gate 只罩任务排布段）；挂走的任务没人认领，独家算
-            }
+            var votes = JsonNodeFactory.instance.objectNode();
+            UUID id = implicationRules.propose(f.kb, new Proposal("kind_word", "british film",
+                    null, null, false, f.countryOfOrigin, "country_of_nationality",
+                    "proposed", votes, "k1", 1, List.of()));
+            assertNotNull(id);
+            Long job = implicationRules.decideWithDelivery(f.kb, id, true, votes);
+            assertNotNull(job);
+            // 读数任务删掉再直调 read_phrases 真身
+            jdbc.update("DELETE FROM jobs WHERE id = ?", job);
+            readPhrases.readPhrases(f.kb);
+            var row = jdbc.queryForMap("""
+                    SELECT entity_id, value FROM phrase_readings
+                      WHERE kb_id = ? AND reading = 'country_of_nationality' AND phrase = 'british film'
+                    """, f.kb);
+            assertNull(row.get("value"));
+            String name = jdbc.queryForObject(
+                    "SELECT canonical_name FROM entities WHERE id = ?", String.class,
+                    (UUID) row.get("entity_id"));
+            assertEquals("United Kingdom", name);
+            // 收尾必排物化，它是 queued 的唯一一条
+            List<String> kinds = jdbc.queryForList(
+                    "SELECT kind FROM jobs WHERE payload->>'kb_id' = ? AND status = 'queued'",
+                    String.class, f.kb.toString());
+            assertEquals(List.of(PhraseBindingsService.MATERIALIZE_KIND), kinds);
             TypedMaterializeService.Outcome o = materialize.materialize(f.kb);
             assertEquals(1L, o.implied());
         } finally {
@@ -223,7 +207,7 @@ class ImplicationAgentTests extends HeartStoreTestBase {
     @Test
     void aMalformedYearStaysPendingWithoutFailingTheBatch() throws Exception {
         Fx f = seed(List.of("{\"r\":[[0,\"recently\"]]}"));
-        try (java.sql.Connection gate = workerGate(f.kb)) {
+        try {
             approveReadingRule(f, "the summer of", "year_of_phrase");
             List<PendingReading> pending = implicationRules.pendingReadings(f.kb);
             assertEquals(1, pending.size());
@@ -231,13 +215,11 @@ class ImplicationAgentTests extends HeartStoreTestBase {
             Long cached = jdbc.queryForObject(
                     "SELECT count(*) FROM phrase_readings WHERE kb_id = ?", Long.class, f.kb);
             assertEquals(0L, cached, "a non-year is not an answer");
-            // 坏项不毁掉整批：任务成功收尾（没 bail），物化照排（挂稳防 Rust worker 抢跑）
+            // 坏项不毁掉整批：任务成功收尾（没 bail），物化照排
             List<PendingReading> left = implicationRules.pendingReadings(f.kb);
             assertEquals(1, left.size());
             assertEquals("the summer of", left.get(0).phrase());
-            Long materializeJob = awaitQueuedJob(f.kb, PhraseBindingsService.MATERIALIZE_KIND);
-            assertNotNull(materializeJob, "the job finished and queued the materialization");
-            quiesceJob(materializeJob);
+            assertNotNull(queuedJob(f.kb, PhraseBindingsService.MATERIALIZE_KIND), "the job finished and queued the materialization");
         } finally {
             cleanup(f);
         }
@@ -247,7 +229,7 @@ class ImplicationAgentTests extends HeartStoreTestBase {
     @Test
     void aNullAnswerIsCachedSoThePhraseIsNeverAskedAgain() throws Exception {
         Fx f = seed(List.of("{\"r\":[[0,null]]}"));
-        try (java.sql.Connection gate = workerGate(f.kb)) {
+        try {
             approveReadingRule(f, "iberian", "country_of_nationality");
             readPhrases.readPhrases(f.kb);
             var row = jdbc.queryForMap("""
@@ -257,9 +239,7 @@ class ImplicationAgentTests extends HeartStoreTestBase {
             assertNull(row.get("entity_id"));
             assertNull(row.get("value"));
             assertTrue(implicationRules.pendingReadings(f.kb).isEmpty(), "cached now");
-            Long materializeJob = awaitQueuedJob(f.kb, PhraseBindingsService.MATERIALIZE_KIND);
-            assertNotNull(materializeJob);
-            quiesceJob(materializeJob);
+            assertNotNull(queuedJob(f.kb, PhraseBindingsService.MATERIALIZE_KIND));
         } finally {
             cleanup(f);
         }
@@ -269,7 +249,7 @@ class ImplicationAgentTests extends HeartStoreTestBase {
     @Test
     void aNameAnswerCreatesAThingWithItsNameFact() throws Exception {
         Fx f = seed(List.of("{\"r\":[[0,\"France\"]]}"));
-        try (java.sql.Connection gate = workerGate(f.kb)) {
+        try {
             approveReadingRule(f, "french film", "country_of_nationality");
             readPhrases.readPhrases(f.kb);
             UUID created = jdbc.queryForObject("""
@@ -286,9 +266,7 @@ class ImplicationAgentTests extends HeartStoreTestBase {
                         AND f.invalidated_at IS NULL
                     """, Long.class, f.kb, created);
             assertTrue(named != null && named >= 1, "the created thing carries its name");
-            Long materializeJob = awaitQueuedJob(f.kb, PhraseBindingsService.MATERIALIZE_KIND);
-            assertNotNull(materializeJob);
-            quiesceJob(materializeJob);
+            assertNotNull(queuedJob(f.kb, PhraseBindingsService.MATERIALIZE_KIND));
         } finally {
             cleanup(f);
         }
@@ -323,7 +301,7 @@ class ImplicationAgentTests extends HeartStoreTestBase {
             List<?> items = reviews.items(f.kb, "alignment", null, 10, 0);
             assertTrue(items.stream().anyMatch(i -> i instanceof AlignmentItem.Rule),
                     String.valueOf(items));
-            // 直调没有排下任何任务（todo 空、物化直调——共享栈零残留）
+            // 直调没有排下任何任务（todo 空、物化直调）
             assertEquals(0, jdbc.queryForObject(
                     "SELECT count(*) FROM jobs WHERE payload->>'kb_id' = ?", Long.class,
                     f.kb.toString()));
@@ -332,9 +310,7 @@ class ImplicationAgentTests extends HeartStoreTestBase {
         }
     }
 
-    // ---- 共享栈纪律（ImplicationRulesTests 同款搬运） ----
-
-    /** 批一条 kind_word 读数规则：read_phrases 任务挂稳后删（直调 readPhrases，等价 Rust 删任务直调）。 */
+    /** 批一条 kind_word 读数规则：排下的 read_phrases 任务删掉，测试直调 readPhrases。 */
     private void approveReadingRule(Fx f, String phrase, String reading) throws Exception {
         var votes = JsonNodeFactory.instance.objectNode();
         UUID id = implicationRules.propose(f.kb, new Proposal("kind_word", phrase, null, null,
@@ -343,60 +319,14 @@ class ImplicationAgentTests extends HeartStoreTestBase {
         assertNotNull(id);
         Long job = implicationRules.decideWithDelivery(f.kb, id, true, votes);
         assertNotNull(job);
-        quiesceJob(job);
         jdbc.update("DELETE FROM jobs WHERE id = ?", job);
     }
 
-    /**
-     * 等到该库该 kind 的任务回到 queued（共享栈 Rust worker 可能正拿着它试锁——
-     * typed_materialize 在我们手里 → Deferred 挂回 queued +10s；等它回来再挂走）。
-     */
-    private Long awaitQueuedJob(UUID kb, String kind) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 30_000;
-        while (System.currentTimeMillis() < deadline) {
-            List<Long> ids = jdbc.queryForList(
-                    "SELECT id FROM jobs WHERE payload->>'kb_id' = ? AND kind = ? AND status = 'queued'",
-                    Long.class, kb.toString(), kind);
-            if (!ids.isEmpty()) {
-                return ids.get(0);
-            }
-            Thread.sleep(25);
-        }
-        return null;
-    }
-
-    /** typed_materialize 会话锁：挡住共享栈 Rust worker 抢跑物化（试锁不得 → Deferred 10s）。 */
-    private java.sql.Connection workerGate(UUID kb) throws Exception {
-        java.sql.Connection gate = java.sql.DriverManager.getConnection(DB_URL, DB_USER, DB_PASS);
-        gate.setAutoCommit(false);
-        try (var ps = gate.prepareStatement(
-                "SELECT pg_advisory_lock(hashtext('typed_materialize'), hashtext(?))")) {
-            ps.setString(1, kb.toString());
-            ps.executeQuery();
-        }
-        return gate;
-    }
-
-    /** 挂到一小时后：worker 的 claim 只认 run_at 到期；看到 queued 且未挂够就再挂。 */
-    private void quiesceJob(Long jobId) throws Exception {
-        if (jobId == null) {
-            return;
-        }
-        long deadline = System.currentTimeMillis() + 30_000;
-        while (System.currentTimeMillis() < deadline) {
-            var row = jdbc.queryForMap(
-                    "SELECT status, run_at > now() + interval '50 minutes' AS parked FROM jobs WHERE id = ?",
-                    jobId);
-            if ("queued".equals(row.get("status")) && Boolean.TRUE.equals(row.get("parked"))) {
-                return;
-            }
-            if ("queued".equals(row.get("status"))) {
-                jdbc.update("UPDATE jobs SET run_at = now() + interval '1 hour' WHERE id = ?",
-                        jobId);
-            }
-            Thread.sleep(25);
-        }
-        assertEquals("queued(parked)", jdbc.queryForObject(
-                "SELECT status FROM jobs WHERE id = ?", String.class, jobId));
+    /** 该库该 kind 排着队的任务（没有则 null）。 */
+    private Long queuedJob(UUID kb, String kind) {
+        List<Long> ids = jdbc.queryForList(
+                "SELECT id FROM jobs WHERE payload->>'kb_id' = ? AND kind = ? AND status = 'queued'",
+                Long.class, kb.toString(), kind);
+        return ids.isEmpty() ? null : ids.get(0);
     }
 }
