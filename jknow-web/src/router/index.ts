@@ -272,8 +272,11 @@ export const constantRoutes = [
   // （login.vue push redirect || '/'）与 Logo 点击（to='/'）都汇到这条链。
   // 不选②新增 {path:'/'} 记录：与这条 '' 记录同路径重复注册（''/'/' 都匹配
   // 根），先注册者恒胜，新记录永不触发即死代码；permission.ts 也不生成首页
-  // （只拼 getRouters 后端菜单），改这里即全链生效。/index 子记录保留仍可
-  // 直达（若依默认首页不删）。
+  // （只拼 getRouters 后端菜单），改这里即全链生效。
+  // /index 子记录只是侧栏「首页」的入口（2026-12-10 用户走查：若依默认首页是
+  // 模板宣传页，带 QQ 群与作者收款码）——自身 redirect /graph 汇入同一条链，
+  // 不带组件、不固定页签：落点图谱页自己有页签，再固定一个「首页」就是两个
+  // 标签指同一页。
   {
     path: '',
     component: Layout,
@@ -281,9 +284,8 @@ export const constantRoutes = [
     children: [
       {
         path: '/index',
-        component: () => import('@/views/index.vue'),
-        name: 'Index',
-        meta: { title: '首页', icon: 'dashboard', affix: true }
+        redirect: '/graph',
+        meta: { title: '首页', icon: 'dashboard' }
       }
     ]
   },
@@ -292,20 +294,6 @@ export const constantRoutes = [
     component: () => import('@/views/lock.vue'),
     hidden: true,
     meta: { title: '锁定屏幕' }
-  },
-  {
-    path: '/user',
-    component: Layout,
-    hidden: true,
-    redirect: 'noredirect',
-    children: [
-      {
-        path: 'profile/:activeTab?',
-        component: () => import('@/views/system/user/profile/index.vue'),
-        name: 'Profile',
-        meta: { title: '个人中心', icon: 'user' }
-      }
-    ]
   }
 ]
 

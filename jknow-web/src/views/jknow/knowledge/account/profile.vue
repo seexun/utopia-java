@@ -9,6 +9,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 import { me as meApi, updateMe, changePassword, oidcMe, oidcUnlinkMe } from "@/api/knowledge/auth";
 import { S } from "@/i18n";
 import { message } from "@/utils/message";
+import { initialsOf } from "@/utils/initials";
 import { toast } from "@/domain/toast";
 import { navigation } from "@/api/knowledge/client";
 import { DangerConfirm } from "@/components/knowledge/dialog";
@@ -80,17 +81,8 @@ const nameDirty = computed(
     displayName.value.trim() !== me.data.value?.display_name &&
     displayName.value.trim().length > 0
 );
-const initials = computed(() => {
-  const n = (me.data.value?.display_name ?? "").trim();
-  if (!n) return "?";
-  // 拉丁取词首两枚 / CJK 前两字（UserMenu 的 Avatar 同口径）
-  const parts = n.split(/\s+/);
-  if (/[\u4e00-\u9fff]/.test(n)) return n.slice(0, 2);
-  return parts
-    .slice(0, 2)
-    .map(p => p[0]?.toUpperCase() ?? "")
-    .join("");
-});
+// 首字母头像：取字口径与顶栏头像共用（utils/initials）
+const initials = computed(() => initialsOf(me.data.value?.display_name ?? ""));
 
 function field(label: string) {
   return label;

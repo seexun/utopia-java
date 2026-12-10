@@ -80,9 +80,11 @@ const route = useRoute()
 const router = useRouter()
 const { proxy } = getCurrentInstance()
 
+// 不预填账号密码（2026-12-10 用户走查：若依出厂值在这里写死 admin / admin123，
+// 打开登录页就能看到）。勾了「记住密码」的账号由 getCookie() 从 cookie 回填。
 const loginForm = ref<LoginForm>({
-  username: "admin",
-  password: "admin123",
+  username: "",
+  password: "",
   rememberMe: false,
   code: "",
   uuid: ""

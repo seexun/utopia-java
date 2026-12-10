@@ -13,11 +13,8 @@
         <header-search id="header-search" class="right-menu-item" />
 
         <!-- 国内风收口（走查 A6）：GitHub 入口移除（国内管理后台非常规元素）；
-             RuoYiGit 组件本体保留（components/RuoYi/Git） -->
-
-        <el-tooltip content="文档地址" effect="dark" placement="bottom">
-          <ruo-yi-doc id="ruo-yi-doc" class="right-menu-item hover-effect" />
-        </el-tooltip>
+             RuoYiGit 组件本体保留（components/RuoYi/Git）。
+             「文档地址」入口同理移除（2026-12-10 用户走查：链到若依官网文档） -->
 
         <screenfull id="screenfull" class="right-menu-item hover-effect" />
 
@@ -39,12 +36,17 @@
 
       <el-dropdown @command="handleCommand" class="avatar-container right-menu-item hover-effect" trigger="hover">
         <div class="avatar-wrapper">
-          <img :src="userStore.avatar" class="user-avatar" />
+          <!-- 首字母头像，与账户「个人资料」页同一口径（utils/initials）。原先取
+               sys_user.avatar——那上面存的是若依示例照片，和个人资料页「头像由
+               你的名字生成」互相矛盾（2026-12-10 用户走查） -->
+          <span class="user-avatar">{{ initials }}</span>
           <span class="user-nickname"> {{ userStore.nickName }} </span>
         </div>
         <template #dropdown>
           <el-dropdown-menu>
-            <router-link to="/user/profile">
+            <!-- 个人中心 = 产品自己的个人资料页（2026-12-10 用户走查：原先指若依
+                 自带的 /user/profile——示例人像 + 实底红「关闭」，模板痕迹） -->
+            <router-link to="/account/profile">
               <el-dropdown-item>个人中心</el-dropdown-item>
             </router-link>
             <!-- 我的库（2026-11-27 用户走查：头像菜单里找不到建库入口）——
@@ -78,7 +80,7 @@ import Hamburger from '@/components/Hamburger/index.vue'
 import Screenfull from '@/components/Screenfull/index.vue'
 import SizeSelect from '@/components/SizeSelect/index.vue'
 import HeaderSearch from '@/components/HeaderSearch/index.vue'
-import RuoYiDoc from '@/components/RuoYi/Doc/index.vue'
+import { initialsOf } from '@/utils/initials'
 import useAppStore from '@/store/modules/app'
 import useUserStore from '@/store/modules/user'
 import useLockStore from '@/store/modules/lock'
@@ -91,6 +93,7 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 const lockStore = useLockStore()
 const settingsStore = useSettingsStore()
+const initials = computed(() => initialsOf(userStore.nickName))
 
 function toggleSideBar(): void {
   appStore.toggleSideBar()
@@ -286,11 +289,21 @@ async function toggleTheme(event?: MouseEvent): Promise<void> {
         position: relative;
 
         .user-avatar {
+          // 与 <img> 同一种基线对齐（overflow 非 visible 时 inline-block 的基线
+          // 就是底边），行内的昵称不用跟着改
           cursor: pointer;
+          display: inline-block;
+          overflow: hidden;
           width: 30px;
           height: 30px;
           margin-right: 8px;
           border-radius: 50%;
+          background: var(--color-primary-soft);
+          color: var(--color-primary-text);
+          font-size: 12px;
+          font-weight: 700;
+          line-height: 30px;
+          text-align: center;
         }
 
         .user-nickname{

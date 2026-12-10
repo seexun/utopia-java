@@ -156,7 +156,8 @@ function isAffix(tag: any): boolean {
 function isFirstView(): boolean {
   try {
     const tag = selectedTag.value && selectedTag.value.fullPath ? selectedTag.value : selectedDropdownTag.value
-    return tag.fullPath === '/index' || tag.fullPath === visitedViews.value[1].fullPath
+    // 没有固定页签（2026-12-10「首页」改跳当前库图谱后撤掉 affix），第一个就是首个可关闭的页签
+    return tag.fullPath === visitedViews.value[0].fullPath
   } catch (err) {
     return false
   }
