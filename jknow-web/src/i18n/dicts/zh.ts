@@ -1310,10 +1310,13 @@ export const zh: Strings = {
     axiomSymmetric: "对称",
     axiomAsymmetric: "反对称",
     axiomIrreflexive: "非自反",
-    tabProperties: "属性",
+    // 「关系」= 类与类之间的边（英文 property），「属性」= 类自己的字段（attribute）——
+    // 与类详情面板「定义 / 关系 / 属性 / 实例」同一套叫法。表格视图原来这两段都叫
+    // 「属性」，并排成「类 | 属性 | 属性」分不出（2026-12-10 走查）
+    tabProperties: "关系",
     newClass: "新建类",
     newSubClass: "新建子类",
-    newProperty: "新建属性",
+    newProperty: "新建关系",
     filter: "筛选…",
     missesShort: "未匹配",
     uniquenessShort: "并存",
