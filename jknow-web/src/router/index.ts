@@ -231,25 +231,29 @@ export const constantRoutes = [
             path: "profile",
             name: "AccountProfile",
             component: () => import("@/views/jknow/knowledge/account/profile.vue"),
-            hidden: true
+            hidden: true,
+            meta: { title: "个人资料" }
           },
           {
             path: "kbs",
             name: "AccountKbs",
             component: () => import("@/views/jknow/knowledge/account/my-kbs.vue"),
-            hidden: true
+            hidden: true,
+            meta: { title: "知识库" }
           },
           {
             path: "tokens",
             name: "AccountTokens",
             component: () => import("@/views/jknow/knowledge/account/tokens.vue"),
-            hidden: true
+            hidden: true,
+            meta: { title: "Agent 与令牌" }
           },
           {
             path: "/admin",
             name: "Admin",
             component: () => import("@/views/jknow/knowledge/admin/index.vue"),
-            hidden: true
+            hidden: true,
+            meta: { title: "管理" }
           }
         ]
       }
