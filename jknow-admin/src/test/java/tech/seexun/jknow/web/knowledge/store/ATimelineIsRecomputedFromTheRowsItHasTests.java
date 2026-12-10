@@ -26,7 +26,7 @@ import tech.seexun.jknow.store.temporal.Validity;
  * 移植自 tests/store/a_timeline_is_recomputed_from_the_rows_it_has.rs（859 行全量）——
  * 一条时间线只取决于它有哪些行（#679 第二轮评审的复现，留作回归）。
  * 等价点（tokio→JUnit）：tokio::join! 的并发观察改用固定线程池 + Future.get 全收集
- * （错误聚合语义与 x?/y?/z? 一致）；无 JKNOW_TEST_JDBC_URL 跳过 → SharedDbGuard。
+ * （错误聚合语义与 x?/y?/z? 一致）；没装 Docker 整类跳过。
  * 依赖 merge_entities/revert_merge 的 6 例（M3 任务 4 起走 ResolutionService 真身）。
  */
 class ATimelineIsRecomputedFromTheRowsItHasTests extends HeartStoreTestBase {

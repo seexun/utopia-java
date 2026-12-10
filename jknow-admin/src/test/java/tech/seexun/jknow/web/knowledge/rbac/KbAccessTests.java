@@ -24,7 +24,7 @@ import tech.seexun.jknow.store.entity.UserRow;
  *   <li><b>restricted 无记录→404</b>：不可见优先于权限（不泄露存在性）；外加
  *       open+workspace membership→Viewer、脏角色=不可见、库不存在→404 三条边界。</li>
  * </ol>
- * fixture 全部 SQL 直插共享库（同库同表生产形状），@AfterAll 物理清理。
+ * fixture 全部 SQL 直插测试库（同库同表生产形状），@AfterAll 物理清理。
  */
 class KbAccessTests extends StoreTestBase {
 
@@ -45,7 +45,8 @@ class KbAccessTests extends StoreTestBase {
 
     @BeforeAll
     void fixture() {
-        orgId = jdbc.queryForObject("SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = UUID.randomUUID();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-task3-rbac-" + RUN + "')", orgId);
         adminId = insertUser(ADMIN_EMAIL, true);
         userId = insertUser(USER_EMAIL, false);
         wsId = UUID.randomUUID();
@@ -79,12 +80,10 @@ class KbAccessTests extends StoreTestBase {
 
     @AfterAll
     void cleanup() {
-        if (!sharedStackUp()) {
-            return;
-        }
         // kb_members/memberships 随 users/kbs 级联；显式按本轮 id 清三张主表
         jdbc.update("DELETE FROM knowledge_bases WHERE workspace_id = ?", wsId);
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?, ?)", ADMIN_EMAIL, USER_EMAIL);
     }
 
@@ -166,7 +165,7 @@ class KbAccessTests extends StoreTestBase {
         assertNull(Role.parse("nope"));
     }
 
-    // ---- fixture 小工具：从共享库回读真实行（SELECT * 形状，走 KbMapper 的同一条 SQL） ----
+    // ---- fixture 小工具：从测试库回读真实行（SELECT * 形状，走 KbMapper 的同一条 SQL） ----
 
     private UserRow user(UUID id, boolean admin) {
         return jdbc.queryForObject(

@@ -28,14 +28,8 @@ class OntologyApiTests extends ApiTestBase {
 
     @BeforeAll
     void fixture() {
-        // 源仓注册流遗产自足化：清卷空库无 organizations 根行，测试自建（p3-report §五-1 固定 uuid）
-        jdbc.update("""
-                INSERT INTO organizations (id, name, created_at)
-                VALUES ('0190d3e0-0000-7d5a-8000-0000000000f0', '默认组织', '2026-10-01T00:00:00Z')
-                ON CONFLICT (id) DO NOTHING
-                """);
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-t8-onto-" + RUN + "')", orgId);
         adminId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Onto Api Admin', TRUE)",
                 adminId, orgId, "t8-onto-" + RUN + "@test.local");
@@ -47,7 +41,7 @@ class OntologyApiTests extends ApiTestBase {
         kbId = Uuids.nowV7();
         jdbc.update("INSERT INTO knowledge_bases (id, workspace_id, name) VALUES (?, ?, ?)",
                 kbId, wsId, "kb-t8-onto-" + RUN);
-        // 自播种本体视图数据（共享库无演示数据也能跑）：两个类 + 三实例
+        // 自播种本体视图数据（库里只有本测试自建的数据）：两个类 + 三实例
         orgType = Uuids.nowV7();
         jdbc.update("INSERT INTO entity_types (id, kb_id, key, label, description) "
                 + "VALUES (?, ?, 'organization', 'Organization', 'ORG desc')", orgType, kbId);
@@ -65,6 +59,7 @@ class OntologyApiTests extends ApiTestBase {
     @AfterAll
     void cleanup() {
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "t8-onto-" + RUN + "@test.local");
     }
 

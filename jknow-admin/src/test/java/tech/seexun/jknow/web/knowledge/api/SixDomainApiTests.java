@@ -39,8 +39,8 @@ class SixDomainApiTests extends ApiTestBase {
 
     @BeforeAll
     void fixture() {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-t8-six-" + RUN + "')", orgId);
         adminId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Six Admin', TRUE)", adminId, orgId, EMAIL);
         userId = Uuids.nowV7();
@@ -98,6 +98,7 @@ class SixDomainApiTests extends ApiTestBase {
     void cleanup() {
         // audit_events append-only：台账行留账（kb 随工作区级联删除，对按 kb 过滤的查询不可见）
         jdbc.update("DELETE FROM workspaces WHERE id IN (?, ?)", wsId, wsBareId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?, ?)", EMAIL, EMAIL2);
     }
 

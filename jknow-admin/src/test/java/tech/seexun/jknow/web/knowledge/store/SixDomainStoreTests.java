@@ -42,7 +42,7 @@ import tech.seexun.jknow.store.mapper.KbFamilyMapper;
 import tech.seexun.jknow.store.mapper.WorkspaceMapper;
 
 /**
- * 六域读 SQL 对真实库的断言（任务 5；StoreTestBase 口径：直连共享库 + INSERT fixture +
+ * 六域读 SQL 对真实库的断言（任务 5；StoreTestBase 口径：容器库 + INSERT fixture +
  * @AfterAll 级联清理）。专建 fixture（org 外的一切自建自拆）：告警分组（相邻同类折叠 +
  * min_role 可见性 + 未读角标）/工作区-库族（可见列表/成员/我的库/审计筛选）/PAT 列表
  * （打戳不删行）/文档页四查（墓碑/作用域/统计）/口径三态与修订/会话检索/数据源摘要
@@ -95,7 +95,8 @@ class SixDomainStoreTests extends StoreTestBase {
 
     @BeforeAll
     void fixture() {
-        orgId = jdbc.queryForObject("SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = UUID.randomUUID();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-task5-r-" + RUN + "')", orgId);
         ownerId = insertUser(EMAIL, "Task5 Reader", false);
         peerId = insertUser(EMAIL2, "Task5 Peer", false);
         adminId = insertUser("task5-adm-" + RUN + "@test.local", "Task5 Admin", true);
@@ -638,9 +639,6 @@ class SixDomainStoreTests extends StoreTestBase {
 
     @AfterAll
     void cleanup() {
-        if (!sharedStackUp()) {
-            return;
-        }
         // audit_events append-only（触发器拒 DELETE）：本轮台账行留账（kb 已删，对按 kb 过滤的查询不可见）
         // jobs 无 FK 级联：按 payload 先清本轮插入的行（document_id 两路 + kb_id + source_id）
         // jsonb ? 运算符写作 ??（pgjdbc 把裸 ? 当占位符，同 mapper 的处理）
@@ -649,6 +647,7 @@ class SixDomainStoreTests extends StoreTestBase {
                 + "OR (payload ?? 'source_id' AND payload->>'source_id' = ?::text)",
                 docA.toString(), docB.toString(), kbOpen, sourceId);
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId); // 级联 kb/documents/alerts/tokens 引用行
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("DELETE FROM data_sources WHERE name LIKE 'task5-%-" + RUN + "'");
         jdbc.update("CALL jknow_test_user_cleanup_like('task5-%-" + RUN + "%')");
     }

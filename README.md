@@ -122,7 +122,10 @@ Notes:
 ```bash
 ./scripts/smoke-p0.sh    # admin surface, 20 assertions
 ./scripts/smoke-p1.sh    # business surface, 67 pass + 1 skip
+mvn test -pl jknow-admin # backend suite
 ```
+
+Integration tests bring their own throwaway containers — PostgreSQL, Redis and the same `utopia-es-ik:8.14.3` image as the dev compose — and never connect to the dev database. Without Docker those classes are skipped.
 
 ## Development conventions
 
@@ -262,7 +265,10 @@ pnpm dev
 ```bash
 ./scripts/smoke-p0.sh    # 管理面，20 条断言
 ./scripts/smoke-p1.sh    # 业务面，67 通过 + 1 跳过
+mvn test -pl jknow-admin # 后端全量
 ```
+
+集成测试自带用完即弃的容器（PostgreSQL、Redis，以及与开发 compose 相同的 `utopia-es-ik:8.14.3` 镜像），不连开发库；没有 Docker 时这些测试类整类跳过。
 
 ## 开发约定
 

@@ -37,8 +37,8 @@ class ApiPushTests extends ApiTestBase {
 
     @BeforeAll
     void bootstrap() throws Exception {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'push-guard-org')", orgId);
         userId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Push Guard')", userId, orgId,
                 "push-guard-" + RUN + "@test.local");
@@ -68,6 +68,7 @@ class ApiPushTests extends ApiTestBase {
     void cleanup() {
         // 2 MiB 用例的文档/来源随库级联清（documents/sources → knowledge_bases → workspaces）
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "push-guard-" + RUN + "@test.local");
     }
 

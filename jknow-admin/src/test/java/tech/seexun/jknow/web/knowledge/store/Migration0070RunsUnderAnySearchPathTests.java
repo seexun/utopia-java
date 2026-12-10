@@ -3,7 +3,6 @@ package tech.seexun.jknow.web.knowledge.store;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -25,6 +24,7 @@ import java.sql.Array;
 import java.util.UUID;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tech.seexun.jknow.common.uuids.Uuids;
 
@@ -42,33 +42,19 @@ import tech.seexun.jknow.common.uuids.Uuids;
  * 扫描分支都对应一条受保护的 catalog 边（M5 任务 1 起该 SQL 是 classpath 资源，运行时
  * 执行的就是守卫读的这一份）。
  *
- * <p>共享栈不可达或角色无 CREATEDB 时跳过（assumeTrue，与 Rust 的 skip 同义）。
+ * <p>隔离库建在 TestStack 的容器里（同一 PG 实例上另起一个库，用完删掉）。
  */
+@Testcontainers(disabledWithoutDocker = true)
 class Migration0070RunsUnderAnySearchPathTests {
 
     // ---- 连接/迁移小工具（ADirtyLedgerStopsTheMigrationTests 同款） ----
 
     private static String adminUrl() {
-        String url = System.getenv().getOrDefault("JKNOW_TEST_JDBC_URL",
-                "jdbc:postgresql://localhost:15432/jknow");
-        return url.substring(0, url.lastIndexOf('/')) + "/postgres";
-    }
-
-    private static String user() {
-        return System.getenv().getOrDefault("JKNOW_TEST_DB_USERNAME", "postgres");
-    }
-
-    private static String pass() {
-        return System.getenv().getOrDefault("JKNOW_TEST_DB_PASSWORD", "postgres");
+        return StoreTestBase.DB_URL.substring(0, StoreTestBase.DB_URL.lastIndexOf('/')) + "/postgres";
     }
 
     private static Connection connect(String url) throws SQLException {
-        return DriverManager.getConnection(url, user(), pass());
-    }
-
-    private static String testUrl() {
-        return System.getenv().getOrDefault("JKNOW_TEST_JDBC_URL",
-                "jdbc:postgresql://localhost:15432/jknow");
+        return DriverManager.getConnection(url, StoreTestBase.DB_USER, StoreTestBase.DB_PASS);
     }
 
     private static String migration(int version) throws Exception {
@@ -147,17 +133,11 @@ class Migration0070RunsUnderAnySearchPathTests {
     }
 
     private static Scratch scratch(String suffix) throws Exception {
-        assumeTrue(StoreTestBase.sharedStackUp(), "共享库不可达，跳过");
         String name = "xkb70sp_" + suffix + "_" + Uuids.nowV7().toString().replace("-", "");
         try (Connection admin = connect(adminUrl()); Statement st = admin.createStatement()) {
-            try {
-                st.execute("CREATE DATABASE " + name);
-            } catch (Exception e) {
-                assumeTrue(false, "跳过：建不了隔离库（角色没有 CREATEDB）");
-            }
+            st.execute("CREATE DATABASE " + name);
         }
-        String url = testUrl();
-        Connection pool = connect(url.substring(0, url.lastIndexOf('/')) + "/" + name);
+        Connection pool = connect(StoreTestBase.DB_URL.substring(0, StoreTestBase.DB_URL.lastIndexOf('/')) + "/" + name);
         try {
             migrateTo(pool, 69);
         } catch (Exception e) {

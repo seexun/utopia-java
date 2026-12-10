@@ -71,9 +71,6 @@ class AMergedTargetStaysOutOfTheExportTests extends StoreTestBase {
 
     @AfterAll
     void cleanup() {
-        if (!sharedStackUp()) {
-            return;
-        }
         jdbc.update("DELETE FROM knowledge_bases WHERE id = ?", kb);
         jdbc.update("DELETE FROM organizations WHERE id = ?", org);
     }

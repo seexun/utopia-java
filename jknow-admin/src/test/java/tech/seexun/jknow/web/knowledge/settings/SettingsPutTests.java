@@ -35,8 +35,8 @@ class SettingsPutTests extends ApiTestBase {
 
     @BeforeAll
     void bootstrap() {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = UUID.randomUUID();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 't8-set-org')", orgId);
         userId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Set Put')", userId, orgId,
                 "t8-set-" + RUN + "@test.local");
@@ -50,6 +50,7 @@ class SettingsPutTests extends ApiTestBase {
     @AfterAll
     void cleanup() {
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "t8-set-" + RUN + "@test.local");
     }
 

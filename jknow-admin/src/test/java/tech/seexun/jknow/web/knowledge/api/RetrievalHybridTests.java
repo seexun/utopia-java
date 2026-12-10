@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.UUID;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.llm.EmbedClient;
@@ -36,23 +35,9 @@ import tech.seexun.jknow.store.entity.LlmSettingsRow;
  * 嵌入端重载；查询嵌入端按 SearchController.queryEmbedder 同一构造法在测试侧搭建
  * （settings→EmbedClient→失败返 null 降级）——控制器壳是参数解析，不属本断言面。
  * wiremock 换成 JDK HttpServer 的脚本端点（先例 ScriptedModelServer）。BM25 路走真 ES
- * （9200）+IK——ES 不可达整类跳过（双门与 SearchApiTests 同法）。
+ * +IK（TestStack 的容器）。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（15432）或本机 ES（9200）不可达，跳过检索融合测试")
 class RetrievalHybridTests extends StoreTestBase {
-
-    /** 双门：共享库（15432）+ 本机 ES（9200）——BM25 路走真 ES+IK（SearchApiTests 同法）。 */
-    public static boolean envUp() {
-        if (!sharedStackUp()) {
-            return false;
-        }
-        try (java.net.Socket socket = new java.net.Socket()) {
-            socket.connect(new java.net.InetSocketAddress("localhost", 9200), 500);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
 
     /** 脚本化嵌入端点：vector = 回固定向量；null = 永远 500（模型挂了）。 */
     private static final class ScriptedEmbeddings {

@@ -9,19 +9,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import tech.seexun.jknow.store.ConversationsService.TurnRecord;
 
 /**
  * 长对话（#964）与「恰好一个挣来的终结」（#857）（chat_context_tests.rs 4 例 +
  * chat_terminal_tests.rs 的表驱动 2 例，断言原值移植）。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatOverflowAndTerminalTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     private static final String REFUSAL = "{\"error\":{\"code\":\"context_length_exceeded\","
             + "\"message\":\"maximum context length is 4096 tokens; "

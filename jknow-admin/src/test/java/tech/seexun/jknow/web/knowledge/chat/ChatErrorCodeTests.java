@@ -8,18 +8,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
 /**
  * 对话流的失败带 code（0004）（chat_error_code_tests.rs 全 3 例，断言原值移植）：
  * 服务端不出显示文本——error 帧与请求被拒同一个信封 {error, code}。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatErrorCodeTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     private static final ScriptedReply TOOL =
             ScriptedReply.tool("find_entities", "{\"name\":\"Acme\"}");

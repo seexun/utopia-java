@@ -19,7 +19,7 @@ import tech.seexun.jknow.web.knowledge.api.ApiTestBase;
  * 重建，Testcontainers 全新库改为共享 dev 栈 + worker 显式开）：noop 端点经活 worker
  * 全链路往返（queued→running→succeeded）、未知 kind 退 failed。
  * worker 打开是测试专属上下文（inlined properties 盖过缺省 false）；
- * {@link DirtiesContext} 类后即关——活 worker 不随缓存上下文常驻轮询共享库
+ * {@link DirtiesContext} 类后即关——活 worker 不随缓存上下文常驻轮询测试库
  * （否则后续测试类的 queued 断言会被它抢跑）。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -38,8 +38,8 @@ class JobWorkerTests extends ApiTestBase {
 
     @BeforeAll
     void bootstrap() {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 't8-job-org')", orgId);
         userId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Job Worker')", userId, orgId,
                 "t8-job-" + RUN + "@test.local");
@@ -52,6 +52,7 @@ class JobWorkerTests extends ApiTestBase {
     @AfterAll
     void cleanup() {
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "t8-job-" + RUN + "@test.local");
     }
 

@@ -30,8 +30,8 @@ class SourcesTests extends ApiTestBase {
 
     @BeforeAll
     void bootstrap() {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 't8-src-org')", orgId);
         userId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'M2 Src')", userId, orgId,
                 "t8-src-" + RUN + "@test.local");
@@ -49,6 +49,7 @@ class SourcesTests extends ApiTestBase {
     @AfterAll
     void cleanup() {
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "t8-src-" + RUN + "@test.local");
     }
 

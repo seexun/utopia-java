@@ -8,18 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
 /**
  * 图谱答出来的回答点得开原句（#935）（chat_graph_citation_tests.rs 的主链两例，断言
  * 原值移植）：工具印的 [n] 随 sources 帧发出去、跟着回答落库；同一块一个号。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatGraphCitationTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     /** 一个项目、两个人、两篇文档（晚的先入库），一条 leads 张三、一条 leads 李四。 */
     private void seedGraph() {

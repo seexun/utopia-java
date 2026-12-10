@@ -21,7 +21,7 @@ import tech.seexun.jknow.store.entity.ReviewItem;
 import tech.seexun.jknow.store.entity.ReviewSummary;
 
 /**
- * review 读路径对真实库的断言（任务 4；StoreTestBase 口径：直连共享库 + INSERT fixture
+ * review 读路径对真实库的断言（任务 4；StoreTestBase 口径：容器库 + INSERT fixture
  * + @AfterAll 级联清理）。示例库的审核族数据全零（抽取质量高），故以专建 fixture 库
  * 铺 12 队列的最小代表集：pending 六联（走查1 补）/duplicates 三档/lowconf 升序/
  * unconfirmed（证据全被取代）/conflicts 新旧快照（走查1 补）/alignment 三合一
@@ -60,7 +60,8 @@ class ReviewStoreTests extends StoreTestBase {
 
     @BeforeAll
     void fixture() {
-        orgId = jdbc.queryForObject("SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = UUID.randomUUID();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-task4-rv-" + RUN + "')", orgId);
         userId = UUID.randomUUID();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Task4 RV', true)", userId, orgId, EMAIL);
         wsId = UUID.randomUUID();
@@ -208,13 +209,11 @@ class ReviewStoreTests extends StoreTestBase {
 
     @AfterAll
     void cleanup() {
-        if (!sharedStackUp()) {
-            return;
-        }
         // audit_events 是 append-only 台账（库上有触发器拒 DELETE）且无 kb FK：fixture 的
         // 台账行留账（与任务 1/2 双打 login/register 写入的审计行同性质）；其余随 kb 级联
         jdbc.update("DELETE FROM knowledge_bases WHERE id = ?", kbId);
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", EMAIL);
     }
 

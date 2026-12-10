@@ -35,7 +35,7 @@ import tech.seexun.jknow.web.knowledge.llm.LlmSupport;
  * {@code - Acme (organization)}；{@code extract_known_in_prompt} 关掉后提示词里没有那一行，
  * 落库照样认回去。
  *
- * <p>脚本化 SSE 模型端点（{@link ScriptedModelServer}，不打真模型）+ 真库（共享库口径，
+ * <p>脚本化 SSE 模型端点（{@link ScriptedModelServer}，不打真模型）+ 真库（容器库，
  * 自建自拆）。共享栈的 Rust worker 会真消费排进队列的 resolve_time/align_types——收尾
  * 抢先删掉本测试的 job 行（它跑我们的文档无害，但别让它占着断言窗口）。
  */

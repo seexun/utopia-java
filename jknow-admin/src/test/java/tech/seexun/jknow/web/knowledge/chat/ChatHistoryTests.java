@@ -7,19 +7,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import tech.seexun.jknow.store.ConversationsService.TurnRecord;
 
 /**
  * 一次请求里模型看到什么（chat_history_tests.rs 全 2 例，断言原值移植）：问题只出现一次
  * （历史回放 + prompt 各一份，按落库 id 剔重）；已认下的实体作为 system 紧挨当前问题。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatHistoryTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     private static int userTurns(JsonNode request, String text) {
         int count = 0;

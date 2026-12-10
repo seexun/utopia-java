@@ -8,36 +8,18 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
 /**
  * 降级与落库（chat_fallback_tests.rs 2 例 + chat_persistence_tests.rs 2 例，断言原值
  * 移植）：只有端点拒绝带工具的请求才降级一次性 RAG；降级答案的存库失败必须 error 收口
  * （断连后也一样）。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatFallbackAndPersistenceTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
-
-    /** legacy RAG 降级要真检索（ES 9200）——ES 不可达的环境跳过（P1 任务 8 重建环境适配）。 */
-    static boolean esUp() {
-        try (java.net.Socket socket = new java.net.Socket()) {
-            socket.connect(new java.net.InetSocketAddress("127.0.0.1", 9200), 500);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
 
     /// 端点拒工具（400/422）→ 一次性 RAG：检索一次、sources 帧、流式作答、落库
     @Test
     void fallbackAnswerStreamedAndStored() throws Exception {
-        Assumptions.assumeTrue(esUp(), "ES（9200）不可达：legacy RAG 降级面跳过");
         fixture(List.of(ScriptedReply.legacyOnly(400, "Fallback answer.")));
         try {
             String sse = ask("orchard");
@@ -80,7 +62,6 @@ class ChatFallbackAndPersistenceTests extends ChatFx {
     /// 降级答案存库失败：绝不报 done
     @Test
     void failedFallbackSaveNeverReportsDone() throws Exception {
-        Assumptions.assumeTrue(esUp(), "ES（9200）不可达：legacy RAG 降级面跳过");
         fixture(List.of(ScriptedReply.legacyOnly(422, "Generated answer.")));
         try {
             String name = "reject_chat_" + kb.toString().replace("-", "");
@@ -106,7 +87,6 @@ class ChatFallbackAndPersistenceTests extends ChatFx {
     /// 降级答案正常存库：done 时库里一定读得到
     @Test
     void committedFallbackAnswerIsReadableAtDone() throws Exception {
-        Assumptions.assumeTrue(esUp(), "ES（9200）不可达：legacy RAG 降级面跳过");
         fixture(List.of(ScriptedReply.legacyOnly(422, "Generated answer.")));
         try {
             String sse = ask("hello");

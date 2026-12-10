@@ -129,9 +129,6 @@ class AnExportCarriesTheWholeLedgerTests extends StoreTestBase {
 
     @AfterAll
     void cleanup() {
-        if (!sharedStackUp()) {
-            return;
-        }
         jdbc.update("DELETE FROM knowledge_bases WHERE id = ?", kb);
         int gone = jdbc.update("DELETE FROM organizations WHERE id = ?", org);
         assertEquals(1, gone, "一次性 org 没删掉");

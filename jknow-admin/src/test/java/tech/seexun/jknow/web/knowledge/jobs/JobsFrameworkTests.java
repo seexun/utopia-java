@@ -23,18 +23,17 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
 import org.postgresql.PGConnection;
 import org.postgresql.PGNotification;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.common.jobs.DeferredFailure;
 import tech.seexun.jknow.common.jobs.TerminalFailure;
 import tech.seexun.jknow.store.JobsService;
 import tech.seexun.jknow.store.entity.Job;
+import tech.seexun.jknow.web.knowledge.store.StoreTestBase;
 
 /**
  * job 框架核心语义（任务 1 验收清单）：claim 竞争（两 worker SKIP LOCKED 不重不漏）/
@@ -42,9 +41,7 @@ import tech.seexun.jknow.store.entity.Job;
  * mark_done 清错 / 事务内 pg_notify（commit 才投递）/ enqueue_with_max_attempts_tx
  * 同事务回滚 / requeue KB_SCOPE 三键 + hydrate_rss_entry 排除。
  */
-@Testcontainers(disabledWithoutDocker = true)
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class JobsFrameworkTests extends M2TestBase {
+class JobsFrameworkTests extends StoreTestBase {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -373,7 +370,7 @@ class JobsFrameworkTests extends M2TestBase {
     private UUID insertWorkspace() {
         UUID ws = UUID.randomUUID();
         jdbc.update("INSERT INTO workspaces (id, org_id, name) VALUES (?, ?, 'm2-jobs-ws')",
-                ws, firstOrg());
+                ws, insertOrg());
         return ws;
     }
 
@@ -399,14 +396,9 @@ class JobsFrameworkTests extends M2TestBase {
         return src;
     }
 
-    private UUID firstOrg() {
-        List<UUID> orgs = jdbc.queryForList(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
-        if (orgs.isEmpty()) {
-            UUID org = UUID.randomUUID();
-            jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'm2-jobs-org')", org);
-            return org;
-        }
-        return orgs.get(0);
+    private UUID insertOrg() {
+        UUID org = UUID.randomUUID();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'm2-jobs-org')", org);
+        return org;
     }
 }

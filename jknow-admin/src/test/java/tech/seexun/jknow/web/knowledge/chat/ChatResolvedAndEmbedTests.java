@@ -8,18 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
 /**
  * 一轮认下谁（chat_resolved_tests.rs 2 例）+ 同一轮只嵌一次（chat_embed_once_tests.rs
  * 的整条对话档），断言原值移植。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatResolvedAndEmbedTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     private List<List<String>> resolvedIds() {
         List<List<String>> out = new ArrayList<>();

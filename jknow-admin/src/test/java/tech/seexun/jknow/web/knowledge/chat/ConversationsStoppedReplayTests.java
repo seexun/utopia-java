@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import tech.seexun.jknow.web.knowledge.store.StoreTestBase;
 import tech.seexun.jknow.store.ConversationsService;
 import tech.seexun.jknow.store.ConversationsService.History;
@@ -16,12 +15,7 @@ import tech.seexun.jknow.store.ConversationsService.TurnRecord;
  * 停止标记随原文回放，模型上下文另外说明回答未完成（#934）
  * （store a_stopped_chat_is_replayed_as_incomplete，断言原值移植）。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（15432）不可达，跳过 store 集成测试")
 class ConversationsStoppedReplayTests extends StoreTestBase {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     @org.springframework.beans.factory.annotation.Autowired
     ConversationsService conversations;

@@ -24,7 +24,7 @@ import tech.seexun.jknow.store.temporal.Validity;
  * 移植自 tests/store/a_timeline_holds_whatever_the_order.rs（517 行）——单值状态的
  * 时间线不论值怎么到都保持完整（#679 评审复现：最新先到、重抽、无日期上传、有日期
  * 无起点的值、合并后到达与撤回、晚到的两个值同时入账）。
- * 等价点（tokio→JUnit）：tokio::join! 并发到达改固定线程池全收集；无库跳过→SharedDbGuard。
+ * 等价点（tokio→JUnit）：tokio::join! 并发到达改固定线程池全收集；没装 Docker 整类跳过。
  * 依赖 merge_entities/revert_merge 的 3 例（M3 任务 4 起走 ResolutionService 真身）。
  */
 class ATimelineHoldsWhateverTheOrderTests extends HeartStoreTestBase {

@@ -10,7 +10,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.store.ConversationsService.TurnRecord;
 
@@ -19,12 +18,7 @@ import tech.seexun.jknow.store.ConversationsService.TurnRecord;
  * 移植）。从前答到一半失败，想再问只能重发，同一问题在历史里存两遍，没回答的那一遍
  * 还会在之后每一问里作为「没回答的一轮」回放给模型。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatRetryTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     private static final ScriptedReply TOOL =
             ScriptedReply.tool("find_entities", "{\"name\":\"Acme\"}");

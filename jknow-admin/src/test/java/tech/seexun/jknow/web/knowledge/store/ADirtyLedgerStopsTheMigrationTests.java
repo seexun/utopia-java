@@ -2,7 +2,6 @@ package tech.seexun.jknow.web.knowledge.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -10,6 +9,7 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import tech.seexun.jknow.common.uuids.Uuids;
@@ -21,19 +21,13 @@ import tech.seexun.jknow.common.uuids.Uuids;
  *
  * <p>等价点：Rust 用 sqlx::migrate! 迭代迁移文件；Java 从 classpath db/migration 读
  * 同一批文件（Flyway 逐字拷贝），按版本号排序各自一个事务跑（与 sqlx::migrate 同一
- * 形状）。隔离库建不了（角色无 CREATEDB）时跳过（assumeTrue，与 Rust 的 skip 同义）。
+ * 形状）。隔离库建在 TestStack 的容器里（同一 PG 实例上另起一个库，用完删掉）。
  */
+@Testcontainers(disabledWithoutDocker = true)
 class ADirtyLedgerStopsTheMigrationTests {
 
     private static String adminUrl() {
-        String url = System.getenv().getOrDefault("JKNOW_TEST_JDBC_URL",
-                "jdbc:postgresql://localhost:15432/jknow");
-        return url.substring(0, url.lastIndexOf('/')) + "/postgres";
-    }
-
-    private static String testUrl() {
-        return System.getenv().getOrDefault("JKNOW_TEST_JDBC_URL",
-                "jdbc:postgresql://localhost:15432/jknow");
+        return StoreTestBase.DB_URL.substring(0, StoreTestBase.DB_URL.lastIndexOf('/')) + "/postgres";
     }
 
     private static String migration(int version) throws Exception {
@@ -76,27 +70,24 @@ class ADirtyLedgerStopsTheMigrationTests {
 
     /** 隔离库：建 → 迁到 0069 → 返回库名。建不了（无 CREATEDB）跳过。 */
     private static String scratch(String suffix) throws Exception {
-        assumeTrue(StoreTestBase.sharedStackUp(), "共享库不可达，跳过");
         String name = "xkb70_" + suffix + "_" + Uuids.nowV7().toString().replace("-", "");
         try (Connection admin = DriverManager.getConnection(adminUrl(),
-                System.getenv().getOrDefault("JKNOW_TEST_DB_USERNAME", "postgres"),
-                System.getenv().getOrDefault("JKNOW_TEST_DB_PASSWORD", "postgres"))) {
+                StoreTestBase.DB_USER,
+                StoreTestBase.DB_PASS)) {
             try (Statement st = admin.createStatement()) {
                 st.execute("CREATE DATABASE " + name);
-            } catch (Exception e) {
-                assumeTrue(false, "跳过：建不了隔离库（角色没有 CREATEDB）");
             }
         }
-        String url = testUrl();
+        String url = StoreTestBase.DB_URL;
         try (Connection pool = DriverManager.getConnection(
                 url.substring(0, url.lastIndexOf('/')) + "/" + name,
-                System.getenv().getOrDefault("JKNOW_TEST_DB_USERNAME", "postgres"),
-                System.getenv().getOrDefault("JKNOW_TEST_DB_PASSWORD", "postgres"))) {
+                StoreTestBase.DB_USER,
+                StoreTestBase.DB_PASS)) {
             try {
                 migrateTo(pool, 69);
             } catch (Exception e) {
                 dropScratch(name);
-                assumeTrue(false, "跳过：迁到 0069 失败（迁移链自身的问题）: " + e.getMessage());
+                throw e;
             }
         }
         return name;
@@ -104,8 +95,8 @@ class ADirtyLedgerStopsTheMigrationTests {
 
     private static void dropScratch(String name) throws Exception {
         try (Connection admin = DriverManager.getConnection(adminUrl(),
-                System.getenv().getOrDefault("JKNOW_TEST_DB_USERNAME", "postgres"),
-                System.getenv().getOrDefault("JKNOW_TEST_DB_PASSWORD", "postgres"));
+                StoreTestBase.DB_USER,
+                StoreTestBase.DB_PASS);
              Statement st = admin.createStatement()) {
             st.execute("DROP DATABASE IF EXISTS " + name + " WITH (FORCE)");
         }
@@ -199,11 +190,11 @@ class ADirtyLedgerStopsTheMigrationTests {
     @Test
     void aCleanLedgerTakesTheInvariant() throws Exception {
         String name = scratch("clean");
-        String url = testUrl();
+        String url = StoreTestBase.DB_URL;
         try (Connection pool = DriverManager.getConnection(
                 url.substring(0, url.lastIndexOf('/')) + "/" + name,
-                System.getenv().getOrDefault("JKNOW_TEST_DB_USERNAME", "postgres"),
-                System.getenv().getOrDefault("JKNOW_TEST_DB_PASSWORD", "postgres"))) {
+                StoreTestBase.DB_USER,
+                StoreTestBase.DB_PASS)) {
             migration70(pool);
             long n;
             try (Statement st = pool.createStatement();
@@ -221,11 +212,11 @@ class ADirtyLedgerStopsTheMigrationTests {
     @Test
     void aDirtyLedgerStopsTheMigrationAtomically() throws Exception {
         String name = scratch("dirty");
-        String url = testUrl();
+        String url = StoreTestBase.DB_URL;
         try (Connection pool = DriverManager.getConnection(
                 url.substring(0, url.lastIndexOf('/')) + "/" + name,
-                System.getenv().getOrDefault("JKNOW_TEST_DB_USERNAME", "postgres"),
-                System.getenv().getOrDefault("JKNOW_TEST_DB_PASSWORD", "postgres"))) {
+                StoreTestBase.DB_USER,
+                StoreTestBase.DB_PASS)) {
             seedDirty(pool);
             String msg = "";
             try {

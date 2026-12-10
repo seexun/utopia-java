@@ -10,7 +10,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import tech.seexun.jknow.search.SearchService;
@@ -37,12 +36,7 @@ import tech.seexun.jknow.store.entity.ConceptMapping;
  * {@link ChatController#chatAttached} 起整条链（SSE 帧序/落库/会话释放）全真身——唯一
  * 的缝在 service 查询面，与 Rust 唯一的缝在 TEMP TABLE 同位；生产代码零改动。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatRetrievalFailureTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     @Autowired
     ChatToolSchema schema;

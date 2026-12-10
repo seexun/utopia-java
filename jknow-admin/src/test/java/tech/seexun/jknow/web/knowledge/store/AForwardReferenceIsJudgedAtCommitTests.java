@@ -20,8 +20,8 @@ import tech.seexun.jknow.common.uuids.Uuids;
  * 在<b>提交边界</b>上判：复合外键 (kb_id, ref) 把「存在且同库」并成一条约束，
  * DEFERRABLE INITIALLY DEFERRED 让它在提交时重估，那时整批都在。
  *
- * <p>等价点：Rust {@code db::migrate} 在共享库上等价于「schema 已由迁移就位」——本测试
- * 连的共享库（15432）由 Rust 实例持续迁移，约束已在；Rust copy_in_raw → JDBC 的
+ * <p>等价点：Rust {@code db::migrate} 在容器库上等价于「schema 已由 Flyway 迁移就位」——
+ * 约束已在；Rust copy_in_raw → JDBC 的
  * CopyManager（同一 COPY 协议路径，copyIn 满批后才 conn.commit()）。
  */
 class AForwardReferenceIsJudgedAtCommitTests extends HeartStoreTestBase {

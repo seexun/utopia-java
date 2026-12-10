@@ -38,8 +38,8 @@ class DocumentsWriteTests extends ApiTestBase {
 
     @BeforeAll
     void bootstrap() {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 't8-docw-org')", orgId);
         userId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Doc Writer')", userId, orgId,
                 "t8-docw-" + RUN + "@test.local");
@@ -57,6 +57,7 @@ class DocumentsWriteTests extends ApiTestBase {
     @AfterAll
     void cleanup() {
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "t8-docw-" + RUN + "@test.local");
     }
 

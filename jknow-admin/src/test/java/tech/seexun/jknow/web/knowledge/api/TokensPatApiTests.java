@@ -32,8 +32,8 @@ class TokensPatApiTests extends ApiTestBase {
 
     @BeforeAll
     void fixture() {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-t8-pat-" + RUN + "')", orgId);
         userId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Pat Api Test')",
                 userId, orgId, "t8-pat-" + RUN + "@test.local");
@@ -50,6 +50,7 @@ class TokensPatApiTests extends ApiTestBase {
     @AfterAll
     void cleanup() {
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "t8-pat-" + RUN + "@test.local");
     }
 

@@ -10,20 +10,22 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tech.seexun.jknow.TestStack;
 import tech.seexun.jknow.common.uuids.Uuids;
 
 /**
- * 移植自 query_engine/postgres.rs 内联 3 例（对真 PG 跑，断言逐字不改写；Rust 侧
- * utopia_store::test_db::url() 的共享库口径——Java 侧同一台 15432（P1 任务 7 起 jknow dev 库），不可达则跳过）：
+ * 移植自 query_engine/postgres.rs 内联 3 例（对真 PG 跑，断言逐字不改写；连 TestStack
+ * 的容器库，没装 Docker 整类跳过）：
  * 单列键标/组合键不标、外键指向它自己的目标（同名约束不串表/跨 schema）、只有
  * SELECT 权限的连接照样读得到键（BI 连接大多就是这种角色）。
  *
  * <p>每个测试自己的 schema，名字带随机后缀：并行跑不撞，也不碰库里已有的表。测完
  * DROP SCHEMA ... CASCADE。
  */
+@Testcontainers(disabledWithoutDocker = true)
 class PostgresEngineTests {
 
     private static String url;
@@ -31,13 +33,9 @@ class PostgresEngineTests {
 
     @BeforeAll
     static void setUp() throws Exception {
-        String jdbc = System.getenv().getOrDefault("JKNOW_TEST_JDBC_URL",
-                "jdbc:postgresql://localhost:15432/jknow");
-        if (!reachable(jdbc)) {
-            Assumptions.assumeTrue(false, "共享库（PG 15432）不可达，跳过 postgres 引擎测试");
-        }
-        String user = System.getenv().getOrDefault("JKNOW_TEST_DB_USERNAME", "postgres");
-        String password = System.getenv().getOrDefault("JKNOW_TEST_DB_PASSWORD", "postgres");
+        String jdbc = TestStack.jdbcUrl();
+        String user = TestStack.dbUser();
+        String password = TestStack.dbPassword();
         java.util.Properties props = new java.util.Properties();
         props.setProperty("user", user);
         props.setProperty("password", password);
@@ -45,20 +43,6 @@ class PostgresEngineTests {
         // engine 吃 postgres:// 形态的连接串（与界面同一输入）
         String hostPort = jdbc.replace("jdbc:postgresql://", "");
         url = "postgres://" + user + ":" + password + "@" + hostPort;
-    }
-
-    private static boolean reachable(String jdbc) {
-        try {
-            String hostPort = jdbc.replace("jdbc:postgresql://", "").split("/", 2)[0];
-            String[] parts = hostPort.split(":");
-            try (java.net.Socket socket = new java.net.Socket()) {
-                socket.connect(new java.net.InetSocketAddress(parts[0],
-                        Integer.parseInt(parts[1])), 1000);
-            }
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
     }
 
     @AfterAll

@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
 /**
  * 空回复重问一次（EMPTY_REPLY_RETRY）+ 预算边界的终稿闸（chat_empty_reply_tests.rs 主族，
@@ -18,14 +17,7 @@ import org.junit.jupiter.api.condition.EnabledIf;
  * ChatScriptServer 按脚本假扮——「模型回空」这类真模型上几十轮才碰一次的事在这里
  * 每次都发生。
  */
-@org.junit.jupiter.api.condition.EnabledIf(value = "envUp",
-        disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatEmptyReplyTests extends ChatFx {
-
-    /** 共享库可达性（StoreTestBase 的门；方法引用须在本类可见）。 */
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     private static final String DSML = "<｜DSML｜ calls>\n"
             + "<｜DSML｜ invoke name=\"entity_facts\">{}</｜DSML｜ invoke>\n</｜DSML｜ calls>";

@@ -9,18 +9,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
 /**
  * 改写沿用上一条的来源（#943）（chat_restated_tests.rs 三例）+ 精确名命中
  * （chat_lookup_tests.rs 一例），断言原值移植。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatRestatedAndLookupTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     private static final ScriptedReply FIRST =
             ScriptedReply.text("The documented target is 95% [1].");

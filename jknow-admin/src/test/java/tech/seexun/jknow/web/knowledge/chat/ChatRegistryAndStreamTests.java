@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.mock.web.MockHttpServletRequest;
 import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.web.knowledge.auth.SessionFilter;
@@ -25,12 +24,7 @@ import tech.seexun.jknow.store.ConversationsService.TurnRecord;
  * 语义，断言原值移植）：Stop 打在模型流中途（holdBeforeDone 档）仍存部分答案、恰一个
  * 终态；断线不丢生成；stale Stop 不伤下一轮。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatRegistryAndStreamTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     @org.springframework.beans.factory.annotation.Autowired
     // P1 任务 8：旧 JwtService 会话铸币退役——SSE 真连接的 Bearer 改 pt- 个人令牌

@@ -12,9 +12,8 @@ import tech.seexun.jknow.common.uuids.Uuids;
 
 /**
  * search 域 HTTP 面重建（P1 任务 8；源 SearchApiTests 核心语义——MockMvc+LoginUser 重建）。
- * 本环境 ES 不可达：命中面（真 ES+IK 的中英分支/排序）沿用源的双门——
- * {@link #esUp()} 不可达即跳过；判定序与参数校验面（422/404/401/top_k 拒负）不依赖 ES，
- * 任何环境都跑（比源的全类 ES 门更进一步）。
+ * 命中面（真 ES+IK 的中英分支/排序）走 TestStack 的 ES 容器；判定序与参数校验面
+ * （422/404/401/top_k 拒负）不依赖 ES。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SearchApiTests extends ApiTestBase {
@@ -28,8 +27,8 @@ class SearchApiTests extends ApiTestBase {
 
     @BeforeAll
     void fixture() {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-t8-se-" + RUN + "')", orgId);
         adminId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Se Api Admin', TRUE)",
                 adminId, orgId, "t8-se-" + RUN + "@test.local");
@@ -46,32 +45,8 @@ class SearchApiTests extends ApiTestBase {
     @AfterAll
     void cleanup() {
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "t8-se-" + RUN + "@test.local");
-    }
-
-    static boolean esUp() {
-        return StoreTestBaseLike.reachable("127.0.0.1", esPort());
-    }
-
-    private static int esPort() {
-        String url = System.getenv().getOrDefault("JKNOW_ES_URL", "http://localhost:9200");
-        try {
-            return Integer.parseInt(url.replaceAll(".*:(\\d+).*", "$1"));
-        } catch (Exception e) {
-            return 9200;
-        }
-    }
-
-    /** 复用基类可达性探测（不可见则内联）。 */
-    static final class StoreTestBaseLike {
-        static boolean reachable(String host, int port) {
-            try (java.net.Socket socket = new java.net.Socket()) {
-                socket.connect(new java.net.InetSocketAddress(host, port), 500);
-                return true;
-            } catch (Exception e) {
-                return false;
-            }
-        }
     }
 
     // ---- 判定序与错误形状（不依赖 ES） ----
@@ -120,7 +95,6 @@ class SearchApiTests extends ApiTestBase {
 
     @Test
     void knownTermHitsWithChunkViewShape() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(esUp(), "ES（9200）不可达，跳过命中面");
         // 命中面的完整对齐（含 IK 中文/as_of 记录轴/现行性过滤）依赖真 ES 索引，
         // 重建面留给 ES 在位的环境（T9 冒烟的条件断言同口径）——这里只验 200 通路
         Resp resp = post("/api/v1/kbs/" + kbId + "/search", adminId, "{\"q\": \"x\"}");

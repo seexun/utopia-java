@@ -149,7 +149,7 @@ class ExportedReferencesNeverCrossAKbTests extends StoreTestBase {
 
     @AfterEach
     void cleanup() {
-        if (!sharedStackUp() || f == null) {
+        if (f == null) {
             return;
         }
         for (UUID kb : List.of(f.a(), f.b())) {

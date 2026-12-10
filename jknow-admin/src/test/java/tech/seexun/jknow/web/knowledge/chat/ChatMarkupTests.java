@@ -6,18 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 
 /**
  * 模型把工具调用写成了正文（#937）（chat_markup_tests.rs 全 7 例，断言原值移植）：
  * 标记不外发、只退一次、再写一次以 error 收尾；叙述照常流出；围栏示例放行。
  */
-@EnabledIf(value = "envUp", disabledReason = "共享库（1517）不可达，跳过 chat 集成测试")
 class ChatMarkupTests extends ChatFx {
-
-    public static boolean envUp() {
-        return sharedStackUp();
-    }
 
     private static final String CALL = "<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>function"
             + "<｜tool▁sep｜>search_chunks\n```json\n{\"query\":\"Acme revenue\"}\n```"

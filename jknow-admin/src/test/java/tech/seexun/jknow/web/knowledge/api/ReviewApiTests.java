@@ -28,8 +28,8 @@ class ReviewApiTests extends ApiTestBase {
 
     @BeforeAll
     void fixture() {
-        orgId = jdbc.queryForObject(
-                "SELECT id FROM organizations ORDER BY created_at LIMIT 1", UUID.class);
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-t8-rv-" + RUN + "')", orgId);
         adminId = Uuids.nowV7();
         jdbc.update("CALL jknow_test_user(?, ?, ?, 'Rv Api Admin', TRUE)",
                 adminId, orgId, "t8-rv-" + RUN + "@test.local");
@@ -78,6 +78,7 @@ class ReviewApiTests extends ApiTestBase {
     void cleanup() {
         // audit_events append-only：台账行留账（随 kb 级联不可见），与源同口径
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
         jdbc.update("CALL jknow_test_user_cleanup(?)", "t8-rv-" + RUN + "@test.local");
     }
 
