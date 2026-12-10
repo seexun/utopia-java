@@ -73,21 +73,15 @@ html {
   padding: 4px 0;
 }
 
-a:focus,
-a:active {
-  outline: none;
-}
-
+/* 不再抹 a / div 的焦点轮廓（原 a:focus、div:focus { outline: none } 两条已删）：它把
+   浏览器只在键盘聚焦时才画的轮廓也抹掉了，全站按 Tab 看不到焦点在哪。键盘焦点环
+   统一定在 utopia-pages.css 的 @layer base 里 */
 a,
 a:focus,
 a:hover {
   cursor: pointer;
   color: inherit;
   text-decoration: none;
-}
-
-div:focus {
-  outline: none;
 }
 
 .fr {

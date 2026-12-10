@@ -131,7 +131,6 @@ const switcherBorder = computed(() =>
   background: v-bind(switcherBg);
   border-top: 1px solid v-bind(switcherBorder);
   cursor: pointer;
-  outline: none;
 
   &:hover {
     background: v-bind(switcherHover);

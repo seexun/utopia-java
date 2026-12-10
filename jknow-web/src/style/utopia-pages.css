@@ -473,6 +473,21 @@
   }
 }
 
+/* ---------- 键盘焦点环 ----------
+   全站按 Tab 看不到焦点在哪（2026-12-10 走查：每页前 8 步全无）：index.scss 沿用
+   若依的 a:focus / div:focus { outline: none }，把浏览器只在键盘聚焦时才画的轮廓
+   也一并抹掉了（那两条已删）。这里在 base 层给 :focus-visible 兜一个主色轮廓——
+   base 层压不过组件与工具类（.tool / .pill / .btn-ghost 各自的焦点环、dialog 的
+   outline-none 照旧生效），只管没人管的链接、按钮与可聚焦容器。
+   同样包在 @layer base 里，理由同上面的按钮复位：未分层会击穿 utilities。
+   文本输入框除外：它的焦点态各自走边框与光晕，不再叠一圈外框。 */
+@layer base {
+  :focus-visible:not(input, textarea, [contenteditable]) {
+    outline: 2px solid var(--color-link);
+    outline-offset: 2px;
+  }
+}
+
 /* ---------- W2 写路径共享件：toast 入场 / 模态壳 ----------
    值逐字取自旧仓 styles.css（.toast-in/rise-kf/modal-scrim-kf/modal-panel-kf/
    .modal-in/.modal-scrim/.dialog-panel 族）。unlayered 规则与上同策——

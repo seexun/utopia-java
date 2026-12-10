@@ -558,6 +558,13 @@ html.dark {
   --el-button-hover-link-text-color: var(--el-color-primary-dark-2);
 }
 
+/* 按钮的键盘焦点环颜色：EP 取 primary-light-5（#92b1f5 压白底 2.04:1，几乎看不见），
+   改取链接字色（亮 = 主色，暗 = 浅蓝档）。EP 给 primary 按钮重申了同一个浅色，
+   等特异性靠后序压过；亮暗两态都生效 */
+.el-button {
+  --el-button-outline-color: var(--color-link);
+}
+
 .notice-detail-drawer {
   .notice-content {
     color: var(--el-text-color-regular) !important;
