@@ -341,11 +341,11 @@
     }
   }
 
-  //List title font color setting
+  //List title font color setting（字色取墨色，与 theme.scss 的 el-table 段同口径）
   .el-table thead .cell {
     font-size: 13px;
     font-weight: 600;
-    color: var(--color-ink-2);
+    color: var(--color-ink);
   }
 
   // Double line wrap

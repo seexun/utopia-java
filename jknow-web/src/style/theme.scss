@@ -87,7 +87,10 @@
 /* ===== el-table：分隔线风格，表头 13px/600 浅灰底，行高 45px ===== */
 .el-table {
   --el-table-header-bg-color: var(--color-neutral-soft);
-  --el-table-header-text-color: var(--color-ink-2);
+  /* 表头与正文同取墨色，与账户页的自定义表一个做法——原先都是次级字色 ink-2，
+     密集的表格整片发灰，二十多张表比账户页的表淡一档（2026-12-10 全站走查） */
+  --el-table-header-text-color: var(--color-ink);
+  --el-table-text-color: var(--color-ink);
   --el-table-row-hover-bg-color: var(--el-fill-color-lighter);
   --el-table-border-color: var(--el-border-color-lighter);
 
@@ -95,7 +98,7 @@
     height: 45px;
     font-size: 13px;
     font-weight: 600;
-    color: var(--color-ink-2);
+    color: var(--color-ink);
     background: var(--color-neutral-soft);
   }
 
