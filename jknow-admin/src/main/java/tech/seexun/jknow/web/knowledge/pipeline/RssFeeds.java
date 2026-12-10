@@ -3,8 +3,6 @@ package tech.seexun.jknow.web.knowledge.pipeline;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.StringReader;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -21,7 +19,6 @@ import javax.xml.parsers.ParserConfigurationException;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
 import org.xml.sax.SAXParseException;
 import org.xml.sax.helpers.DefaultHandler;
 
@@ -37,9 +34,10 @@ import org.xml.sax.helpers.DefaultHandler;
  * 同步失败——不再是「同步成功、零条目」。合法但为空的订阅（{@code <feed></feed>}）
  * 仍然成功。
  *
- * <p><b>宽容面与 quick-xml 对齐</b>：DOCTYPE 声明只是被跳过（RSS 0.91 规范自带的 DTD
- * 声明不成问题），预定义五个之外的实体引用（{@code &nbsp;} 这类网页风格写法）不当错误、
- * 原样留在文本里。合规订阅走严格解析，行为不变（见 {@link #parseTolerantly}）。
+ * <p><b>只有一条解析路径</b>：标准 XML 解析器，不合规范就失败——不做「失败了再宽容一步」
+ * 的兜底。唯一的让步是 DOCTYPE 声明可以出现但不解析（RSS 0.91 规范自带 DTD 声明）。
+ * 与原版的一处已知差别：原版解析库对没声明的实体引用（{@code &nbsp;}）不报错，这里报错。
+ * 把网页地址填成订阅地址时，原因直接写明返回的是网页。
  *
  * <p><b>只认本地名不认前缀</b>（与 WebdavConnector 同一铁律）：rss: RDF 前缀、atom: 前缀、
  * 无前缀的裸 XML 都合法，按前缀硬匹配换一台服务端就「同步成功，零个条目」。
@@ -83,7 +81,9 @@ public final class RssFeeds {
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalArgumentException("Failed to parse feed: " + e.getMessage(), e);
+            // 原版是 anyhow!("Failed to parse feed: {e}")：原因嵌进消息、不带错误链。这里同样
+            // 不挂 cause——落库的失败原因取的是异常链文本，挂了会把同一段话拼两遍
+            throw new IllegalArgumentException("Failed to parse feed: " + e.getMessage());
         }
     }
 
@@ -103,16 +103,19 @@ public final class RssFeeds {
     private static List<Observation> parseXmlFeed(byte[] bytes) throws Exception {
         Document doc;
         try {
-            // 第一遍严格：DOCTYPE 一律不要——合规订阅在这一遍就过，后面的宽容面碰不到它
-            doc = xmlParser(true).parse(new ByteArrayInputStream(bytes));
-        } catch (SAXParseException strict) {
-            doc = parseTolerantly(bytes);
+            doc = xmlParser().parse(new ByteArrayInputStream(bytes));
+        } catch (SAXParseException e) {
+            // 网页几乎都不是合规 XML（<meta> 这类不闭合的标签），解析器报的是「meta 必须闭合」，
+            // 对填错地址的人没有用——是网页就直接说
+            throw looksLikeWebPage(bytes) ? webPage() : e;
         }
         Element root = doc.getDocumentElement();
+        if ("html".equals(localName(root))) {
+            throw webPage();
+        }
         // 根元素按本地名分派（feed-rs 解析时丢前缀；parser/mod.rs:189-208 同一张表）
-        String rootName = root.getLocalName() != null ? root.getLocalName() : root.getNodeName();
         List<Element> entries;
-        switch (rootName) {
+        switch (localName(root)) {
             case "feed" -> entries = children(root, "entry");
             // atom::parse_entry：根元素即单条目
             case "entry" -> entries = List.of(root);
@@ -141,246 +144,37 @@ public final class RssFeeds {
                 "Failed to parse feed: unable to parse feed: no root element");
     }
 
-    /**
-     * 严格那一遍没过才走这里——feed-rs 落在 quick-xml 上的两处宽容，严格解析器都判致命：
-     * ① DOCTYPE 声明只是被跳过（事件循环里没有 DocType 分支，xml/mod.rs:277-346），RSS 0.91
-     * 规范自带的 Netscape DTD 声明因此不成问题；② 实体引用不校验是否声明过，预定义五个
-     * 之外的（{@code &nbsp;} 这类网页风格写法）原样留在文本里。做法是先按
-     * {@link #neutralizeEntityRefs} 把内容位置上的这类引用改写成普通文本，再用「允许
-     * DOCTYPE、但从不处理它」的解析器解析：外部 DTD 与外部实体永不加载，内容里也没有
-     * 留下可展开的引用——不出网、点不着十亿笑话。两遍都不过报第二遍的错：那才是这份
-     * 文档真正过不去的地方。
-     */
-    private static Document parseTolerantly(byte[] bytes) throws Exception {
-        return xmlParser(false).parse(new ByteArrayInputStream(neutralizeEntityRefs(bytes)));
+    /** 把网页地址填成订阅地址是最常见的填错：原因直接说清，不给解析器诊断。 */
+    private static IllegalArgumentException webPage() {
+        return new IllegalArgumentException(
+                "Failed to parse feed: the address returns a web page, not a feed");
+    }
+
+    /** 开头 512 字节里出现 {@code <!doctype html} 或 {@code <html}（不分大小写）。 */
+    private static boolean looksLikeWebPage(byte[] bytes) {
+        String head = new String(bytes, 0, Math.min(bytes.length, 512), StandardCharsets.ISO_8859_1)
+                .toLowerCase(Locale.ROOT);
+        return head.contains("<!doctype html") || head.contains("<html");
     }
 
     /**
-     * namespace-aware、不展开 XInclude。{@code strict}：DOCTYPE 一律拒绝；否则允许写
-     * DOCTYPE 但从不处理它——外部子集与外部实体都不加载，实体引用不展开。
+     * namespace-aware、不校验。DOCTYPE 声明允许出现但不解析它——feed-rs 落在 quick-xml 上，
+     * 事件循环里没有 DocType 分支（xml/mod.rs:277-346），RSS 0.91 规范自带的 DTD 声明因此
+     * 不成问题。外部子集与外部实体都不加载：解析器不出网。
      */
-    private static DocumentBuilder xmlParser(boolean strict) throws ParserConfigurationException {
+    private static DocumentBuilder xmlParser() throws ParserConfigurationException {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
         factory.setNamespaceAware(true);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", strict);
-        if (!strict) {
-            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        }
+        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
         DocumentBuilder builder = factory.newDocumentBuilder();
-        if (!strict) {
-            // 双保险：真要来取外部子集/外部实体，给个空文档，绝不连网
-            builder.setEntityResolver(
-                    (publicId, systemId) -> new InputSource(new StringReader("")));
-        }
         // 预期内的失败（订阅地址填错）只走同步记录与告警，不再往标准错误流打一行 [Fatal Error]
         builder.setErrorHandler(new DefaultHandler());
         return builder;
     }
 
-    /** 未声明的实体引用最长认这么多字节（XML 名的合理上限；再长就不是引用，原样留着）。 */
-    private static final int MAX_ENTITY_NAME_BYTES = 64;
-
-    private static final byte[] AMP_SEMI = "amp;".getBytes(StandardCharsets.US_ASCII);
-
-    /**
-     * 把「内容位置」上预定义五个之外的具名实体引用改写成普通文本（{@code &nbsp;} →
-     * {@code &amp;nbsp;}，解析后得到字面量 {@code &nbsp;}——quick-xml 留下的就是这个）。
-     * 内容位置 = 元素文本与属性值；CDATA、注释、处理指令、DOCTYPE 内部的 {@code &}
-     * 本来就不是引用，原样不动。只插入、不删改任何原字节，结构不可能被改坏。
-     * UTF-16/32 的 ASCII 字节会落在别的字符里，按字节扫不安全——不改写（调用方照严格
-     * 解析的错报）。有改写才返回新数组。
-     */
-    static byte[] neutralizeEntityRefs(byte[] bytes) {
-        for (int i = 0; i < Math.min(4, bytes.length); i++) {
-            if (bytes[i] == 0) {
-                return bytes;
-            }
-        }
-        Patch patch = new Patch(bytes);
-        int i = 0;
-        while (i < bytes.length) {
-            int b = bytes[i] & 0xFF;
-            if (b == '<') {
-                int after = specialEnd(bytes, i);
-                i = after > i ? after : scanTag(bytes, i, patch);
-            } else if (b == '&') {
-                i = scanRef(bytes, i, patch);
-            } else {
-                i++;
-            }
-        }
-        return patch.emit();
-    }
-
-    /** {@code bytes[i] == '&'}：{@code &名字;} 且不是预定义的 → 在 & 后插 {@code amp;}。 */
-    private static int scanRef(byte[] bytes, int i, Patch patch) {
-        int j = i + 1;
-        boolean numeric = j < bytes.length && bytes[j] == '#';
-        if (numeric) {
-            j++;
-        }
-        int start = j;
-        while (j < bytes.length && j - start < MAX_ENTITY_NAME_BYTES && isNameByte(bytes[j])) {
-            j++;
-        }
-        if (j == start || j >= bytes.length || bytes[j] != ';') {
-            // 不是「&名字;」的形状：只越过这个 &，免得把普通的 & 越读越远
-            return i + 1;
-        }
-        if (!numeric && !predefined(bytes, start, j)) {
-            patch.insert(i + 1, AMP_SEMI);
-        }
-        return j + 1;
-    }
-
-    private static boolean isNameByte(byte b) {
-        return b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9'
-                || b == '_' || b == ':' || b == '-' || b == '.';
-    }
-
-    /** XML 预定义的五个（amp lt gt quot apos）——解析器自己认，不用改写。 */
-    private static boolean predefined(byte[] bytes, int start, int end) {
-        return switch (end - start) {
-            case 2 -> matches(bytes, start, "lt") || matches(bytes, start, "gt");
-            case 3 -> matches(bytes, start, "amp");
-            case 4 -> matches(bytes, start, "quot") || matches(bytes, start, "apos");
-            default -> false;
-        };
-    }
-
-    private static boolean matches(byte[] bytes, int start, String name) {
-        for (int k = 0; k < name.length(); k++) {
-            if (bytes[start + k] != name.charAt(k)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * {@code bytes[i] == '<'} 且不是 CDATA/注释/处理指令/DOCTYPE：即开始或结束标签。
-     * 引号里才是属性值，引用只可能出现在那里。
-     */
-    private static int scanTag(byte[] bytes, int i, Patch patch) {
-        int j = i + 1;
-        while (j < bytes.length) {
-            int c = bytes[j] & 0xFF;
-            if (c == '"' || c == '\'') {
-                j = scanQuoted(bytes, j + 1, c, patch);
-            } else if (c == '>') {
-                return j + 1;
-            } else {
-                j++;
-            }
-        }
-        return j;
-    }
-
-    /** 引号里的属性值：遇到闭引号返回其后的下标；到尾返回 length。 */
-    private static int scanQuoted(byte[] bytes, int i, int quote, Patch patch) {
-        while (i < bytes.length) {
-            int c = bytes[i] & 0xFF;
-            if (c == quote) {
-                return i + 1;
-            }
-            i = c == '&' ? scanRef(bytes, i, patch) : i + 1;
-        }
-        return i;
-    }
-
-    /** {@code bytes[i] == '<'}：CDATA / 注释 / 处理指令 / DOCTYPE 返回其结束后的下标；不是则 -1。 */
-    private static int specialEnd(byte[] bytes, int i) {
-        int end;
-        if (startsWith(bytes, i, "<!--")) {
-            end = indexOf(bytes, i + 4, "-->");
-            return end < 0 ? bytes.length : end + 3;
-        }
-        if (startsWith(bytes, i, "<![CDATA[")) {
-            end = indexOf(bytes, i + 9, "]]>");
-            return end < 0 ? bytes.length : end + 3;
-        }
-        if (startsWith(bytes, i, "<?")) {
-            end = indexOf(bytes, i + 2, "?>");
-            return end < 0 ? bytes.length : end + 2;
-        }
-        if (startsWith(bytes, i, "<!DOCTYPE")) {
-            return doctypeEnd(bytes, i);
-        }
-        return -1;
-    }
-
-    /** DOCTYPE 到深度 0 的 {@code >} 为止：内部子集的 {@code [ ]} 计深，引号里的尖括号不算。 */
-    private static int doctypeEnd(byte[] bytes, int i) {
-        int depth = 0;
-        int quote = 0;
-        for (int j = i + 9; j < bytes.length; j++) {
-            int c = bytes[j] & 0xFF;
-            if (quote != 0) {
-                if (c == quote) {
-                    quote = 0;
-                }
-            } else if (c == '"' || c == '\'') {
-                quote = c;
-            } else if (c == '[') {
-                depth++;
-            } else if (c == ']') {
-                depth = Math.max(0, depth - 1);
-            } else if (c == '>' && depth == 0) {
-                return j + 1;
-            }
-        }
-        return bytes.length;
-    }
-
-    private static boolean startsWith(byte[] bytes, int i, String prefix) {
-        if (i + prefix.length() > bytes.length) {
-            return false;
-        }
-        return matches(bytes, i, prefix);
-    }
-
-    private static int indexOf(byte[] bytes, int from, String needle) {
-        for (int i = Math.max(from, 0); i + needle.length() <= bytes.length; i++) {
-            if (matches(bytes, i, needle)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    /** 改写缓冲：第一次要插入才分配，此前与没改写过一样零拷贝。 */
-    private static final class Patch {
-        private final byte[] src;
-        private ByteArrayOutputStream out;
-        private int copied;
-
-        Patch(byte[] src) {
-            this.src = src;
-        }
-
-        /** 把 {@code src[copied..at)} 原样抄过去，再插入 {@code insertion}。 */
-        void insert(int at, byte[] insertion) {
-            if (out == null) {
-                out = new ByteArrayOutputStream(src.length + 64);
-            }
-            out.write(src, copied, at - copied);
-            out.writeBytes(insertion);
-            copied = at;
-        }
-
-        byte[] emit() {
-            if (out == null) {
-                return src;
-            }
-            out.write(src, copied, src.length - copied);
-            return out.toByteArray();
-        }
-    }
 
     /**
      * JSON Feed（feed-rs parser/json/mod.rs）。JsonFeed 结构缺 {@code version}/
@@ -395,12 +189,12 @@ public final class RssFeeds {
             root = JSON.readTree(decodeStrictUtf8(bytes));
         } catch (CharacterCodingException e) {
             throw new IllegalArgumentException(
-                    "Failed to parse feed: unable to parse JSON: invalid utf-8 sequence", e);
+                    "Failed to parse feed: unable to parse JSON: invalid utf-8 sequence");
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             throw new IllegalArgumentException(
-                    "Failed to parse feed: unable to parse JSON: " + e.getMessage(), e);
+                    "Failed to parse feed: unable to parse JSON: " + e.getMessage());
         }
         if (!root.isObject()) {
             throw jsonError("invalid type: " + serdeKind(root) + ", expected struct JsonFeed");
@@ -666,6 +460,11 @@ public final class RssFeeds {
     }
 
     // ---- DOM 小工具（本地名匹配，前缀无关） ----
+
+    /** 本地名（丢前缀）；不带命名空间声明的文档没有本地名，退回节点名。 */
+    private static String localName(Element element) {
+        return element.getLocalName() != null ? element.getLocalName() : element.getNodeName();
+    }
 
     private static List<Element> children(Element element, String localName) {
         List<Element> out = new ArrayList<>();

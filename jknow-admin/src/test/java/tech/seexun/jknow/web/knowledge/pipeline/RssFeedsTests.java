@@ -18,13 +18,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import tech.seexun.jknow.common.jobs.JobFailures;
 
 /**
  * feed 观察面单测（原版在 ingest_sources.rs:1233-1263 的内联测试 + feed-rs parser 行为）：
  * RSS 2.0 / Atom / RSS 1.0 / JSON Feed 四形解析、非订阅根元素报错（B1——普通网页不再
- * 「同步成功、零条目」）、合法空订阅成功、解析层不给缺 id 条目合成 id、超长身份全量
- * sha256 摘要、{@link SyncSourceJob#hasUsableRssContent} 三态（内嵌正文过质量门或
- * 有文章链接）。
+ * 「同步成功、零条目」，且原因直接写明返回的是网页）、合法空订阅成功、解析层不给缺 id
+ * 条目合成 id、超长身份全量 sha256 摘要、{@link SyncSourceJob#hasUsableRssContent}
+ * 三态（内嵌正文过质量门或有文章链接）、DOCTYPE 可以出现但外部内容永不加载。
  */
 class RssFeedsTests {
 
@@ -186,7 +187,7 @@ class RssFeedsTests {
 
     @Test
     void webPageRootIsRefused() {
-        assertEquals("Failed to parse feed: unable to parse feed: no root element",
+        assertEquals("Failed to parse feed: the address returns a web page, not a feed",
                 refuse("<html><body><p>not a feed</p></body></html>"));
     }
 
@@ -224,9 +225,9 @@ class RssFeedsTests {
                 "<rss version=\"2.0\"><channel><title>t</title></channel></rss>")).isEmpty());
     }
 
-    // ==== 宽容面：feed-rs 的事件循环里没有 DocType 分支（声明只是被跳过），实体引用
-    //      也不校验是否声明过——预定义五个之外的（网页风格的 &nbsp;）原样留在文本里
-    //      （xml/mod.rs:277-346）。严格解析器这两处都判致命，合规订阅于是「同步失败」 ====
+    // ==== 一条解析路径：标准 XML 解析器，不合规范就失败。DOCTYPE 声明可以出现但不解析
+    //      （feed-rs 的事件循环里没有 DocType 分支，xml/mod.rs:277-346）；与原版的一处已知
+    //      差别：原版解析库对没声明的实体引用不报错，这里报错 ====
 
     @Test
     void doctypeDeclarationIsSkippedAndItsDtdIsNeverFetched() throws Exception {
@@ -251,11 +252,6 @@ class RssFeedsTests {
                     </channel></rss>""".formatted(base)));
             assertEquals(2, obs.size());
             assertEquals("https://example.com/old/1", obs.get(0).key(), "无 guid：链接兜底作身份");
-            // 带 DOCTYPE 的规范网页（XHTML）照样判不是订阅，原因与不带声明时一致
-            assertEquals("Failed to parse feed: unable to parse feed: no root element",
-                    refuse("<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"" + base
-                            + "/xhtml1-strict.dtd\"><html xmlns=\"http://www.w3.org/1999/xhtml\">"
-                            + "<body><p>not a feed</p></body></html>"));
             assertEquals(0, dtdHits.get(), "外部 DTD 永不去取：不出网，也不被慢站点拖住");
         } finally {
             dtd.stop(0);
@@ -263,66 +259,38 @@ class RssFeedsTests {
     }
 
     @Test
-    void undeclaredHtmlEntitiesAreKeptLiteral() {
-        // 网页风格的描述里常混着 &nbsp; / &copy;：XML 里没声明就不是合法引用——quick-xml
-        // 不校验、原样留在文本里；严格解析器当致命错误，整个订阅因此同步失败
-        List<RssFeeds.Observation> obs = RssFeeds.parse(utf8("""
-                <rss version="2.0"><channel><item>
-                  <guid>g-lit</guid>
-                  <title>A&nbsp;B &copy; 2026</title>
-                  <description>x &lt; y &amp; z &nbsp; w &unknown; v &#20013; &#x6587; &not-a-ref; tail &amp;end</description>
-                </item></channel></rss>"""));
-        assertEquals(1, obs.size());
-        assertEquals("A&nbsp;B &copy; 2026", obs.get(0).title());
-        assertEquals("x < y & z &nbsp; w &unknown; v 中 文 &not-a-ref; tail &end", obs.get(0).summary(),
-                "预定义五个与数字引用照常解析，其余按字面量留下");
-    }
-
-    @Test
-    void entityLookingTextInsideCdataCommentsAndDoctypeIsNotRewritten() {
-        // 改写只落在「内容位置」上：CDATA、注释、DOCTYPE 内部的 & 本来就不是引用，原样不动
-        List<RssFeeds.Observation> obs = RssFeeds.parse(utf8("""
-                <!DOCTYPE rss [ <!ENTITY declared "never expanded"> ]>
-                <rss version="2.0"><channel><!-- &nbsp; in a comment -->
-                  <item><guid>g-cdata</guid><title>t&nbsp;</title>
-                    <description><![CDATA[code: a &nbsp; b &copy; ]]> tail</description>
-                  </item></channel></rss>"""));
-        assertEquals(1, obs.size());
-        assertEquals("t&nbsp;", obs.get(0).title());
-        assertEquals("code: a &nbsp; b &copy;  tail", obs.get(0).summary());
-    }
-
-    @Test
-    void internalEntityDeclarationsAreNeverExpanded() {
-        // 声明了内部实体也按字面量留下——从不展开，十亿笑话在这里根本点不着
-        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
-            List<RssFeeds.Observation> obs = RssFeeds.parse(utf8("""
-                    <!DOCTYPE rss [ <!ENTITY a "&b;&b;&b;"> <!ENTITY b "&c;&c;&c;"> <!ENTITY c "boom"> ]>
-                    <rss version="2.0"><channel><item><guid>g-ent</guid><title>&a;</title></item></channel></rss>"""));
-            assertEquals("&a;", obs.get(0).title());
-        });
-    }
-
-    @Test
-    void malformedXmlStillFailsWithoutLeakingParserFeatureNames() {
-        // 最常见的填错——把网页地址当订阅地址（网页几乎都带 DOCTYPE）：仍判不是订阅，
-        // 但原因不该是解析器内部的功能名
-        String message = refuse("""
+    void webPageAddressIsReportedPlainly() {
+        // 最常见的填错——把网页地址当订阅地址。网页几乎都不是合规 XML（<meta> 不闭合），
+        // 解析器报的是「meta 必须闭合」；原因直接说清
+        assertEquals("Failed to parse feed: the address returns a web page, not a feed", refuse("""
                 <!DOCTYPE html>
                 <html lang="zh"><head><meta charset="utf-8"><title>News</title></head>
-                <body><p>not a feed</p></body></html>""");
-        assertTrue(message.startsWith("Failed to parse feed: "), message);
-        assertFalse(message.contains("disallow-doctype-decl"), message);
-        assertFalse(message.contains("org.apache"), message);
-        assertTrue(refuse("<rss version=\"2.0\"><channel><item><title>unclosed</item></channel></rss>")
-                .startsWith("Failed to parse feed: "), "真的不合规范的照旧报错");
+                <body><p>not a feed</p></body></html>"""));
+        // 规范成 XML 的网页（XHTML）同一个原因
+        assertEquals("Failed to parse feed: the address returns a web page, not a feed",
+                refuse("<!DOCTYPE html><html><body><p>not a feed</p></body></html>"));
     }
 
     @Test
-    void lenientPassNeverLoadsTheExternalSubsetOrAnyExternalEntity() throws Exception {
-        // 宽容那一遍允许了 DOCTYPE（原来是一律拒绝）：XXE 的几条老路必须都是断的——
-        // 外部子集、内部子集里引用的外部参数实体、内容里引用的外部通用实体（后者改写后
-        // 已是普通文本）。拿本机假服务器当「内网地址」：解析器一次都不该来取
+    void undeclaredEntityIsRejected() {
+        // 与原版的已知差别：原版解析库对 &nbsp; 这类没声明的引用不报错；这里订阅必须合规。
+        // CDATA 里的不是引用，照常可读
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> RssFeeds.parse(utf8("<rss version=\"2.0\"><channel><item><guid>g</guid>"
+                        + "<description>A&nbsp;B</description></item></channel></rss>")));
+        assertTrue(e.getMessage().startsWith("Failed to parse feed: "), e.getMessage());
+        // 落库的失败原因取的是异常链文本：包装时已把解析器的原因嵌进消息，就不能再挂链，
+        // 否则同一段话拼两遍
+        assertEquals(e.getMessage(), JobFailures.chainText(e));
+        assertEquals("A&nbsp;B", RssFeeds.parse(utf8("<rss version=\"2.0\"><channel><item><guid>g</guid>"
+                + "<description><![CDATA[A&nbsp;B]]></description></item></channel></rss>"))
+                .get(0).summary());
+    }
+
+    @Test
+    void externalSubsetAndExternalEntitiesAreNeverLoaded() throws Exception {
+        // DOCTYPE 可以出现，XXE 的几条老路必须都是断的：外部子集、内部子集里引用的外部
+        // 参数实体、内容里引用的外部通用实体。拿本机假服务器当「内网地址」：一次都不该来取
         AtomicInteger hits = new AtomicInteger();
         List<String> fetched = Collections.synchronizedList(new ArrayList<>());
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -340,9 +308,9 @@ class RssFeedsTests {
                       <!ENTITY %% remote SYSTEM "%s/param.dtd"> %%remote;
                       <!ENTITY xxe SYSTEM "%s/secret"> ]>
                     <rss version="2.0"><channel>
-                      <item><guid>g-xxe</guid><title>&xxe;&nbsp;</title></item>
+                      <item><guid>g-xxe</guid><title>&xxe;标题</title></item>
                     </channel></rss>""".formatted(base, base, base)));
-            assertEquals("&xxe;&nbsp;", obs.get(0).title(), "外部实体按字面量留下，从不展开");
+            assertEquals("标题", obs.get(0).title(), "外部实体不展开");
             assertEquals(List.of(), fetched, "外部子集 / 外部参数实体 / 外部通用实体：一个都不去取");
         } finally {
             server.stop(0);
@@ -350,13 +318,23 @@ class RssFeedsTests {
     }
 
     @Test
-    void utf16DocumentsAreNeverRewrittenBytewise() {
-        // 按字节扫描对 UTF-16 不安全（ASCII 字节会落在别的字符里）：不改写，照严格解析的错报
-        String body = "<rss version=\"2.0\"><channel><item><guid>g16</guid><title>a&nbsp;b</title>"
-                + "</item></channel></rss>";
-        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> RssFeeds.parse(("\uFEFF" + body).getBytes(StandardCharsets.UTF_16LE)));
-        assertTrue(e.getMessage().startsWith("Failed to parse feed: "), e.getMessage());
+    void internalEntityExpansionIsBoundedByTheJdk() {
+        // DOCTYPE 可以出现，所以内部实体声明也能出现：展开量由 JDK 的安全处理上限兜住
+        // （缺省 64000 次），超限报错而不是把线程烧死
+        String item = "<item><guid>g-ent</guid><title>&e0;</title></item>";
+        String small = RssFeeds.parse(utf8("<!DOCTYPE rss [ <!ENTITY e0 \" boom\"> ]>"
+                + "<rss version=\"2.0\"><channel>" + item + "</channel></rss>")).get(0).title();
+        assertEquals("boom", small.strip(), "小规模内部实体照常展开");
+        StringBuilder dtd = new StringBuilder();
+        for (int level = 11; level >= 0; level--) {
+            dtd.append("<!ENTITY e").append(level).append(" \"")
+                    .append("&e").append(level + 1).append(";&e").append(level + 1).append(";&e")
+                    .append(level + 1).append("\"> ");
+        }
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertTrue(refuse(
+                "<!DOCTYPE rss [ " + dtd + "<!ENTITY e12 \"boom\"> ]>"
+                        + "<rss version=\"2.0\"><channel>" + item + "</channel></rss>")
+                .startsWith("Failed to parse feed: "), "十亿笑话：超限报错"));
     }
 
     // ==== JSON Feed 结构校验（feed-rs JsonFeed/JsonItem 的 serde 语义） ====
