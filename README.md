@@ -124,6 +124,15 @@ Notes:
 ./scripts/smoke-p1.sh    # business surface, 67 pass + 1 skip
 ```
 
+## Development conventions
+
+**No fallbacks and no compatibility shims; never let compatibility with historical data make the code hard to maintain.**
+
+- Missing configuration or non-conforming data fails explicitly. No silent defaults (`?? ""`, `:false`), and no switches or parameters kept "in case they are needed later".
+- No branches to stay compatible with historical data or with data produced by another implementation. One path per concern; no "strict first, lenient on failure".
+- What a specification itself allows (for example the DOCTYPE declaration of RSS 0.91) is supported directly. That is implementing the spec, not a fallback.
+- A switch that is genuinely needed (for example, integration tests turning the job worker off) is defined in exactly one place and states its current purpose.
+
 ## License
 
 [MIT](LICENSE). The RuoYi framework is MIT-licensed; see `LICENSE`.
@@ -254,6 +263,15 @@ pnpm dev
 ./scripts/smoke-p0.sh    # 管理面，20 条断言
 ./scripts/smoke-p1.sh    # 业务面，67 通过 + 1 跳过
 ```
+
+## 开发约定
+
+**不做兜底和兼容设计，不为兼容历史数据而让代码变得难以维护。**
+
+- 缺配置、数据不合规，就让它明确地失败。不要悄悄退回缺省值（`?? ""`、`:false` 这类），也不要为「以后可能用到」留开关和参数。
+- 不为了兼容历史数据、或另一套实现留下的数据而加分支。同一件事只留一条路径，不做「失败了再宽容一步」。
+- 规范本身允许的形态要正面支持（例如 RSS 0.91 自带的 DOCTYPE 声明）。这是按规范实现，不是兜底。
+- 确实需要的开关（例如集成测试要关掉任务 worker）只在一处定义，并写明它现在的用途。
 
 ## 许可证
 
