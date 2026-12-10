@@ -12,10 +12,12 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * M2 写路径测试基类（Testcontainers 全新库 + Flyway 99 迁移 + Java 全栈）：
  * <b>与共享库双打隔离的原因</b>——共享栈的 Rust 参照实例 worker 正在消费同一张
  * jobs 表（PgListener 即时唤醒），任何排队行都会被它在毫秒级认领走，claim/退避/
- * requeue 断言无从谈起；Testcontainers 侧 worker 恒关（utopia.jobs.worker-enabled
- * 默认 false），任务行只被测试自己动。封印钥匙指向每 JVM 独立临时目录（不落仓库）。
+ * requeue 断言无从谈起；测试上下文里 worker 显式关掉（jknow.jobs.worker-enabled=false，
+ * 要测 worker 本身的类用 @TestPropertySource 覆盖成 true），任务行只被测试自己动。
+ * 封印钥匙指向每 JVM 独立临时目录（不落仓库）。
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties =
+        "jknow.jobs.worker-enabled=false")
 public abstract class M2TestBase {
 
     /** 全类共享的单例容器（一个 JVM 一个库，省去逐类 99 迁移的重放）。 */

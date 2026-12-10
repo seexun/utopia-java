@@ -93,7 +93,7 @@ docker compose -f docker-compose.dev.yml up -d
 
 # 2) Backend (Flyway creates the schema on first start)
 mvn install -q -DskipTests -pl jknow-admin -am
-JKNOW_PG_PORT=15432 SERVER_PORT=19080 JKNOW_ES_RECONCILE=1 JKNOW_JOBS_WORKER=true \
+JKNOW_PG_PORT=15432 SERVER_PORT=19080 JKNOW_ES_RECONCILE=1 \
   JKNOW_DATA_DIR=$(pwd)/data \
   mvn spring-boot:run -pl jknow-admin
 # health check: http://localhost:19080/api/v1/health
@@ -114,7 +114,7 @@ Then open http://localhost and sign in with `admin` / `admin123` (demo account c
 Notes:
 
 - `JKNOW_DATA_DIR` must point at the repository's `data/` directory; otherwise the backend creates a second `secret.key` under `jknow-admin/` and search returns 500.
-- Without `JKNOW_JOBS_WORKER=true` uploaded documents stay in "queued".
+- The job worker is on by default (scheduled source sync, parsing and extraction after upload). Set `JKNOW_JOBS_WORKER=false` only for a process that must not own the queue.
 - Chat and semantic search need an LLM configured first (Admin → Models). Until then, search falls back to BM25 keywords.
 
 ## Verification
@@ -224,7 +224,7 @@ docker compose -f docker-compose.dev.yml up -d
 
 # 2) 后端（首次启动时 Flyway 自动建表）
 mvn install -q -DskipTests -pl jknow-admin -am
-JKNOW_PG_PORT=15432 SERVER_PORT=19080 JKNOW_ES_RECONCILE=1 JKNOW_JOBS_WORKER=true \
+JKNOW_PG_PORT=15432 SERVER_PORT=19080 JKNOW_ES_RECONCILE=1 \
   JKNOW_DATA_DIR=$(pwd)/data \
   mvn spring-boot:run -pl jknow-admin
 # 健康检查：http://localhost:19080/api/v1/health
@@ -245,7 +245,7 @@ pnpm dev
 注意：
 
 - `JKNOW_DATA_DIR` 必须指向仓库根的 `data/`；否则后端会在 `jknow-admin/` 下另生成一份 `secret.key`，导致检索返回 500。
-- 不带 `JKNOW_JOBS_WORKER=true` 时，上传的文档会一直停在"排队中"。
+- 任务 worker 默认开启（来源定时同步、上传后的解析与抽取都靠它）。只有本进程不该持有队列时才设 `JKNOW_JOBS_WORKER=false`。
 - 对话与语义检索需先配置大模型（管理 → 模型）。未配置时检索退回 BM25 关键词。
 
 ## 验证

@@ -19,7 +19,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * <li>上下文还需要 Redis（若依配置缓存/登录态）——守卫一并检查 36379，
  *     不可达整类跳过（干净 clone 的 mvn verify 仍绿）；</li>
  * <li>jknow.data-dir 指 JVM 临时目录（封印钥匙与 dev 数据目录隔离，
- *     测试不写封印行）。</li>
+ *     测试不写封印行）；</li>
+ * <li>worker 与各调度器显式关掉（jknow.jobs.worker-enabled=false，生产默认是开）：
+ *     这个上下文直连共享库，开着就会和常驻后端抢任务。</li>
  * </ul>
  * 造数自律保持源版承诺：只做 INSERT fixture + @AfterAll 物理清理，不 UPDATE/DELETE
  * 既有行。身份主档已切 sys_user（V0101）：用户 fixture 走 sys_user（utopia_uuid 桥接列）。
@@ -30,6 +32,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
         "spring.datasource.druid.master.password=${jknow.test.db-password:postgres}",
         "spring.flyway.enabled=false",
         "jknow.data-dir=${java.io.tmpdir}/jknow-test-secret",
+        "jknow.jobs.worker-enabled=false",
 })
 // PER_CLASS：fixture 的 @BeforeAll/@AfterAll 为非静态方法，才能拿到注入的 JdbcTemplate
 @org.junit.jupiter.api.TestInstance(org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS)

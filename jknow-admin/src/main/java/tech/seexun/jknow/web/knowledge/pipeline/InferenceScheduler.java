@@ -20,8 +20,8 @@ import tech.seexun.jknow.store.ReasoningService;
  * 看不出来（不是错，是新链没推）。tick 只决定「谁到期了」，真正的推导在任务里跑——
  * 一个大库全量重推可能要几秒，卡在调度循环里会拖住别的库。
  *
- * <p><b>启用开关与 JobWorker 同一信号</b>（jknow.jobs.worker-enabled，双打期默认 false）：
- * 共享库双打形态下 Rust 参照实例的调度器也在扫同一张表——两边都入队会双倍推导。
+ * <p><b>启用开关与 JobWorker 同一信号</b>（jknow.jobs.worker-enabled，定义在
+ * application.yml，默认开）。
  */
 @Component
 public class InferenceScheduler {
@@ -34,7 +34,7 @@ public class InferenceScheduler {
     private final boolean enabled;
 
     public InferenceScheduler(ReasoningService reasoning, JobsService jobs,
-                              @Value("${jknow.jobs.worker-enabled:false}") boolean enabled) {
+                              @Value("${jknow.jobs.worker-enabled}") boolean enabled) {
         this.reasoning = reasoning;
         this.jobs = jobs;
         this.enabled = enabled;

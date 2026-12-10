@@ -22,8 +22,9 @@ jknow:
   # 建向量索引所需表所有权的独立连接串（空/缺省=与运行身份同一个，用应用连接池；源注释 #1120）
   migration-url: ${JKNOW_MIGRATION_URL:}
   jobs:
-    # worker 开关（写路径所有权信号；默认关——部署/集成测试显式开 JKNOW_JOBS_WORKER=true）
-    worker-enabled: ${JKNOW_JOBS_WORKER:false}
+    # 任务 worker 开关：默认开（定时同步、上传后的解析与抽取都靠它）。只有本进程不该持有队列时
+    # 才关——目前只有 Spring 集成测试这么做（它们要断言任务停在排队中）
+    worker-enabled: ${JKNOW_JOBS_WORKER:true}
   elasticsearch:
     # search 域 ES（每 KB 一索引 utopia-kb-{kbId}，IK 分词）。不可达时服务照常启动、检索译 500；
     # 启动全量对账默认关（多库共享一个 ES 的测试形态下孤儿清理是破坏性的），需要时置 true。

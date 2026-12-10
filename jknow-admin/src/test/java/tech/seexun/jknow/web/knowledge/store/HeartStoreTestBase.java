@@ -20,6 +20,7 @@ import org.springframework.boot.test.context.SpringBootTest;
         "spring.datasource.druid.maxActive=16",
         "spring.flyway.enabled=false",
         "jknow.data-dir=${java.io.tmpdir}/jknow-test-secret",
+        "jknow.jobs.worker-enabled=false",
 })
 public abstract class HeartStoreTestBase extends StoreTestBase {
 

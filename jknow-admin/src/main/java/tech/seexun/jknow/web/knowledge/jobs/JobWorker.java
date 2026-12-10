@@ -34,10 +34,10 @@ import tech.seexun.jknow.web.knowledge.llm.AlertingSupport;
  * [1,256]）→ 起 LISTEN 线程 + 调度线程。并发数经 {@link AtomicInteger} 热读——
  * LISTEN 线程每轮（≤2s）从系统设置重读，改并发即时生效，无需重启。
  *
- * <p><b>启用开关</b>：M2 双打期 Java 与 Rust 参照实例<b>写同一库互斥</b>——worker
- * 默认关闭（jknow.jobs.worker-enabled，默认 false；部署/集成测试显式开）。
- * 开关同一承担「本进程持有写路径所有权」信号：凭据补封也只在启用时执行
- * （Rust 单进程部署无此歧义，双打期需要；补封幂等，Rust 实例自会补它自己的）。
+ * <p><b>启用开关</b>（jknow.jobs.worker-enabled，定义在 application.yml，默认开）：只有
+ * 本进程不该持有队列时才关——目前只有 Spring 集成测试这么做（它们要断言任务停在
+ * 排队中）。开关同一承担「本进程持有写路径所有权」信号：凭据补封也只在启用时执行。
+ * 原版没有这个开关（worker 无条件常驻）。
  *
  * <p><b>LISTEN 取舍</b>：pgjdbc 专用连接 + 阻塞 getNotifications(2s)（对等 sqlx PgListener
  * 一直握着一条池连接的做法，池上限从此少一条）；监听建不起来不致命——退回 2s 轮询，
@@ -82,7 +82,7 @@ public class JobWorker implements SmartLifecycle {
     public JobWorker(JobsService jobs, JobDispatcher dispatcher, SealingService sealing,
                      DeploymentSettingsMapper deploymentSettings, DataSource dataSource,
                      AlertingSupport alerting,
-                     @Value("${jknow.jobs.worker-enabled:false}") boolean enabled) {
+                     @Value("${jknow.jobs.worker-enabled}") boolean enabled) {
         this.jobs = jobs;
         this.dispatcher = dispatcher;
         this.sealing = sealing;
@@ -95,7 +95,7 @@ public class JobWorker implements SmartLifecycle {
     @Override
     public void start() {
         if (!enabled) {
-            log.info("jobs worker 未启用（jknow.jobs.worker-enabled=false，双打期 Rust 实例持有队列）");
+            log.info("jobs worker 未启用（jknow.jobs.worker-enabled=false）");
             return;
         }
         // 凭据补封（main.rs:133-137）：钥匙装好之后的第一次启动把升级前落库的明文凭据补成密文

@@ -17,10 +17,9 @@ import tech.seexun.jknow.web.knowledge.events.AppEventBus;
  * 第二个日志文件。30 天够回答「上个月那次是怎么回事」，更久远的事该去翻 audit_events
  * 与日志（alerting.rs:10-14 原注）。
  *
- * <p><b>与原版的有意差异（双打期）</b>：main.rs:211 无条件挂起清理；这里沿用本项目
- * 「写路径归 worker-enabled 实例」的约定（{@code jknow.jobs.worker-enabled} 门控，与
- * JobWorker / SourceSyncScheduler 同一信号）——共享库双打形态下两个实例都清虽然幂等，
- * 删行的消息却会双发，写路径统一归持有队列的那个实例。
+ * <p><b>启用开关与 JobWorker 同一信号</b>（{@code jknow.jobs.worker-enabled} 门控，定义在
+ * application.yml，默认开）：关着 worker 的进程不持有写路径，也就不清表、不发事件。
+ * 原版是无条件挂起清理（main.rs:211）。
  */
 @Component
 public class AlertRetentionSweep {
@@ -38,7 +37,7 @@ public class AlertRetentionSweep {
     private final boolean enabled;
 
     public AlertRetentionSweep(AlertsMapper alerts, AppEventBus events,
-                               @Value("${jknow.jobs.worker-enabled:false}") boolean enabled) {
+                               @Value("${jknow.jobs.worker-enabled}") boolean enabled) {
         this.alerts = alerts;
         this.events = events;
         this.enabled = enabled;

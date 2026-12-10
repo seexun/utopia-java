@@ -17,10 +17,9 @@ import tech.seexun.jknow.store.JobsService;
  * <p>抽取结束与人的裁决各自即时排；这一轮兜的是失败重试耗尽之后留下的积压，所以是
  * 小时不是分钟——模型挂了的时候，每分钟撞一次没有意义（Rust 头注逐语义）。
  *
- * <p><b>启用开关与 JobWorker 同一信号</b>（jknow.jobs.worker-enabled，双打期默认
- * false，与 {@link InferenceScheduler} 同源）：共享库双打形态下 Rust 参照实例的调度器
- * 也在扫同一张表——两边都入队会双倍治理。首扫延迟一分钟（Rust interval 首拍即时，
- * 这里沿 InferenceScheduler 的 startup 留缝口径：应用刚起时连接池还没热）。
+ * <p><b>启用开关与 JobWorker 同一信号</b>（jknow.jobs.worker-enabled，定义在
+ * application.yml，默认开；与 {@link InferenceScheduler} 同源）。首扫延迟一分钟（Rust
+ * interval 首拍即时，这里沿 InferenceScheduler 的 startup 留缝口径：应用刚起时连接池还没热）。
  */
 @Component
 public class GovernanceScheduler {
@@ -33,7 +32,7 @@ public class GovernanceScheduler {
     private final boolean enabled;
 
     public GovernanceScheduler(GovernanceService governance, JobsService jobs,
-                               @Value("${jknow.jobs.worker-enabled:false}") boolean enabled) {
+                               @Value("${jknow.jobs.worker-enabled}") boolean enabled) {
         this.governance = governance;
         this.jobs = jobs;
         this.enabled = enabled;

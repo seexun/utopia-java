@@ -15,9 +15,9 @@ import tech.seexun.jknow.store.entity.SourceRow;
  * 标记 → 入队 sync_source）。tick 只决定「谁到期了」，真正的同步在任务里跑——一个大
  * feed 可能要几十秒，卡在调度循环里会拖住别的库。
  *
- * <p><b>启用开关与 JobWorker 同一信号</b>（jknow.jobs.worker-enabled，双打期默认 false）：
- * 共享库双打形态下 Rust 参照实例的调度器也在扫同一张表——两边都入队会双倍同步。开关开启
- * 即本进程持有写路径所有权（worker 认领 + 调度入队 + 凭据补封三件事同源）。
+ * <p><b>启用开关与 JobWorker 同一信号</b>（jknow.jobs.worker-enabled，定义在 application.yml，
+ * 默认开）：开关关闭即本进程不持有写路径（worker 认领、调度入队、凭据补封三件事同源），
+ * 目前只有 Spring 集成测试会关。
  */
 @Component
 public class SourceSyncScheduler {
@@ -30,7 +30,7 @@ public class SourceSyncScheduler {
     private final boolean enabled;
 
     public SourceSyncScheduler(SourcesService sources, JobsService jobs,
-                               @Value("${jknow.jobs.worker-enabled:false}") boolean enabled) {
+                               @Value("${jknow.jobs.worker-enabled}") boolean enabled) {
         this.sources = sources;
         this.jobs = jobs;
         this.enabled = enabled;
