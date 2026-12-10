@@ -326,7 +326,7 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
           <div>
             <label class="mb-1 block text-sub font-medium text-ink-2">
               {{ S.settings.apiKey }}
-              <span v-if="settings.data.value?.has_chat_key" class="text-primary">
+              <span v-if="settings.data.value?.has_chat_key" class="text-link">
                 {{ S.settings.keyConfigured }}
               </span>
             </label>
@@ -382,7 +382,7 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         <div>
           <label class="mb-1 block text-sub font-medium text-ink-2">
             {{ S.settings.apiKey }}
-            <span v-if="settings.data.value?.has_embed_key" class="text-primary">
+            <span v-if="settings.data.value?.has_embed_key" class="text-link">
               {{ S.settings.keyConfigured }}
             </span>
           </label>
@@ -436,7 +436,7 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         <div class="col-span-2">
           <label class="mb-1 block text-sub font-medium text-ink-2">
             {{ S.settings.apiKey }}
-            <span v-if="settings.data.value?.has_ocr_key" class="text-primary">
+            <span v-if="settings.data.value?.has_ocr_key" class="text-link">
               {{ S.settings.keyConfigured }}
             </span>
           </label>
@@ -479,7 +479,7 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         <div class="col-span-2">
           <label class="mb-1 block text-sub font-medium text-ink-2">
             {{ S.settings.apiKey }}
-            <span v-if="settings.data.value?.has_transcribe_key" class="text-primary">
+            <span v-if="settings.data.value?.has_transcribe_key" class="text-link">
               {{ S.settings.keyConfigured }}
             </span>
           </label>

@@ -605,14 +605,14 @@ function setPicked(on: boolean, id?: string) {
                 :key="q"
                 type="button"
                 class="flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-sub hover:bg-primary-soft"
-                :class="active === q && 'bg-primary-soft font-medium text-primary'"
+                :class="active === q && 'bg-primary-soft font-medium text-link'"
                 @click="select(q)"
               >
                 <span class="truncate">{{ RAIL_LABEL[q] }}</span>
                 <span
                   v-if="counts[q] > 0"
                   class="ml-auto shrink-0 rounded-full border border-line bg-card px-1.5 text-[11px] leading-4 tabular-nums text-ink-2"
-                  :class="active === q && 'border-[#bfdbfe] text-primary'"
+                  :class="active === q && 'border-[#bfdbfe] text-link'"
                 >
                   {{ counts[q] }}
                 </span>
@@ -694,7 +694,7 @@ function setPicked(on: boolean, id?: string) {
                   :key="t.v"
                   type="button"
                   class="flex items-center justify-center gap-1 rounded-ctl px-2 py-1 text-aux font-medium transition-colors"
-                  :class="types === t.v ? 'bg-card text-primary shadow-card' : 'text-ink-2 hover:text-ink'"
+                  :class="types === t.v ? 'bg-card text-link shadow-card' : 'text-ink-2 hover:text-ink'"
                   @click="((types = t.v as ReviewTypeFilter), (page = 0))"
                 >
                   {{ t.label }}

@@ -134,8 +134,8 @@ function goAdminTab(key: string) {
 
 .account-tab.is-active {
   font-weight: 600;
-  color: var(--el-color-primary, var(--color-primary));
-  border-bottom-color: var(--el-color-primary, var(--color-primary));
+  color: var(--color-link);
+  border-bottom-color: var(--color-link);
 }
 
 /* 管理页子页签行：贴主页签之下、内容区之上（缩进子项的横排化）。
@@ -170,7 +170,7 @@ function goAdminTab(key: string) {
 }
 
 .subtab.is-active {
-  color: var(--el-color-primary, var(--color-primary));
+  color: var(--color-link);
   background: var(--el-color-primary-light-9, var(--color-primary-soft));
 }
 </style>

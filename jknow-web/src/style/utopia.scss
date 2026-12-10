@@ -16,6 +16,9 @@
      色阶退役、本块改引 token 别名（light-3..8 与 tokens.scss 的 #2563eb 静态色阶
      同值）；沿革见 docs/superpowers/specs/2026-11-16-sidebar-cn-style-design.md */
   --el-color-primary: var(--color-primary);
+  /* 链接 / 选中态字色同理钉住：根上的 --color-link 跟的是运行时主色（若依壳换肤用），
+     知识页的主色既钉在静态令牌上，字色不单独跟着抽屉跑；暗档见文件尾 html.dark 规则 */
+  --color-link: var(--color-primary);
   /* EP dark-2（按压/深档文字）= 主色深档 token；悬停语义对齐 antd 走变亮（light-3） */
   --el-color-primary-dark-2: var(--color-primary-hover);
   --el-color-primary-light-3: #6692f1;
@@ -228,4 +231,10 @@
 .app-main > div.knowledge-page {
   height: 100%;
   min-height: 0;
+}
+
+/* 知识页链接字色的暗档：上面 .knowledge-page 把 --color-link 钉在静态主色上，自身声明
+   压过 html.dark 的继承值，这里显式补回浅蓝档（主色 #2563eb 压暗底只有 2.5–3.6:1） */
+html.dark .knowledge-page {
+  --color-link: var(--color-primary-text);
 }

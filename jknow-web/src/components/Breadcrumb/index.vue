@@ -95,8 +95,9 @@ getBreadcrumb()
 
   .no-redirect {
     /* 主题色渗透②（治"白茫茫"走查）：面包屑当前级蓝字加粗——顶栏的层级锚点
-       （灵云数智中台"数据标准 / 标准数据元"同款形态） */
-    color: var(--current-color, #2563eb);
+       （灵云数智中台"数据标准 / 标准数据元"同款形态）。字色走 --color-link：亮态即
+       运行时主色，暗态换浅蓝档（原取 --current-color #2563eb，压顶栏底 3.56:1） */
+    color: var(--color-link);
     font-weight: 600;
     cursor: text;
   }

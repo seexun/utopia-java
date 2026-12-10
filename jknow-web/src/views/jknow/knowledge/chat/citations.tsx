@@ -245,7 +245,7 @@ export const InlineCite = defineComponent({
             reference: () => (
               <button
                 type="button"
-                class="tabular-nums rounded-ctl px-1 text-primary transition-colors hover:bg-fill"
+                class="tabular-nums rounded-ctl px-1 text-link transition-colors hover:bg-fill"
                 onClick={() => (opened.value = true)}
               >
                 [{props.n}]

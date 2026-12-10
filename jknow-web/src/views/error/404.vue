@@ -165,7 +165,7 @@ const message = computed(() => {
       font-size: 32px;
       font-weight: bold;
       line-height: 40px;
-      color: var(--color-primary);
+      color: var(--color-link);
       opacity: 0;
       margin-bottom: 20px;
       animation-name: slideUp;

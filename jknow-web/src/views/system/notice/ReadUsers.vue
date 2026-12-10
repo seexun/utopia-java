@@ -112,7 +112,7 @@ defineExpose({
   line-height: 28px;
 }
 .read-stat strong {
-  color: var(--color-primary);
+  color: var(--color-link);
   font-size: 15px;
   margin: 0 2px;
 }

@@ -239,7 +239,7 @@ function localDateTime(iso: string): string {
                 :style="
                   g.kb_name
                     ? 'background:var(--color-neutral-soft);color:var(--color-ink-2)'
-                    : 'background:var(--color-primary-soft);color:var(--color-primary)'
+                    : 'background:var(--color-primary-soft);color:var(--color-link)'
                 "
               >
                 {{ g.kb_name ?? S.alerts.system }}

@@ -102,7 +102,7 @@ void field;
       <div class="mb-4 rounded-card border border-line bg-card">
         <div class="flex items-center gap-4 border-b border-line px-5 py-4">
           <span
-            class="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary-soft text-title font-bold text-primary"
+            class="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary-soft text-title font-bold text-link"
           >
             {{ initials }}
           </span>

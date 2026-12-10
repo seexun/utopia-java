@@ -161,7 +161,7 @@ export const SchedulePicker = defineComponent({
                     class={[
                       "flex-1 rounded-ctl border px-2 py-1 text-aux transition-colors",
                       days.value.has(i)
-                        ? "border-primary bg-primary-soft text-primary"
+                        ? "border-primary bg-primary-soft text-link"
                         : "border-line bg-card text-ink-2 hover:bg-fill"
                     ]}
                     onClick={() => {

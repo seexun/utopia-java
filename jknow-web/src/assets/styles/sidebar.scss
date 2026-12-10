@@ -386,12 +386,12 @@
 
     .el-menu-item.is-active {
       background-color: var(--color-primary-soft) !important;
-      color: var(--color-primary) !important;
+      color: var(--color-link) !important;
       font-weight: 700;
     }
 
     .el-sub-menu.is-active > .el-sub-menu__title {
-      color: var(--color-primary) !important;
+      color: var(--color-link) !important;
     }
 
     // 一级分组标题（el-sub-menu 的 title 区分于二级项）
@@ -455,7 +455,7 @@
     }
 
     .el-sub-menu.is-active > .el-sub-menu__title {
-      color: var(--current-color, #2563eb) !important;
+      color: var(--color-link) !important;
     }
 
     .el-menu-item:not(.is-active),
@@ -481,7 +481,8 @@
     }
   }
 
-  // theme-light 浅色主题（--current-color 换色跟随）
+  // theme-light 浅色主题（选中字走 --color-link：亮态即运行时主色，抽屉改主色照样跟随；
+  // 暗态由 html.dark 换成浅蓝档——原取 --current-color #2563eb，压 #141414 侧栏底 3.56:1）
   &.theme-light {
     // 容器底色收敛浅色：上方 #app 基座规则的 $base-menu-background（ID 权重）
     // 会压过组件 scoped v-bind 白底，light 态这里显式盖回（对齐 gvdata 白底容器）
@@ -507,7 +508,7 @@
     }
 
     .el-menu-item.is-active {
-      color: var(--current-color, #2563eb) !important;
+      color: var(--color-link) !important;
       position: relative;
 
       &::before {
@@ -523,7 +524,7 @@
     }
 
     .el-sub-menu.is-active > .el-sub-menu__title {
-      color: var(--current-color, #2563eb) !important;
+      color: var(--color-link) !important;
     }
 
     .el-menu-item:not(.is-active):hover,
@@ -572,7 +573,7 @@ body.sidebar-light-mode {
     }
     .el-menu-item.is-active {
       background-color: var(--color-primary-soft) !important;
-      color: var(--color-primary) !important;
+      color: var(--color-link) !important;
       // 字重对齐 light 展开块 is-active 的 700（终审必修项：折叠/展开形态字重一致）
       font-weight: 700;
     }

@@ -804,7 +804,7 @@ const hasMounted = computed(() => mountedList.value.length > 0);
 
 /* 概念名=蓝色可点（若依列表「名称即入口」惯例） */
 .map-link {
-  color: var(--color-primary);
+  color: var(--color-link);
   cursor: pointer;
 }
 .map-link:hover {
@@ -846,7 +846,7 @@ const hasMounted = computed(() => mountedList.value.length > 0);
   padding: 0;
   border: 0;
   background: none;
-  color: var(--color-primary);
+  color: var(--color-link);
   font-size: 13px;
   line-height: 20px;
   cursor: pointer;

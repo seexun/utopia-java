@@ -1044,7 +1044,7 @@ export const EntityPanel = defineComponent({
                   class={[
                     "flex-c flex-1   gap-1 rounded-ctl px-3 py-1 text-sub font-medium transition-colors",
                     view.value === v
-                      ? "bg-card text-primary shadow-card"
+                      ? "bg-card text-link shadow-card"
                       : "text-ink-2 hover:text-ink"
                   ]}
                   onClick={() => (view.value = v)}
@@ -1233,7 +1233,7 @@ const FactSection = dc({
         <URowFold open={open.value} onToggle={() => (open.value = !open.value)}>
           <span class="flex items-center gap-2 text-sub font-medium">
             {/* 与下面每条事实行的方向箭头同一尺寸（12）：同一个记号排成一列 */}
-            <span class="text-primary">
+            <span class="text-link">
               {props.dir === "out" ? (
                 <ArrowRightIcon width="12" height="12" />
               ) : (

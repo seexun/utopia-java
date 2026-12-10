@@ -11,6 +11,12 @@
   --color-primary-soft: #eff6ff;
   --color-primary-text: #1d4ed8;
   --color-primary-glow: rgb(37 99 235 / 12%);
+  /* 链接 / 可点文字 / 选中态文字用的主色：亮态跟随运行时主色（App 挂载后 handleThemeStyle
+     把主色落在 html 的行内 --el-color-primary，默认即 #2563eb；直接引 --color-primary 会
+     跟不上 Settings 抽屉改主色）。暗态主色压深底只有 2.5–3.6:1（2026-12-10 全站设计
+     走查），html.dark 把它换成浅蓝档。实底——主按钮、开关、选中页签的底——仍取主色
+     本身，不随明暗变 */
+  --color-link: var(--el-color-primary);
 
   --color-accent: #06b6d4;
   --gradient-brand: linear-gradient(135deg, #2563eb, #06b6d4);
@@ -124,6 +130,9 @@
   --el-fill-color-lighter: #f7fafc;
   --el-fill-color-extra-light: #f8fafc;
 
+  /* 代码块凹底（.chat-prose pre，对话气泡与文档中心共用）：亮态比纯白卡面沉一档 */
+  --color-code-well: #f8fafc;
+
   --el-border-radius-base: var(--radius-ctl);
   --el-border-radius-small: 6px;
   --el-border-radius-round: var(--radius-full);
@@ -172,6 +181,9 @@ html.dark {
      primary-text 因 light-3 #6692f1 对 soft 洗底 4.2:1 不达 4.5:1 契约，
      调亮为新值 #93b4f5 实测 6.23:1（叠 #212121 卡面合成），守住 theme.scss 徽章 ≥4.5:1 契约 */
   --color-primary-text: #93b4f5;
+  --color-link: var(--color-primary-text);
+  /* 代码块凹底暗档：层序反转，比暗卡面 #212121 沉一档（亮值压暗色正文只有 1.17:1） */
+  --color-code-well: #1a1a1a;
   --color-success-text: #6bbf9c;
   --color-warning-text: #eb9d5d;
   --color-danger-text: #e2807a;

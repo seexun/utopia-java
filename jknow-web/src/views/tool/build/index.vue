@@ -344,7 +344,7 @@ $lighterBlue: var(--color-primary);
         left: 12px;
         top: 6px;
         line-height: 30px;
-        color: var(--color-primary);
+        color: var(--color-link);
         font-weight: 600;
         font-size: 17px;
         white-space: nowrap;
@@ -415,10 +415,10 @@ $lighterBlue: var(--color-primary);
 
                 &:hover {
                   border: 1px dashed var(--color-primary);
-                  color: var(--color-primary);
+                  color: var(--color-link);
 
                   .svg-icon {
-                    color: var(--color-primary);
+                    color: var(--color-link);
                   }
                 }
               }

@@ -183,7 +183,7 @@ export const SourceEditModal = defineComponent({
                           class={[
                             "grid place-items-center rounded-ctl border p-1.5",
                             icon.value === key
-                              ? "border-primary bg-primary-soft text-primary"
+                              ? "border-primary bg-primary-soft text-link"
                               : "border-line bg-card text-ink-2 hover:bg-fill hover:text-ink"
                           ]}
                           onClick={() =>

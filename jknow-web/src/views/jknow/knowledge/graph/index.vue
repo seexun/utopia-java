@@ -1710,7 +1710,7 @@ const statsText = computed(() => {
           >
             <span
               v-if="stabilizing"
-              class="flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-aux text-primary"
+              class="flex items-center gap-1 rounded-full bg-primary-soft px-2 py-0.5 text-aux text-link"
             >
               <Loader2Icon width="11" height="11" class="animate-spin" />
               {{ S.graph.stabilizing }}
@@ -1723,7 +1723,7 @@ const statsText = computed(() => {
         <!-- 贴缘折叠钮（left-pane-toggle 同款 18×38 圆角胶囊，贴缘垂直居中） -->
         <button
           type="button"
-          class="absolute -right-[9px] top-1/2 z-20 flex h-[38px] w-[18px] -translate-y-1/2 items-center justify-center rounded-[9px] border border-line bg-card text-ink-2 shadow-pop hover:text-primary"
+          class="absolute -right-[9px] top-1/2 z-20 flex h-[38px] w-[18px] -translate-y-1/2 items-center justify-center rounded-[9px] border border-line bg-card text-ink-2 shadow-pop hover:text-link"
           :title="panelCollapsed ? S.graph.panelExpand : S.graph.panelCollapse"
           @click="panelCollapsed = !panelCollapsed"
         >

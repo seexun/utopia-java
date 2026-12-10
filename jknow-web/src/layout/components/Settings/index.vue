@@ -263,7 +263,7 @@ defineExpose({
       height: 100%;
       padding-top: 15px;
       padding-left: 24px;
-      color: var(--color-primary);
+      color: var(--color-link);
       font-weight: 700;
       font-size: 14px;
     }

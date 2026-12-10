@@ -78,7 +78,7 @@
 .table-box tbody td { height: 45px; padding: 0 16px; border-top: 1px solid var(--color-border); }
 
 /* 行内链接（LinkButton 的实色字版本） */
-.link-inline { color: var(--color-primary); cursor: pointer; }
+.link-inline { color: var(--color-link); cursor: pointer; }
 .link-inline:hover:not(:disabled) { color: var(--color-primary-hover); }
 .link-inline.is-danger { color: var(--color-danger); }
 .link-inline.is-danger:hover:not(:disabled) { color: var(--color-danger); }
@@ -736,6 +736,50 @@
 .chat-prose .hljs-deletion {
   color: #c0284f; /* 旧垫片代码八色之一（deletion） */
 }
+/* 暗色：八色各取「亮色值混 50% 白」——亮色值压暗凹底只有 3.0–4.1:1；行内代码带一层浅墨
+   洗底，有效底色到 #3a3a3a，按这个最浅的底算，提亮后最低 4.85:1（deletion）。行内洗底
+   由深墨换成浅墨，深底上才看得见（2026-12-10 全站走查） */
+html.dark .chat-prose .hljs-comment,
+html.dark .chat-prose .hljs-quote {
+  color: #b5b8c0;
+}
+html.dark .chat-prose .hljs-keyword,
+html.dark .chat-prose .hljs-selector-tag,
+html.dark .chat-prose .hljs-meta {
+  color: #a7adea;
+}
+html.dark .chat-prose .hljs-string,
+html.dark .chat-prose .hljs-regexp,
+html.dark .chat-prose .hljs-addition {
+  color: #8cbfa5;
+}
+html.dark .chat-prose .hljs-number,
+html.dark .chat-prose .hljs-literal,
+html.dark .chat-prose .hljs-symbol {
+  color: #ccb488;
+}
+html.dark .chat-prose .hljs-title,
+html.dark .chat-prose .hljs-title.function_,
+html.dark .chat-prose .hljs-section {
+  color: #8eb7dc;
+}
+html.dark .chat-prose .hljs-type,
+html.dark .chat-prose .hljs-built_in,
+html.dark .chat-prose .hljs-class .hljs-title {
+  color: #87c4c2;
+}
+html.dark .chat-prose .hljs-attr,
+html.dark .chat-prose .hljs-attribute,
+html.dark .chat-prose .hljs-variable,
+html.dark .chat-prose .hljs-template-variable {
+  color: #b6a7ea;
+}
+html.dark .chat-prose .hljs-deletion {
+  color: #e094a7;
+}
+html.dark .chat-prose code {
+  background: rgba(232, 232, 232, 0.12);
+}
 
 .chat-prose > :first-child {
   margin-top: 0;
@@ -784,7 +828,7 @@
   padding: 0.1em 0.35em;
 }
 .chat-prose pre {
-  background: #f8fafc; /* 旧垫片凹底（代码块 well，比 fill 再浅一档，无同值令牌） */
+  background: var(--color-code-well); /* 代码块凹底：比卡面沉一档（亮/暗两档见 tokens.scss） */
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card); /* 旧 --radius-panel = 12px */
   padding: 0.6em 0.8em;

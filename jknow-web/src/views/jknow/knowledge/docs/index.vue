@@ -524,7 +524,7 @@ const isMac = navigator.platform.toUpperCase().includes("MAC");
 }
 
 .docs-article :deep(.chat-prose a) {
-  color: var(--color-primary);
+  color: var(--color-link);
 }
 
 .docs-article :deep(.chat-prose a:hover) {

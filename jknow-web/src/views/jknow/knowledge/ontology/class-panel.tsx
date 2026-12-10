@@ -311,7 +311,7 @@ export const RelationshipsCard = defineComponent({
                   onClick={() => (openOut.value = !openOut.value)}
                 >
                   <span class="flex items-center gap-2 text-sub font-medium">
-                    <span class="text-primary">→</span>
+                    <span class="text-link">→</span>
                     <span class="truncate">{S.ontology.schemaOutgoing}</span>
                     {outgoing.value.length > 1 && (
                       <span class="tabular-nums">{outgoing.value.length}</span>
@@ -334,7 +334,7 @@ export const RelationshipsCard = defineComponent({
                   onClick={() => (openIn.value = !openIn.value)}
                 >
                   <span class="flex items-center gap-2 text-sub font-medium">
-                    <span class="text-primary">←</span>
+                    <span class="text-link">←</span>
                     <span class="truncate">{S.ontology.schemaIncoming}</span>
                     {incoming.value.length > 1 && (
                       <span class="tabular-nums">{incoming.value.length}</span>

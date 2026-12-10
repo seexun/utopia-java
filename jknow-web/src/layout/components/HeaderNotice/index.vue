@@ -145,7 +145,7 @@ function markAllRead(): void {
 }
 .notice-popover .notice-mark-all {
   font-size: 12px;
-  color: var(--el-color-primary);
+  color: var(--color-link);
   font-weight: normal;
   cursor: pointer;
 }

@@ -436,7 +436,7 @@ function resetAudit(fn: () => void) {
                   class="rounded-ctl px-3 py-1 text-sub font-medium transition-colors"
                   :class="
                     visibility === v.k
-                      ? 'bg-card text-primary shadow-card'
+                      ? 'bg-card text-link shadow-card'
                       : 'text-ink-2 hover:text-ink'
                   "
                   @click="visibility = v.k"
@@ -577,7 +577,7 @@ function resetAudit(fn: () => void) {
                   class="rounded-ctl px-3 py-1 text-sub font-medium transition-colors"
                   :class="
                     ontoLang === l
-                      ? 'bg-card text-primary shadow-card'
+                      ? 'bg-card text-link shadow-card'
                       : 'text-ink-2 hover:text-ink'
                   "
                   @click="ontoLang = l"

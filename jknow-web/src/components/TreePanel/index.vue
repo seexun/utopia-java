@@ -635,7 +635,7 @@ onBeforeUnmount(() => {
   transition: all 0.2s;
   
   &:hover {
-    color: var(--color-primary);
+    color: var(--color-link);
     background: var(--color-primary-soft);
   }
 }
@@ -661,7 +661,7 @@ onBeforeUnmount(() => {
     gap: 5px;
 
     .el-icon {
-      color: var(--color-primary);
+      color: var(--color-link);
       font-size: 16px;
     }
   }
@@ -683,7 +683,7 @@ onBeforeUnmount(() => {
   transition: all 0.2s;
 
   &:hover {
-    color: var(--color-primary);
+    color: var(--color-link);
     background: var(--color-primary-soft);
   }
 }
@@ -727,11 +727,11 @@ onBeforeUnmount(() => {
 
   :deep(.el-tree-node.is-current > .el-tree-node__content) {
     background: var(--color-primary-soft);
-    color: var(--color-primary);
+    color: var(--color-link);
     font-weight: 600;
 
     .node-icon {
-      color: var(--color-primary) !important;
+      color: var(--color-link) !important;
     }
   }
 }

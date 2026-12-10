@@ -1207,7 +1207,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
   border-radius: 50%;
 
   &.is-primary {
-    color: var(--color-primary);
+    color: var(--color-link);
     background: var(--color-primary-soft);
   }
   &.is-success {

@@ -191,7 +191,7 @@ const docDate = computed(() =>
                   </span>
                   <span
                     v-if="c.id === chunk"
-                    class="fade-slow ml-2 text-primary"
+                    class="fade-slow ml-2 text-link"
                     :class="flash ? 'opacity-100' : 'opacity-0'"
                   >
                     {{ S.doc.citedHere }}

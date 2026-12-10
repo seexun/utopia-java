@@ -177,12 +177,12 @@ const switcherBorder = computed(() =>
   color: var(--color-ink);
 
   &:hover {
-    color: var(--color-primary);
+    color: var(--color-link);
   }
 }
 
 .kb-switcher-manage--create {
-  color: var(--color-primary);
+  color: var(--color-link);
   font-weight: 500;
 }
 </style>
@@ -222,7 +222,7 @@ const switcherBorder = computed(() =>
     }
 
     &.is-current {
-      color: var(--el-color-primary);
+      color: var(--color-link);
     }
   }
 }

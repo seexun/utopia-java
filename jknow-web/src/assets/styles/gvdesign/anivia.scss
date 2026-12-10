@@ -185,7 +185,7 @@
 
     .leftcotbj {
       font-size: 16px;
-      color: var(--color-primary);
+      color: var(--color-link);
     }
   }
 
@@ -906,11 +906,11 @@
   }
 
   .el-tabs__item.is-active {
-    color: var(--color-primary);
+    color: var(--color-link);
   }
 
   .el-tabs__item:hover {
-    color: var(--color-primary);
+    color: var(--color-link);
   }
 
   .el-tabs__active-bar {

@@ -246,7 +246,7 @@ defineExpose({
 .notice-content :deep(h3) { font-size: 14px; }
 
 .notice-content :deep(a) {
-  color: var(--color-primary);
+  color: var(--color-link);
   text-decoration: underline;
 }
 .notice-content :deep(a:hover) { color: var(--color-primary-hover); }

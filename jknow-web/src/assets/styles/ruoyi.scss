@@ -168,7 +168,7 @@
 /** 表格更多操作下拉样式 */
 .el-table .el-dropdown-link {
   cursor: pointer;
-  color: var(--color-primary);
+  color: var(--color-link);
   margin-left: 10px;
 }
 
@@ -309,7 +309,7 @@
   color: #333;
   border-bottom: 1px solid #ebeef5;
 }
-.detail-card-title i { margin-right: 5px; color: var(--color-primary); }
+.detail-card-title i { margin-right: 5px; color: var(--color-link); }
 
 .detail-row { padding: 0 8px; }
 

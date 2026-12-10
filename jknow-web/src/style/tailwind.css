@@ -64,6 +64,8 @@
   --color-primary-hover: #1d4ed8;
   --color-primary-soft: #eff6ff;
   --color-primary-text: #1d4ed8;
+  /* 链接文字色 text-link：只为注册工具类，取值在 tokens.scss（亮 = 运行时主色，暗 = 浅蓝档） */
+  --color-link: var(--el-color-primary);
   --color-success: #2ba471;
   --color-success-soft: #eaf6f1;
   --color-success-text: #1d7a52;

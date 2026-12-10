@@ -4,13 +4,16 @@
   <div :class="['sidebar-theme-wrapper', {'has-logo':showLogo, 'sidebar-light': sideTheme === 'theme-light'}, sideTheme]" class="sidebar-container">
     <logo v-if="showLogo" :collapse="isCollapse" />
     <el-scrollbar wrap-class="scrollbar-wrapper">
+      <!-- 选中项字色走 --color-link（亮态即运行时主色，抽屉改主色照样跟随；暗态换浅蓝档，
+           原取 store.theme #2563eb 压侧栏底 3.56:1）。它落成 el-menu 的行内变量，管的是折叠后
+           teleport 到 body 的弹层菜单——展开态的菜单项由 sidebar.scss 直接落色 -->
       <el-menu
         :default-active="activeMenu"
         :collapse="isCollapse"
         :background-color="getMenuBackground"
         :text-color="getMenuTextColor"
         :unique-opened="true"
-        :active-text-color="theme"
+        active-text-color="var(--color-link)"
         :collapse-transition="false"
         mode="vertical"
         :class="sideTheme"
@@ -47,7 +50,6 @@ const permissionStore = usePermissionStore()
 const sidebarRouters = computed(() => permissionStore.sidebarRouters)
 const showLogo = computed(() => settingsStore.sidebarLogo)
 const sideTheme = computed(() => settingsStore.sideTheme)
-const theme = computed(() => settingsStore.theme)
 const isCollapse = computed(() => !appStore.sidebar.opened)
 
 // 折叠弹层 teleport 到 body，逃出 .sidebar-light 作用域——body 类桥接（ui-ledger-cleanup §4）

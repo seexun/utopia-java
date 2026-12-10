@@ -207,7 +207,7 @@ export function rowClass(
         ? "px-3 py-2 text-sub"
         : "px-2 py-1 text-body",
     active
-      ? "bg-primary-soft text-primary font-bold"
+      ? "bg-primary-soft text-link font-bold"
       : tone === "danger"
         ? "text-danger hover:bg-fill"
         : tone === "warn"
@@ -395,7 +395,7 @@ export const USegmented = defineComponent({
                 props.size === "sm" ? "px-2 py-1 text-aux" : "px-3 py-1 text-sub",
                 props.fill && "flex-1",
                 active
-                  ? "bg-card text-primary shadow-card"
+                  ? "bg-card text-link shadow-card"
                   : "text-ink-2 hover:text-ink"
               )}
             >
