@@ -225,7 +225,6 @@ export const en = {
     addedBy: (name: string, date: string) => `Added by ${name} · ${date}`,
     joinedOn: (date: string) => `Joined ${date}`,
     openToEveryone: "Open to everyone",
-    deploymentAdmin: "Deployment admin",
     openKb: "Open",
     kbSettingsBtn: "Settings",
     /* 个人令牌页（0014 / 0016 A2）：给 agent 的钥匙，以这个人的身份行事 */
@@ -1370,6 +1369,7 @@ export const en = {
       packsCount: (c: number, p: number) => `${c} classes · ${p} properties`,
       name: "Name",
       description: "Description",
+      descriptionHint: "Optional.",
       visibility: "Visibility",
       visOpen: "Open — everyone in this deployment",
       visRestricted: "Invited only",

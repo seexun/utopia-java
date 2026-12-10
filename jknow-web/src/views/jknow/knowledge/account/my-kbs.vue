@@ -66,8 +66,11 @@ watch(
 );
 
 const ymd = (iso: string) => iso.slice(0, 10);
+/* 「权限来源」：所有者没有「被谁拉进来」这回事（身份列已经写了所有者），留「—」。
+   旧仓这里写「部署管理员」——那是旧产品给所有者的叫法；如今工作区管理员也能建库，
+   所有者身份还能授予别人，这个词既不准，又和身份列对不上 */
 function joinInfo(row: MyKb): string {
-  if (row.my_role === "owner") return S.account.deploymentAdmin as string;
+  if (row.my_role === "owner") return "—";
   if (row.joined_at) {
     return row.added_by_name
       ? S.account.addedBy(row.added_by_name, ymd(row.joined_at))
@@ -319,16 +322,17 @@ async function create() {
       </template>
       <template #default>
         <div>
-          <el-input
-            v-model="name"
-            class="mb-2"
-            :placeholder="S.settings.kbs.name"
-          />
-          <el-input
-            v-model="desc"
-            class="mb-3"
-            :placeholder="S.settings.kbs.description"
-          />
+          <!-- 标签在输入框上方（数据源注册弹窗同款）：只靠占位符的话，一开始输入
+               就分不清哪格是名称、哪格是描述 -->
+          <div class="mb-1 text-sub font-medium text-ink-2">
+            {{ S.settings.kbs.name }}
+          </div>
+          <el-input v-model="name" class="mb-3" />
+          <div class="mb-1 text-sub font-medium text-ink-2">
+            {{ S.settings.kbs.description }}
+            <span class="ml-2 text-aux text-ink-2">{{ S.settings.kbs.descriptionHint }}</span>
+          </div>
+          <el-input v-model="desc" type="textarea" :rows="3" class="mb-4" />
           <el-checkbox
             v-model="restricted"
             class="mb-4"
