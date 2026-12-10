@@ -197,7 +197,12 @@ export const ReviewKpiBar = defineComponent({
           {items.map(it => (
             <div key={it.label} class="flex items-baseline gap-2">
               <span
-                class={["text-[26px] font-bold leading-none tabular-nums", it.cls]}
+                // 与文库统计卡同一档数字（28/800、-0.02em，见 library 的 .lib-stat-value）；
+                // 原为 26px/700
+                class={[
+                  "text-stat font-extrabold leading-none tracking-[-0.02em] tabular-nums",
+                  it.cls
+                ]}
               >
                 {it.value}
               </span>

@@ -75,6 +75,8 @@
  	margin-left: 20px;
  }
 
+ /* 标题元素基线入 base 层（理由见 ruoyi.scss 同一条）：裸写会压掉模板里的字重工具类 */
+ @layer base {
  .h1,
  .h2,
  .h3,
@@ -87,10 +89,11 @@
  h4,
  h5,
  h6 {
- 	font-family: inherit;
- 	font-weight: 500;
- 	line-height: 1.1;
- 	color: inherit;
+	font-family: inherit;
+	font-weight: 500;
+	line-height: 1.1;
+	color: inherit;
+ }
  }
 
  .el-form .el-form-item__label {

@@ -300,7 +300,7 @@ const hasMounted = computed(() => mountedList.value.length > 0);
            库名 chip 已撤——左下角库切换器常驻显示当前库名（用户走查） -->
       <div class="card">
         <div class="flex items-center gap-2 border-b border-line pb-2.5">
-          <h1 class="text-title font-semibold text-ink">{{ S.mapping.title }}</h1>
+          <h1 class="text-page leading-[1.3] font-extrabold text-ink">{{ S.mapping.title }}</h1>
           <USegmented
             class="ml-auto"
             :value="tab"

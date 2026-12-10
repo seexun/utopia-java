@@ -53,11 +53,17 @@
   margin-left: 20px;
 }
 
-.h1, .h2, .h3, .h4, .h5, .h6, h1, h2, h3, h4, h5, h6 {
-  font-family: inherit;
-  font-weight: 500;
-  line-height: 1.1;
-  color: inherit;
+/* 标题元素基线入 base 层：裸写时未分层，恒压过 utilities——模板里给 h1–h6 写的
+   font-semibold / font-bold / font-extrabold 全不生效，一律落成 500（图谱/本体/
+   数据映射/审查的卡头标题、本体页几块面板的 22px 标题都中招，2026-12-10 走查）。
+   入层后工具类赢回；没写字重的标题照旧是 500 / 1.1。gvdata.scss 里同一条同改 */
+@layer base {
+  .h1, .h2, .h3, .h4, .h5, .h6, h1, h2, h3, h4, h5, h6 {
+    font-family: inherit;
+    font-weight: 500;
+    line-height: 1.1;
+    color: inherit;
+  }
 }
 
 .el-form--inline {

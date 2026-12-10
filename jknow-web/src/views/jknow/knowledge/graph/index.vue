@@ -1400,7 +1400,7 @@ const statsText = computed(() => {
         <div
           class="flex flex-wrap items-center gap-2 border-b border-line px-3.5 pb-2.5 pt-3"
         >
-          <h1 class="text-title font-semibold text-ink">{{ S.nav.graph }}</h1>
+          <h1 class="text-page leading-[1.3] font-extrabold text-ink">{{ S.nav.graph }}</h1>
         </div>
         <!-- 搜索区（op-search 同款：灰底填充式输入，focus 白底+主色描边）。
              建议框 absolute 以本区为参照 -->

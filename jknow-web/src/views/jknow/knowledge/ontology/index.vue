@@ -332,7 +332,7 @@ function afterOntologyChange(created?: {
       <!-- 卡头：标题（图谱页卡头同款）。库名 chip 已撤——左下角库切换器
            常驻显示当前库名，页头再说一遍是重复（用户走查） -->
       <div class="flex items-center gap-2 border-b border-line pb-2">
-        <h1 class="text-title font-semibold text-ink">{{ S.ontology.title }}</h1>
+        <h1 class="text-page leading-[1.3] font-extrabold text-ink">{{ S.ontology.title }}</h1>
       </div>
       <!-- 筛选框、两档、清单只属于图那一档——换档时折起来而不是瞬间消失 -->
       <div class="rail-fold" :class="view === 'table' && 'is-folded'">

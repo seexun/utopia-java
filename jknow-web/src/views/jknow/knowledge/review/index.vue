@@ -580,7 +580,7 @@ function setPicked(on: boolean, id?: string) {
       <div class="card mb-[15px]">
         <!-- 库名 chip 已撤：左下角库切换器常驻显示当前库名（用户走查） -->
         <div class="flex items-center gap-2 border-b border-line pb-2">
-          <h1 class="text-title font-semibold text-ink">{{ S.review.title }}</h1>
+          <h1 class="text-page leading-[1.3] font-extrabold text-ink">{{ S.review.title }}</h1>
         </div>
         <div class="pt-3">
           <ReviewKpiBar v-if="summary.data.value" :summary="summary.data.value" />
