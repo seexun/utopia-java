@@ -172,9 +172,9 @@ const switcherBorder = computed(() =>
   }
 }
 
-/* 库管理入口（我的库 / 新建知识库）：列表项下方两行，次要色、悬停提亮 */
+/* 库管理入口（我的库 / 新建知识库）：列表项下方两行，悬停提亮成主题色 */
 .kb-switcher-manage {
-  color: var(--color-ink-2);
+  color: var(--color-ink);
 
   &:hover {
     color: var(--color-primary);
@@ -206,6 +206,13 @@ const switcherBorder = computed(() =>
     gap: 8px;
     padding: 8px 16px;
     line-height: 24px;
+    /* 列表项是弹层的正文：与左侧菜单同一档主文字色。不写会吃到
+       --el-text-color-regular（ink-2），比头顶上的菜单浅两档；禁用行保持灰 */
+    color: var(--color-ink);
+
+    &.is-disabled {
+      color: var(--el-text-color-disabled);
+    }
 
     .kb-switcher-item-name {
       min-width: 0;
