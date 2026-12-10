@@ -83,7 +83,8 @@ import {
   mutedNode,
   softMutedNode,
   dimmedNode,
-  deferToHoverLayer
+  deferToHoverLayer,
+  refreshWhenFontsReady
 } from "@/domain/pages/graphCanvas";
 import {
   panelFocus,
@@ -1258,6 +1259,7 @@ function buildCanvas() {
   });
 
   sigmaRef.value = sigma;
+  refreshWhenFontsReady(sigma);
   if (import.meta.env.DEV) {
     // 调试句柄（仅 dev）：无头环境检查 reducer 输出 / 驱动 hover 态截图
     (window as unknown as Record<string, unknown>).__g = g;

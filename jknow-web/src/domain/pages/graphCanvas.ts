@@ -183,10 +183,39 @@ export function sigmaOptions(o: CanvasOptions) {
     edgeLabelSize: CANVAS_LABEL_SIZE,
     edgeLabelColor: { color: CANVAS_TEXT_2 },
     edgeLabelFont: CANVAS_FONT,
-    defaultDrawNodeLabel: drawNodeLabel,
-    defaultDrawNodeHover: drawHoverCard,
-  };
-}
+      defaultDrawNodeLabel: drawNodeLabel,
+      defaultDrawNodeHover: drawHoverCard,
+    };
+  }
+
+  /** 画完第一帧后，等字体到位再画一帧。
+   *
+   *  画布上的字走 CANVAS_FONT，中文是打包进来的思源黑体。canvas 不会自己去加载
+   *  字体，也只认已经加载好的字面：头一帧落在字体到位之前，节点名就先用系统字体
+   *  画上了，一直留到下一次重画（通常是用户拖了一下）。页面上的文字只会把
+   *  **它用到的**那几片字体拉下来，节点名里的字页面别处未必有——所以这里拿全部
+   *  节点名、边名去点一次字体加载，等它到位再刷一帧。 */
+  export function refreshWhenFontsReady(sigma: Sigma): void {
+    if (typeof document === "undefined" || !document.fonts) return;
+    const graph = sigma.getGraph();
+    let text = "";
+    graph.forEachNode((_node, attrs) => {
+      text += `${attrs.label ?? ""} `;
+    });
+    graph.forEachEdge((_edge, attrs) => {
+      text += `${attrs.label ?? ""} `;
+    });
+    // 字体到位前画布可能已经被销毁重建（切库、换视图），销毁过的不能再刷
+    let alive = true;
+    sigma.on("kill", () => {
+      alive = false;
+    });
+    void document.fonts
+      .load(`400 ${CANVAS_LABEL_SIZE}px ${CANVAS_FONT}`, text)
+      .then(() => {
+        if (alive) sigma.refresh();
+      });
+  }
 
 /* ============ 状态表 ============ */
 

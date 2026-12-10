@@ -37,6 +37,7 @@ import {
   deferToHoverLayer,
   drawLast,
   hoveredNode,
+  refreshWhenFontsReady,
   selectedNode,
   sigmaOptions,
   withTopLayer
@@ -339,6 +340,7 @@ export const SchemaGraphCanvas = defineComponent({
         sigma.on("resize", renderGrid);
         renderGrid();
         sigmaRef.value = sigma;
+        refreshWhenFontsReady(sigma);
       },
       { immediate: true, deep: false }
     );

@@ -42,7 +42,8 @@ body {
   -moz-osx-font-smoothing: grayscale;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  font-family: "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", "HarmonyOS Sans SC", Helvetica Neue, Helvetica, Arial, sans-serif;
+  /* 与知识页、Element Plus 同一个字体栈（tokens.scss 单源） */
+  font-family: var(--el-font-family);
 }
 
 label {

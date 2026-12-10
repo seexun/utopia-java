@@ -44,9 +44,11 @@ export let POP_BG = "rgba(16,16,16,0.98)";
    从前这几个数是自己长出来的（节点 11、边 9、类型行 10、字色 #e5e5e5 /
    #a1a1a1）：字号整体上移一档之后，画布成了全站唯一还在用旧刻度的地方，
    而 9px 比界面里最小的字还小一半 */
-/* 字体栈镜像 --font-sans（旧栈引用已废除的 webfont，第 3 波清零补漏） */
+/* 字体栈镜像 tokens.scss 的 --el-font-family（canvas 读不到 CSS 变量，改那边记得回来改这里）。
+   首位可用的中文是打包的思源黑体；canvas 不会自己加载字体，见 graphCanvas.ts 的
+   refreshWhenFontsReady */
 export const CANVAS_FONT =
-  '"Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei", "HarmonyOS Sans SC", sans-serif';
+  '"Plus Jakarta Sans", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei", "HarmonyOS Sans SC", sans-serif';
 export let CANVAS_TEXT = "#ededed"; // --color-ink
 export let CANVAS_TEXT_2 = "#a8a8a8"; // --color-ink-2
 /** 画布底：独立令牌 --color-canvas（2026-11-25 回归纯白，方案 A）——亮 #ffffff/暗 #212121，与卡面同值，

@@ -42,6 +42,10 @@ const i18n = createI18n({
   }
 })
 
+// 中文正文字体：打包进来的思源黑体可变字重（fontsource，按 unicode-range 分片、用到才下载）。
+// 各处字体栈里 "Noto Sans SC Variable" 排在首个可用的中文字体位上——之前栈里有它、包也
+// 装了，只是没人引入，全站中文实际都落回系统的微软雅黑（2026-12-10 走查实测）。
+import '@fontsource-variable/noto-sans-sc'
 // 设计令牌单源（gvdata tokens.scss 原样迁入）：先于 index.scss/tailwind/业务样式，
 // 对齐 gvdata main.js 的引入序（tokens 先入、主题层殿后）——静态覆盖 element 的
 // --el-color-primary 色阶（#2563eb），运行时主题色阶见 store/modules/settings.ts。
