@@ -914,6 +914,8 @@ INSERT INTO concept_mapping_revisions (id, mapping_id, before, changed_by, chang
 -- ----------------------------------------------------------------------------
 -- 13. 来源轨（api 推送封印 + rss）与告警
 -- ----------------------------------------------------------------------------
+-- 行业动态接真实订阅（量子位：AI 产业动态，一次 10 条、每条只有摘要）。只检索不抽取——
+-- 演示图谱是精雕的闭环故事，外部文章进文库可搜，但不往图谱里灌实体
 INSERT INTO sources
     (id, kb_id, kind, name, config, sync_interval_minutes, last_sync_at,
      last_sync_status, last_sync_error, last_sync_added, icon, ingest_token,
@@ -924,7 +926,7 @@ INSERT INTO sources
      'enc:v1:K9dJm2pQ7xV4tR8wZc1bN6yHf3sL0aE5uG2iO8pT4rY7wB1xC5vM2nK6jH4fD9gS3qL0aZ8eU5tR2wY6x',
      '2026-11-08T11:00:00+08:00'),
     ('0190d3e0-0000-7d5a-8000-0000000000f1', '0190d3e0-0000-7d5a-8000-000000000001',
-     'rss', '行业动态 RSS', '{"feed_url": "https://example.com/feeds/manufacturing.xml"}'::jsonb,
+     'rss', '行业动态 RSS', '{"feed_url": "https://www.qbitai.com/feed", "extract": false}'::jsonb,
      180, '2026-11-14T06:00:00+08:00', 'ok', NULL, 5, 'rss', NULL,
      '2026-11-08T11:00:01+08:00');
 
