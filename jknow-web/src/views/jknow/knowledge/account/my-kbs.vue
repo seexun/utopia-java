@@ -144,7 +144,7 @@ async function create() {
 
 <template>
   <div class="px-8 py-6">
-    <div class="mx-auto w-full max-w-4xl">
+    <div class="mx-auto w-full max-w-6xl">
       <!-- 页头（reskin-b4）：唯一主行动=新建知识库，建库权限闸原样
            （建库不是系统管理员专属——工作区 Admin 起就能建，api/kbs.rs 的 create） -->
       <PageHeader :title="S.account.kbsTitle">
@@ -152,7 +152,6 @@ async function create() {
           <el-button
             v-if="me.data.value?.is_admin || ['admin', 'owner'].includes(wsRole.data.value?.role ?? '')"
             type="primary"
-            size="small"
             @click="creating = true"
           >
             {{ S.settings.kbs.newKb }}
@@ -171,48 +170,52 @@ async function create() {
           v-model="filter"
           class="mykbs-filter"
           style="width: 16rem"
+          clearable
           :placeholder="S.account.kbsFilter"
         />
       </div>
 
-      <!-- 一张表，不是一列卡片：每个库的字段都一样，人来这儿是横着比 -->
+      <!-- 一张表，不是一列卡片：每个库的字段都一样，人来这儿是横着比。
+           table-fixed + 定宽列：余下的宽度全给库名（唯一会长的一列），库名超长走
+           省略号（全名在 title 里），不再把别的列挤到折行 -->
       <div
         class="overflow-hidden rounded-card border border-line bg-card"
       >
-        <table class="w-full text-body">
+        <table class="w-full table-fixed text-body">
           <thead>
-            <tr class="text-left text-sub text-ink-2">
-              <th class="px-4 py-3 font-medium">
+            <tr class="bg-fill text-left text-sub text-ink">
+              <th class="px-4 py-3 font-semibold">
                 {{ S.account.kbNameLabel }}
               </th>
-              <th class="px-4 py-3 font-medium">
+              <th class="w-24 px-4 py-3 font-semibold">
                 {{ S.account.kbRoleLabel }}
               </th>
-              <th class="px-4 py-3 text-right font-medium">
+              <th class="w-18 px-4 py-3 text-right font-semibold">
                 {{ S.account.kbDocsLabel }}
               </th>
-              <th class="px-4 py-3 text-right font-medium">
+              <th class="w-18 px-4 py-3 text-right font-semibold">
                 {{ S.account.kbMembersLabel }}
               </th>
-              <th class="px-4 py-3 font-medium">
+              <th class="w-44 px-4 py-3 font-semibold">
                 {{ S.account.kbAccessLabel }}
               </th>
-              <th class="px-4 py-3" />
+              <th class="w-20 px-4 py-3" />
             </tr>
           </thead>
           <tbody>
             <tr
               v-for="row in rows"
               :key="row.kb.id"
-              class="border-t border-line"
+              class="cursor-pointer border-t border-line transition-colors hover:bg-fill"
+              @click="openKb(row.kb.id)"
             >
               <td class="px-4 py-3">
-                <div class="flex items-center gap-2">
-                  <span class="truncate text-body text-ink">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="min-w-0 truncate text-body text-ink" :title="row.kb.name">
                     {{ row.kb.name }}
                   </span>
                   <!-- 这两个是库自己的性质，不是一列数据：贴在名字旁边 -->
-                  <span v-if="row.kb.is_default" class="badge-soft badge-soft-info">
+                  <span v-if="row.kb.is_default" class="badge-soft badge-soft-info shrink-0">
                     {{ S.settings.kbs.defaultChip }}
                   </span>
                   <span
@@ -240,15 +243,19 @@ async function create() {
               <td class="px-4 py-3 text-right tabular-nums text-ink-2">
                 {{ row.member_count }}
               </td>
-              <td class="px-4 py-3 text-sub text-ink-2">
+              <td
+                class="truncate px-4 py-3 text-sub text-ink-2"
+                :title="joinInfo(row)"
+              >
                 {{ joinInfo(row) }}
               </td>
-              <!-- 设置在前、打开在后（设置入口随任务 6——要库 admin） -->
+              <!-- 「打开」：点击区比两个字大一圈（上下左右各垫一点，占位不变）；
+                   整行也能点（见 tr 的 @click） -->
               <td class="whitespace-nowrap px-4 py-3 text-right">
                 <button
                   type="button"
-                  class="link-inline text-sub"
-                  @click="openKb(row.kb.id)"
+                  class="link-inline -my-1 -mr-2 px-2 py-1 text-sub"
+                  @click.stop="openKb(row.kb.id)"
                 >
                   {{ S.account.openKb }}
                 </button>
