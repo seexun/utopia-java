@@ -443,10 +443,12 @@ const hasMounted = computed(() => mountedList.value.length > 0);
             />
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" @click="page = 0">{{
+            <el-button type="primary" size="small" @click="page = 0">{{
               S.mapping.query
             }}</el-button>
-            <el-button @click="resetSearch">{{ S.mapping.reset }}</el-button>
+            <el-button size="small" @click="resetSearch">{{
+              S.mapping.reset
+            }}</el-button>
           </el-form-item>
         </el-form>
 

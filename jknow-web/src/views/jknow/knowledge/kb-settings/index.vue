@@ -634,6 +634,7 @@ function resetAudit(fn: () => void) {
             </el-select>
             <div class="ml-auto">
               <el-button type="primary" size="small" @click="adding = true">
+                <Icon icon="lucide:plus" width="12" height="12" class="mr-1" />
                 {{ S.kbset.addMemberTitle }}
               </el-button>
             </div>

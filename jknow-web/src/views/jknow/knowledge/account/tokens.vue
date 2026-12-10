@@ -10,6 +10,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 import KeyRoundIcon from "~icons/lucide/key-round";
 import CheckIcon from "~icons/lucide/check";
 import CopyIcon from "~icons/lucide/copy";
+import PlusIcon from "~icons/lucide/plus";
 import { tokens as tokensApi, issueToken, revokeToken } from "@/api/knowledge/me";
 import { kbs as kbsApi } from "@/api/knowledge/kbs";
 import type { Kb, TokenView } from "@/api/knowledge/types";
@@ -145,6 +146,7 @@ const snippetCandidates = computed(() => {
       <PageHeader :title="S.account.tokensTitle" :subtitle="S.account.tokensHint">
         <template #extra>
           <el-button type="primary" @click="creating = true">
+            <PlusIcon width="12" height="12" class="mr-1" />
             {{ S.account.newToken }}
           </el-button>
         </template>

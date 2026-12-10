@@ -10,6 +10,7 @@ import { useRouter, useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import SearchIcon from "~icons/lucide/search";
 import LockIcon from "~icons/lucide/lock";
+import PlusIcon from "~icons/lucide/plus";
 import { myKbs, workspaceRole } from "@/api/knowledge/workspaces";
 import { createKb, ontologyPacks } from "@/api/knowledge/kbs";
 import { me as meApi } from "@/api/knowledge/auth";
@@ -157,6 +158,7 @@ async function create() {
             type="primary"
             @click="creating = true"
           >
+            <PlusIcon width="12" height="12" class="mr-1" />
             {{ S.settings.kbs.newKb }}
           </el-button>
         </template>
