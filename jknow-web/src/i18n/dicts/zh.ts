@@ -182,6 +182,8 @@ export const zh: Strings = {
     kbsNav: "知识库",
     kbsTitle: "知识库",
     kbsFilter: "按名字筛选…",
+    kbsLoadFailed: "知识库列表没能加载出来。",
+    clearFilter: "清除筛选",
     kbOpen: "公开",
     kbRestricted: "受限",
     kbNameLabel: "知识库",
@@ -2180,6 +2182,7 @@ export const zh: Strings = {
   ui: {
     close: "关闭",
     noMatches: "没有匹配",
+    retry: "重试",
     keepTyping: (n: number) => `还有 ${n} 项——继续输入以缩小范围`
   },
   kbset: {

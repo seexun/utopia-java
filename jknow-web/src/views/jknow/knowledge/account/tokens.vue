@@ -16,7 +16,7 @@ import type { Kb, TokenView } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { copyAndSay } from "@/domain/clipboard";
-import { useKbContextHook } from "@/store/knowledge/modules/kb";
+import { useKbContext } from "@/composables/useKbContext";
 import { UDialog } from "@/components/knowledge/dialog";
 /* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
 import PageHeader from "@/components/PageHeader/index.vue";
@@ -25,14 +25,15 @@ defineOptions({ name: "AccountTokens" });
 
 const EXPIRY_CHOICES = [30, 90, 365, 0] as const;
 
-const kbStore = useKbContextHook();
 const queryClient = useQueryClient();
 const list = useQuery({ queryKey: ["tokens"], queryFn: tokensApi });
-// 库范围选择与 MCP 片段要库的名字
+// 库范围选择与 MCP 片段要库的名字。工作区经 useKbContext 解析（记忆优先，否则
+// 列表第一个）：刷新、新标签页直开也取得到
+const { workspace } = useKbContext();
 const kbsQ = useQuery({
-  queryKey: computed(() => ["kbs", kbStore.workspaceId]),
-  queryFn: () => kbsApi(kbStore.workspaceId),
-  enabled: computed(() => !!kbStore.workspaceId)
+  queryKey: computed(() => ["kbs", workspace.value?.id]),
+  queryFn: () => kbsApi(workspace.value!.id),
+  enabled: computed(() => !!workspace.value)
 });
 const kbList = computed<Kb[]>(() => kbsQ.data.value ?? []);
 

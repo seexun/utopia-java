@@ -17,7 +17,9 @@ import type { MyKb } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { useKbContextHook } from "@/store/knowledge/modules/kb";
+import { useKbContext } from "@/composables/useKbContext";
 import { UDialog } from "@/components/knowledge/dialog";
+import { USkeleton } from "@/components/knowledge/kit";
 /* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
 import PageHeader from "@/components/PageHeader/index.vue";
 
@@ -27,7 +29,11 @@ const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
 const kbStore = useKbContextHook();
-const workspaceId = computed(() => kbStore.workspaceId);
+/* 当前工作区走 useKbContext 解析（记忆里的还在就用它，否则列表第一个）——与库
+   切换器同一口径。原先读 store 里的记忆值：它只在进过库页面之后才有（在内存里），
+   在本页刷新、新标签页直开时是空的，名单永远取不到 */
+const { workspace, settled } = useKbContext();
+const workspaceId = computed(() => workspace.value?.id);
 const filter = ref("");
 
 const mine = useQuery({
@@ -71,14 +77,25 @@ function joinInfo(row: MyKb): string {
 }
 
 const q = computed(() => filter.value.trim().toLowerCase());
+const allKbs = computed(() => mine.data.value?.kbs ?? []);
 const rows = computed(() =>
-  (mine.data.value?.kbs ?? []).filter(
+  allKbs.value.filter(
     r =>
       !q.value ||
       r.kb.name.toLowerCase().includes(q.value) ||
       (r.kb.description ?? "").toLowerCase().includes(q.value)
   )
 );
+
+/* 表体的几种状态。取数中 = 工作区还没解析出来（也还没落定为「没有」），或者
+   名单还在路上；不在任何工作区里时给引导卡（与菜单入口 kb-entry 同一副）——
+   否则是一副转不完的骨架 */
+const loading = computed(
+  () => (!workspace.value && !settled.value) || mine.isLoading.value
+);
+const noWorkspace = computed(() => settled.value && !workspace.value);
+const reload = () => window.location.reload();
+const SKELETON_WIDTHS = ["62%", "48%", "55%"];
 
 function openKb(id: string) {
   kbStore.remember(id);
@@ -239,11 +256,46 @@ async function create() {
             </tr>
           </tbody>
         </table>
+        <!-- 表体四态：取数中 / 不在任何工作区 / 名单取不到 / 没有库或没有匹配 -->
+        <div v-if="loading" class="space-y-4 px-4 py-5" aria-busy="true">
+          <USkeleton
+            v-for="i in SKELETON_WIDTHS.length"
+            :key="i"
+            class="h-4"
+            :style="{ width: SKELETON_WIDTHS[i - 1] }"
+          />
+        </div>
         <div
-          v-if="mine.data.value && rows.length === 0"
-          class="px-4 py-6 text-body text-ink-2"
+          v-else-if="noWorkspace"
+          class="flex flex-col items-center gap-3 px-4 py-10 text-center"
         >
-          {{ S.ui.noMatches }}
+          <p class="text-body text-ink">{{ S.kbEntry.guideTitle }}</p>
+          <p class="text-sub text-ink-2">{{ S.kbEntry.guideBody }}</p>
+          <el-button size="small" @click="reload">{{ S.kbEntry.retry }}</el-button>
+        </div>
+        <div
+          v-else-if="mine.isError.value"
+          class="flex items-center justify-between gap-4 px-4 py-6"
+        >
+          <p class="text-body text-ink">
+            {{ S.account.kbsLoadFailed }}
+            <span v-if="mine.error.value?.message" class="ml-2 text-sub text-ink-2">
+              {{ mine.error.value.message }}
+            </span>
+          </p>
+          <el-button size="small" @click="mine.refetch()">{{ S.ui.retry }}</el-button>
+        </div>
+        <p v-else-if="allKbs.length === 0" class="px-4 py-6 text-body text-ink-2">
+          {{ S.graph.settings.kbs.empty }}
+        </p>
+        <div
+          v-else-if="rows.length === 0"
+          class="flex items-center gap-3 px-4 py-6 text-body text-ink-2"
+        >
+          <span>{{ S.ui.noMatches }}</span>
+          <button type="button" class="link-inline text-sub" @click="filter = ''">
+            {{ S.account.clearFilter }}
+          </button>
         </div>
       </div>
     </div>

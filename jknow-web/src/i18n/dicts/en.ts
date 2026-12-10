@@ -213,6 +213,8 @@ export const en = {
     kbsNav: "Knowledge bases",
     kbsTitle: "Knowledge bases",
     kbsFilter: "Filter by name…",
+    kbsLoadFailed: "Could not load your knowledge bases.",
+    clearFilter: "Clear filter",
     kbOpen: "Open",
     kbRestricted: "Restricted",
     kbNameLabel: "Knowledge base",
@@ -2515,6 +2517,7 @@ export const en = {
   ui: {
     close: "Close",
     noMatches: "No matches",
+    retry: "Retry",
     keepTyping: (n: number) => `${n} more — keep typing to narrow down`
   },
   kbset: {

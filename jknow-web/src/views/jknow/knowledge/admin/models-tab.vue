@@ -18,7 +18,7 @@ import type { LlmSettingsView } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { UPill } from "@/components/knowledge/kit";
-import { useKbContextHook } from "@/store/knowledge/modules/kb";
+import { useKbContext } from "@/composables/useKbContext";
 
 /** 预设（对照旧仓 Settings.tsx 的 PRESETS 逐值同源）：一键填满对话/嵌入两卡
  *  的 base_url 与 model 名。embed 为空 = 该服务商没有（或未定）嵌入档，
@@ -59,8 +59,10 @@ const PRESETS: Record<
   }
 };
 
-const kbStore = useKbContextHook();
-const workspaceId = computed(() => kbStore.workspaceId);
+// 工作区经 useKbContext 解析（记忆优先，否则列表第一个）：刷新、新标签页直开
+// 也取得到
+const { workspace } = useKbContext();
+const workspaceId = computed(() => workspace.value?.id);
 const queryClient = useQueryClient();
 
 const settings = useQuery({

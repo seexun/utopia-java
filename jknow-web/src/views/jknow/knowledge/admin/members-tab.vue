@@ -21,7 +21,7 @@ import { me as meApi } from "@/api/knowledge/auth";
 import type { Member, OrgUser } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
-import { useKbContextHook } from "@/store/knowledge/modules/kb";
+import { useKbContext } from "@/composables/useKbContext";
 import { DangerConfirm, UDialog } from "@/components/knowledge/dialog";
 import { UPager } from "@/components/knowledge/kit";
 
@@ -32,8 +32,10 @@ const ROLE_OPTIONS = ROLES.map(r => ({
 }));
 const MEMBER_PAGE = 10;
 
-const kbStore = useKbContextHook();
-const workspaceId = computed(() => kbStore.workspaceId);
+// 工作区经 useKbContext 解析（记忆优先，否则列表第一个）：刷新、新标签页直开
+// 也取得到
+const { workspace } = useKbContext();
+const workspaceId = computed(() => workspace.value?.id);
 
 const queryClient = useQueryClient();
 const me = useQuery({ queryKey: ["me"], queryFn: meApi });
