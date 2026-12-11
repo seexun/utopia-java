@@ -323,28 +323,31 @@ async function create() {
         <span>{{ S.settings.kbs.newKb }}</span>
       </template>
       <template #default>
-        <div>
-          <!-- 标签在输入框上方（数据源注册弹窗同款）：只靠占位符的话，一开始输入
-               就分不清哪格是名称、哪格是描述 -->
-          <div class="mb-1 text-sub font-medium text-ink-2">
-            {{ S.settings.kbs.name }}
+        <div class="space-y-3">
+          <!-- 每格带标签（标签在左）：只靠占位符的话，一开始输入就分不清哪格是名称、
+               哪格是描述 -->
+          <div class="form-row">
+            <div class="text-body font-bold text-ink">
+              {{ S.settings.kbs.name }}
+            </div>
+            <el-input v-model="name" />
           </div>
-          <el-input v-model="name" class="mb-3" />
-          <div class="mb-1 text-sub font-medium text-ink-2">
-            {{ S.settings.kbs.description }}
-            <span class="ml-2 text-aux text-ink-2">{{ S.settings.kbs.descriptionHint }}</span>
+          <div class="form-row">
+            <div class="text-body font-bold text-ink">
+              {{ S.settings.kbs.description }}
+            </div>
+            <el-input v-model="desc" type="textarea" :rows="3" />
+            <div class="text-aux text-ink-2">{{ S.settings.kbs.descriptionHint }}</div>
+            <el-checkbox
+              v-model="restricted"
+              class="mt-1"
+              :label="S.settings.kbs.visRestricted"
+            />
           </div>
-          <el-input v-model="desc" type="textarea" :rows="3" class="mb-4" />
-          <el-checkbox
-            v-model="restricted"
-            class="mb-4"
-            :label="S.settings.kbs.visRestricted"
-          />
           <!-- 包是可选的，而且**多半只装一个**：换成搜着选 -->
-          <div>
-            <div class="mb-1 text-sub font-medium text-ink-2">
+          <div class="form-row">
+            <div class="text-body font-bold text-ink">
               {{ S.settings.kbs.packsLabel }}
-              <span class="ml-2 text-aux text-ink-2">{{ S.settings.kbs.packsHint }}</span>
             </div>
             <el-select
               multiple
@@ -369,6 +372,7 @@ async function create() {
                 </span>
               </el-option>
             </el-select>
+            <div class="text-aux text-ink-2">{{ S.settings.kbs.packsHint }}</div>
           </div>
           <p v-if="createErr" class="mt-2 text-sub text-danger">{{ createErr }}</p>
         </div>

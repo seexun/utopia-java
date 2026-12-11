@@ -289,8 +289,8 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         </div>
       </div>
       <div class="space-y-3 px-5 py-4">
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.baseUrl }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.baseUrl }}</label>
           <el-input
             v-model="form.chat_base_url"
             placeholder="https://api.deepseek.com/v1"
@@ -298,16 +298,16 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
           />
         </div>
         <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.model }}</label>
+          <div class="form-row">
+            <label class="text-body font-bold text-ink">{{ S.settings.model }}</label>
             <el-input
               v-model="form.chat_model"
               placeholder="deepseek-chat"
               @input="dirty = { ...dirty, chat: true }"
             />
           </div>
-          <div>
-            <label class="mb-1 block text-sub font-medium text-ink-2">
+          <div class="form-row">
+            <label class="text-body font-bold text-ink">
               {{ S.settings.reasoningEffort }}
             </label>
             <el-select
@@ -322,16 +322,17 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
                 :label="e === '' ? S.settings.reasoningDefault : e"
               />
             </el-select>
-            <div class="mt-1 text-sub text-ink-2">{{ S.settings.reasoningHint }}</div>
+            <div class="text-sub text-ink-2">{{ S.settings.reasoningHint }}</div>
           </div>
-          <div>
-            <label class="mb-1 block text-sub font-medium text-ink-2">
-              {{ S.settings.apiKey }}
-              <span v-if="settings.data.value?.has_chat_key" class="text-link">
-                {{ S.settings.keyConfigured }}
-              </span>
-            </label>
+          <div class="form-row">
+            <label class="text-body font-bold text-ink">{{ S.settings.apiKey }}</label>
             <el-input v-model="form.chat_api_key" type="password" show-password placeholder="sk-…" />
+            <div
+              v-if="settings.data.value?.has_chat_key"
+              class="text-sub text-link"
+            >
+              {{ S.settings.keyConfigured }}
+            </div>
           </div>
         </div>
       </div>
@@ -363,30 +364,31 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         </div>
       </div>
       <div class="grid grid-cols-2 gap-3 px-5 py-4">
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.baseUrl }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.baseUrl }}</label>
           <el-input
             v-model="form.embed_base_url"
             placeholder="https://api.siliconflow.cn/v1"
             @input="dirty = { ...dirty, embed: true }"
           />
         </div>
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.model }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.model }}</label>
           <el-input
             v-model="form.embed_model"
             placeholder="BAAI/bge-m3"
             @input="dirty = { ...dirty, embed: true }"
           />
         </div>
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">
-            {{ S.settings.apiKey }}
-            <span v-if="settings.data.value?.has_embed_key" class="text-link">
-              {{ S.settings.keyConfigured }}
-            </span>
-          </label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.apiKey }}</label>
           <el-input v-model="form.embed_api_key" type="password" show-password placeholder="sk-…" />
+          <div
+            v-if="settings.data.value?.has_embed_key"
+            class="text-sub text-link"
+          >
+            {{ S.settings.keyConfigured }}
+          </div>
         </div>
       </div>
     </div>
@@ -414,33 +416,34 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         </div>
       </div>
       <div class="grid grid-cols-2 gap-3 px-5 py-4">
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.readerProvider }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.readerProvider }}</label>
           <el-select v-model="ocrForm.provider" class="w-full">
             <el-option value="mineru" label="mineru" />
             <el-option value="ark" label="ark" />
           </el-select>
         </div>
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.baseUrl }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.baseUrl }}</label>
           <el-input v-model="ocrForm.base_url" />
         </div>
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.backend }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.backend }}</label>
           <el-input v-model="ocrForm.backend" />
         </div>
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.model }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.model }}</label>
           <el-input v-model="ocrForm.model" />
         </div>
-        <div class="col-span-2">
-          <label class="mb-1 block text-sub font-medium text-ink-2">
-            {{ S.settings.apiKey }}
-            <span v-if="settings.data.value?.has_ocr_key" class="text-link">
-              {{ S.settings.keyConfigured }}
-            </span>
-          </label>
+        <div class="form-row col-span-2">
+          <label class="text-body font-bold text-ink">{{ S.settings.apiKey }}</label>
           <el-input v-model="ocrForm.api_key" type="password" show-password placeholder="sk-…" />
+          <div
+            v-if="settings.data.value?.has_ocr_key"
+            class="text-sub text-link"
+          >
+            {{ S.settings.keyConfigured }}
+          </div>
         </div>
       </div>
     </div>
@@ -468,22 +471,23 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         </div>
       </div>
       <div class="grid grid-cols-2 gap-3 px-5 py-4">
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.baseUrl }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.baseUrl }}</label>
           <el-input v-model="trForm.base_url" />
         </div>
-        <div>
-          <label class="mb-1 block text-sub font-medium text-ink-2">{{ S.settings.model }}</label>
+        <div class="form-row">
+          <label class="text-body font-bold text-ink">{{ S.settings.model }}</label>
           <el-input v-model="trForm.model" />
         </div>
-        <div class="col-span-2">
-          <label class="mb-1 block text-sub font-medium text-ink-2">
-            {{ S.settings.apiKey }}
-            <span v-if="settings.data.value?.has_transcribe_key" class="text-link">
-              {{ S.settings.keyConfigured }}
-            </span>
-          </label>
+        <div class="form-row col-span-2">
+          <label class="text-body font-bold text-ink">{{ S.settings.apiKey }}</label>
           <el-input v-model="trForm.api_key" type="password" show-password placeholder="sk-…" />
+          <div
+            v-if="settings.data.value?.has_transcribe_key"
+            class="text-sub text-link"
+          >
+            {{ S.settings.keyConfigured }}
+          </div>
         </div>
       </div>
     </div>

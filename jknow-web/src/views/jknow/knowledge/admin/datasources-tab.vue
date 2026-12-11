@@ -285,16 +285,17 @@ const grantable = computed(() =>
         <span>{{ S.settings.datasources.newTitle }}</span>
       </template>
       <template #default>
-        <div class="space-y-3">
+        <!-- 可选字段的标签带「（可不填）」后缀，比别处的长：标签列放宽一档 -->
+        <div class="form-labels-wide space-y-3">
           <div class="grid grid-cols-2 gap-3">
-            <div>
-              <div class="mb-1 text-sub font-medium text-ink-2">
+            <div class="form-row">
+              <div class="text-body font-bold text-ink">
                 {{ S.settings.datasources.name }}
               </div>
               <el-input v-model="dsName" class="w-full" />
             </div>
-            <div>
-              <div class="mb-1 text-sub font-medium text-ink-2">
+            <div class="form-row">
+              <div class="text-body font-bold text-ink">
                 {{ S.settings.datasources.engine }}
               </div>
               <el-select
@@ -322,8 +323,9 @@ const grantable = computed(() =>
               v-for="f in spec.fields"
               :key="f.key"
               :class="f.key === 'conn' ? 'col-span-2' : ''"
+              class="form-row"
             >
-              <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="text-body font-bold text-ink">
                 {{
                   f.optional
                     ? `${f.label} ${S.settings.datasources.optional}`

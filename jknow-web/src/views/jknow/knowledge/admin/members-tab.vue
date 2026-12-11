@@ -339,9 +339,9 @@ function reset(fn: () => void) {
       width="30rem"
       append-to-body
     >
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+      <div class="space-y-3">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.members.userLabel }}
           </div>
           <el-select
@@ -364,8 +364,8 @@ function reset(fn: () => void) {
             </el-option>
           </el-select>
         </div>
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.members.roleLabel }}
           </div>
           <el-select v-model="addRole" class="w-full">
@@ -404,21 +404,21 @@ function reset(fn: () => void) {
       width="32rem"
       append-to-body
     >
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+      <div class="space-y-3">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.login.email }}
           </div>
           <el-input v-model="nuEmail" autocomplete="off" />
         </div>
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.login.displayName }}
           </div>
           <el-input v-model="nuName" autocomplete="off" />
         </div>
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.settings.initialPassword }}
           </div>
           <el-input
@@ -427,9 +427,10 @@ function reset(fn: () => void) {
             show-password
             autocomplete="new-password"
           />
+          <div class="text-sub text-ink-2">{{ S.settings.initialPasswordHint }}</div>
         </div>
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.members.roleLabel }}
           </div>
           <el-select v-model="nuRole" class="w-full">
@@ -468,8 +469,8 @@ function reset(fn: () => void) {
         <span>{{ editing?.email }}</span>
       </template>
       <template #default>
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.members.roleLabel }}
           </div>
           <el-select v-model="editRole" class="w-full">

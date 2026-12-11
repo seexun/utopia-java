@@ -389,49 +389,16 @@
   }
 
   /* 正文超高时在正文里滚，头和脚始终留在视口里。限高 = 视口高 − 上留白 6vh
-     （gvdata.scss 定的）− 下留白 50px − 头 55px − 脚 55px。标签挪到上面后表单
-     变高，角色、字典数据两扇在 768 高的屏幕上底部按钮会掉出首屏 */
+     （gvdata.scss 定的）− 下留白 50px − 头 55px − 脚 55px */
   &:not(.is-fullscreen) .el-dialog__body {
     max-height: calc(100vh - 6vh - 164px);
     overflow-y: auto;
   }
 
-  /* 若依表单弹窗的标签对齐知识页弹窗（2026-12-10 全站走查）：知识页的弹窗（UDialog 一族）
-     是「标签在上 + 底部按钮靠右、取消在确定左边」，若依原生弹窗标签在左（各页表单写死
-     label-width）、模板里「确定」写在「取消」前面。标签的样式落在这里一次管全部弹窗，
-     二十来个页面的模板不动；按钮两侧都是 EP 默认尺寸（32px，2026-12-11 起不再压成小号）。
-     行内表单（.el-form--inline）不在此列。 */
-  .el-form:not(.el-form--inline) .el-form-item {
-    display: block;
-
-    .el-form-item__label {
-      width: auto !important; // 压掉 EP 按 label-width 落的行内宽度
-      height: auto;
-      line-height: 18px;
-      margin-bottom: 4px;
-      justify-content: flex-start;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--color-ink-2);
-    }
-
-    .el-form-item__content {
-      margin-left: 0 !important; // 同上，压掉行内 margin-left
-    }
-  }
-
-  /* 两列表单的列间留白：各页 <el-row> 没给 gutter，标签在左时靠标签宽度隔开；
-     标签挪到上面后，左列控件的右缘和右列控件会贴在一起。按 gutter=16 补行距与
-     列内距（页面自己给了 gutter 的，EP 落的是行内样式，压得过这里） */
-  .el-form:not(.el-form--inline) .el-row {
-    margin-right: -8px;
-    margin-left: -8px;
-
-    > .el-col {
-      padding-right: 8px;
-      padding-left: 8px;
-    }
-  }
+  /* 表单标签：标签在控件左侧、右对齐（label-width 各页模板里写死，80px 上下）——EP 与
+     示例系统的默认口径。2026-12-10 曾在样式层把若依弹窗的标签压到控件上面去对齐知识页
+     弹窗；2026-12-11 布局检查后两侧统一回「左标签」：这里不再覆盖，知识页的字段块改成
+     .form-row（utopia-pages.css）。行内表单（.el-form--inline）不在讨论之列。 */
 
   .el-dialog__footer .dialog-footer {
     display: flex;

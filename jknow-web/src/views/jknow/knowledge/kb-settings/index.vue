@@ -392,15 +392,15 @@ function resetAudit(fn: () => void) {
                 </div>
                 <div class="space-y-3 px-5 py-4">
                   <!-- 名字最长 64 个字符：收在 max-w-xl，与个人资料的「显示名称」同宽 -->
-                  <div class="max-w-xl">
-                    <label class="mb-1 block text-sub font-medium text-ink-2">{{
+                  <div class="form-row max-w-xl">
+                    <label class="text-body font-bold text-ink">{{
                       S.settings.kbs.name
                     }}</label>
                     <el-input v-model="name" class="w-full" />
                   </div>
                   <!-- 描述不限长，但输入框与名字同宽：右栏整幅通栏，拉满一行不成样子 -->
-                  <div class="max-w-xl">
-                    <label class="mb-1 block text-sub font-medium text-ink-2">{{
+                  <div class="form-row max-w-xl">
+                    <label class="text-body font-bold text-ink">{{
                       S.settings.kbs.description
                     }}</label>
                     <el-input v-model="desc" class="w-full" />
@@ -901,9 +901,9 @@ function resetAudit(fn: () => void) {
       width="30rem"
       append-to-body
     >
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+      <div class="space-y-3">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.members.userLabel }}
           </div>
           <el-select
@@ -926,8 +926,8 @@ function resetAudit(fn: () => void) {
             </el-option>
           </el-select>
         </div>
-        <div>
-          <div class="mb-1 text-sub font-medium text-ink-2">
+        <div class="form-row">
+          <div class="text-body font-bold text-ink">
             {{ S.members.roleLabel }}
           </div>
           <el-select v-model="addRole" class="w-full">

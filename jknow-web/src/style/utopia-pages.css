@@ -580,6 +580,47 @@
   gap: 10px;
 }
 
+/* ---------- 左标签字段行 ----------
+   国内表单惯例（示例系统与若依弹窗同款）：标签在控件左侧、右对齐，控件吃掉余量。
+   字段块 .form-row = 标签 + 控件（+ 可选的说明 / 状态行，从第三个子元素起各占一行、
+   对齐控件）。标签的字阶写在模板上（text-body font-bold text-ink = 14px / 700 / 深色），
+   与 .el-form-item__label 同款；控件下面的说明用 text-aux / text-sub 的 ink-2。
+   标签列定宽，各字段块的控件左缘才对得齐：
+   - 默认 88px（标签两到六个字）；英文词条更宽，按 <html lang> 放宽（main.ts 写入 lang）；
+   - 标签带「（可不填）」后缀的表单（容器挂 .form-labels-wide）再宽一档。
+   标签盒高 32px（= 单行控件的高）：文字垂直居中；多行文本域、标签折行时贴顶，
+   第一行仍与控件对齐。容器要窄列时自己在字段块上限宽 */
+.form-row {
+  display: grid;
+  grid-template-columns: var(--form-label-w, 88px) minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
+  align-items: center;
+  /* 字段行被并排的邻格撑高时（如旁边的字段带说明）轨道不跟着拉伸，控件留在顶上 */
+  align-content: start;
+}
+.form-row > :first-child {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  align-self: start;
+  min-height: 32px;
+  line-height: 16px;
+  text-align: right;
+}
+.form-row > :nth-child(n + 3) {
+  grid-column: 2;
+}
+.form-labels-wide {
+  --form-label-w: 128px;
+}
+html[lang="en"] {
+  --form-label-w: 152px;
+}
+html[lang="en"] .form-labels-wide {
+  --form-label-w: 160px;
+}
+
 /* ============================================================
    W3 对话轴配方（任务 8）：旧仓 styles.css「对话配方（2b 批自垫片 C1 收编）」
    逐值移植。类名与旧仓逐字同名——Chat 页标记与旧仓 JSX 同构时原样落位。

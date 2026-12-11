@@ -182,11 +182,8 @@ export const ClassDialog = defineComponent({
             <>
               {/* key 是纯技术标识：已存在时不展示，只在创建时输入 */}
               {!existing && (
-                <div class="mb-3">
-                  <div class="mb-1 text-sub font-medium text-ink-2">
-                    {S.ontology.key}{" "}
-                    <span class="text-ink-2">({S.ontology.keyHint})</span>
-                  </div>
+                <div class="form-row mb-3">
+                  <div class="text-body font-bold text-ink">{S.ontology.key}</div>
                   <el-input
                     class="w-full"
                     placeholder="contract"
@@ -199,10 +196,11 @@ export const ClassDialog = defineComponent({
                       }
                     }}
                   />
+                  <div class="text-aux text-ink-2">{S.ontology.keyHint}</div>
                 </div>
               )}
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.label}
                 </div>
                 <el-input
@@ -213,8 +211,8 @@ export const ClassDialog = defineComponent({
                   }}
                 />
               </div>
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.shapeColor}
                 </div>
                 <div class="flex items-center gap-2">
@@ -252,14 +250,9 @@ export const ClassDialog = defineComponent({
                 </div>
               </div>
               {/* 多父：subClassOf 可以有多条。第一个当主父——界面说明这条 */}
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.parent}
-                  {parents.value.length > 1 && (
-                    <span class="ml-2 text-aux text-ink-2">
-                      {S.ontology.primaryParentHint}
-                    </span>
-                  )}
                 </div>
                 <el-select
                   multiple
@@ -279,18 +272,18 @@ export const ClassDialog = defineComponent({
                     </el-option>
                   ))}
                 </el-select>
+                {parents.value.length > 1 && (
+                  <div class="text-aux text-ink-2">
+                    {S.ontology.primaryParentHint}
+                  </div>
+                )}
               </div>
               {/* 互斥：紧挨着父类——父类说「也是」，互斥说「不可能同时是」，
                   一致性检查正是在这两者打架时报出「这个类永远不可能有实例」 */}
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.disjoint}
                 </div>
-                {invalid.value && (
-                  <p class="mb-1 text-sub text-danger">
-                    {S.ontology.disjointWithParent}
-                  </p>
-                )}
                 <el-select
                   multiple
                   filterable
@@ -309,14 +302,14 @@ export const ClassDialog = defineComponent({
                     </el-option>
                   ))}
                 </el-select>
+                {invalid.value && (
+                  <p class="text-sub text-danger">{S.ontology.disjointWithParent}</p>
+                )}
               </div>
               {/* 语义指引：整段注入抽取 prompt，直接影响抽取归类质量 */}
-              <div class="mb-1">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-1">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.description}
-                  <span class="ml-2 text-aux text-ink-2">
-                    {S.ontology.descriptionHint}
-                  </span>
                 </div>
                 <el-input
                   type="textarea"
@@ -328,6 +321,7 @@ export const ClassDialog = defineComponent({
                       (description.value = v)
                   }}
                 />
+                <div class="text-aux text-ink-2">{S.ontology.descriptionHint}</div>
               </div>
             </>
           )
@@ -497,11 +491,8 @@ export const PropertyDialog = defineComponent({
           default: () => (
             <>
               {!existing && (
-                <div class="mb-3">
-                  <div class="mb-1 text-sub font-medium text-ink-2">
-                    {S.ontology.key}{" "}
-                    <span class="text-ink-2">({S.ontology.keyHint})</span>
-                  </div>
+                <div class="form-row mb-3">
+                  <div class="text-body font-bold text-ink">{S.ontology.key}</div>
                   <el-input
                     class="w-full"
                     placeholder="signed_with"
@@ -510,10 +501,11 @@ export const PropertyDialog = defineComponent({
                       "onUpdate:modelValue": (v: string) => (key.value = v)
                     }}
                   />
+                  <div class="text-aux text-ink-2">{S.ontology.keyHint}</div>
                 </div>
               )}
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.label}
                 </div>
                 <el-input
@@ -525,12 +517,9 @@ export const PropertyDialog = defineComponent({
                 />
               </div>
               {/* 类型签名。界面显示标签，进提示词的是 key——那一步在服务端（0004） */}
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.signature}
-                  <span class="ml-2 text-aux text-ink-2">
-                    {S.ontology.signatureHint}
-                  </span>
                 </div>
                 <div class="grid gap-2 sm:grid-cols-2">
                   <div class="min-w-0">
@@ -593,9 +582,10 @@ export const PropertyDialog = defineComponent({
                     </el-select>
                   </div>
                 </div>
+                <div class="text-aux text-ink-2">{S.ontology.signatureHint}</div>
               </div>
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.temporal}
                 </div>
                 <el-select
@@ -612,14 +602,8 @@ export const PropertyDialog = defineComponent({
               </div>
               {/* 六条公理并成一组。每一条底下写清「勾了会发生什么」。
                   对称与反对称同时勾是自相矛盾的（只对空关系成立），当场说一句 */}
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
-                  {S.ontology.axioms}
-                  <span class="ml-2 text-aux text-ink-2">{S.ontology.axiomsHint}</span>
-                </div>
-                {axiomConflict.value && (
-                  <p class="mb-1 text-sub text-danger">{S.ontology.axiomConflict}</p>
-                )}
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">{S.ontology.axioms}</div>
                 <div class="space-y-2">
                   {AXIOMS.value.map(({ r, title, hint }) => (
                     <div key={title}>
@@ -634,81 +618,82 @@ export const PropertyDialog = defineComponent({
                     </div>
                   ))}
                 </div>
-              </div>
-              {/* 同一组的后两条指向**另一个关系**，所以是下拉不是复选框。
-                  选了之后当场把话说全——这两条推出来的事实主宾未必同向 */}
-              <div class="grid gap-2 sm:grid-cols-2">
-                <div>
-                  <div class="mb-1 text-sub text-ink-2">
-                    {S.ontology.inverseOf}
-                    <span class="ml-2 text-aux text-ink-2">
-                      {S.ontology.inverseOfHint}
-                    </span>
-                  </div>
-                  <el-select
-                    filterable
-                    class="w-full"
-                    modelValue={inverseOf.value}
-                    placeholder={S.ontology.noLink}
-                    {...{
-                      "onUpdate:modelValue": (v: string) =>
-                        (inverseOf.value = v)
-                    }}
-                  >
-                    {linkOptions(inverseOf.value).map(o => (
-                      <el-option key={o.value || "_"} value={o.value} label={o.label} />
-                    ))}
-                  </el-select>
-                </div>
-                <div>
-                  <div class="mb-1 text-sub text-ink-2">
-                    {S.ontology.subPropertyOf}
-                    <span class="ml-2 text-aux text-ink-2">
-                      {S.ontology.subPropertyOfHint}
-                    </span>
-                  </div>
-                  <el-select
-                    filterable
-                    class="w-full"
-                    modelValue={subPropertyOf.value}
-                    placeholder={S.ontology.noLink}
-                    {...{
-                      "onUpdate:modelValue": (v: string) =>
-                        (subPropertyOf.value = v)
-                    }}
-                  >
-                    {linkOptions(subPropertyOf.value).map(o => (
-                      <el-option key={o.value || "_"} value={o.value} label={o.label} />
-                    ))}
-                  </el-select>
-                </div>
-              </div>
-              {(inverseOf.value || subPropertyOf.value) && (
-                <div class="mb-4 mt-2 space-y-1 text-aux leading-relaxed text-ink-2">
-                  {inverseOf.value && (
-                    <div>
-                      {S.ontology.linkMeansInverse(
-                        label.value.trim() || key.value || "?",
-                        nameOf(inverseOf.value)
-                      )}
+                {/* 同一组的后两条指向**另一个关系**，所以是下拉不是复选框。
+                    选了之后当场把话说全——这两条推出来的事实主宾未必同向 */}
+                <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                  <div>
+                    <div class="mb-1 text-sub text-ink-2">
+                      {S.ontology.inverseOf}
+                      <span class="ml-2 text-aux text-ink-2">
+                        {S.ontology.inverseOfHint}
+                      </span>
                     </div>
-                  )}
-                  {subPropertyOf.value && (
-                    <div>
-                      {S.ontology.linkMeansSuper(
-                        label.value.trim() || key.value || "?",
-                        nameOf(subPropertyOf.value)
-                      )}
+                    <el-select
+                      filterable
+                      class="w-full"
+                      modelValue={inverseOf.value}
+                      placeholder={S.ontology.noLink}
+                      {...{
+                        "onUpdate:modelValue": (v: string) =>
+                          (inverseOf.value = v)
+                      }}
+                    >
+                      {linkOptions(inverseOf.value).map(o => (
+                        <el-option key={o.value || "_"} value={o.value} label={o.label} />
+                      ))}
+                    </el-select>
+                  </div>
+                  <div>
+                    <div class="mb-1 text-sub text-ink-2">
+                      {S.ontology.subPropertyOf}
+                      <span class="ml-2 text-aux text-ink-2">
+                        {S.ontology.subPropertyOfHint}
+                      </span>
                     </div>
-                  )}
+                    <el-select
+                      filterable
+                      class="w-full"
+                      modelValue={subPropertyOf.value}
+                      placeholder={S.ontology.noLink}
+                      {...{
+                        "onUpdate:modelValue": (v: string) =>
+                          (subPropertyOf.value = v)
+                      }}
+                    >
+                      {linkOptions(subPropertyOf.value).map(o => (
+                        <el-option key={o.value || "_"} value={o.value} label={o.label} />
+                      ))}
+                    </el-select>
+                  </div>
                 </div>
-              )}
-              <div class="mb-1">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+                {(inverseOf.value || subPropertyOf.value) && (
+                  <div class="mt-2 space-y-1 text-aux leading-relaxed text-ink-2">
+                    {inverseOf.value && (
+                      <div>
+                        {S.ontology.linkMeansInverse(
+                          label.value.trim() || key.value || "?",
+                          nameOf(inverseOf.value)
+                        )}
+                      </div>
+                    )}
+                    {subPropertyOf.value && (
+                      <div>
+                        {S.ontology.linkMeansSuper(
+                          label.value.trim() || key.value || "?",
+                          nameOf(subPropertyOf.value)
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div class="text-aux text-ink-2">{S.ontology.axiomsHint}</div>
+                {axiomConflict.value && (
+                  <p class="text-sub text-danger">{S.ontology.axiomConflict}</p>
+                )}
+              </div>
+              <div class="form-row mb-1">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.description}
-                  <span class="ml-2 text-aux text-ink-2">
-                    {S.ontology.descriptionHint}
-                  </span>
                 </div>
                 <el-input
                   type="textarea"
@@ -720,6 +705,7 @@ export const PropertyDialog = defineComponent({
                       (description.value = v)
                   }}
                 />
+                <div class="text-aux text-ink-2">{S.ontology.descriptionHint}</div>
               </div>
             </>
           )
@@ -843,8 +829,8 @@ export const AttributeDialog = defineComponent({
           default: () => (
             <>
               {existing ? (
-                <div class="mb-3">
-                  <div class="mb-1 text-sub font-medium text-ink-2">
+                <div class="form-row mb-3">
+                  <div class="text-body font-bold text-ink">
                     {S.ontology.label}
                   </div>
                   <el-input
@@ -856,9 +842,9 @@ export const AttributeDialog = defineComponent({
                   />
                 </div>
               ) : (
-                <div class="mb-3 grid grid-cols-2 gap-4">
-                  <div>
-                    <div class="mb-1 text-sub font-medium text-ink-2">
+                <div class="mb-3 space-y-3">
+                  <div class="form-row">
+                    <div class="text-body font-bold text-ink">
                       {S.ontology.key}
                     </div>
                     <el-input
@@ -870,8 +856,8 @@ export const AttributeDialog = defineComponent({
                       }}
                     />
                   </div>
-                  <div>
-                    <div class="mb-1 text-sub font-medium text-ink-2">
+                  <div class="form-row">
+                    <div class="text-body font-bold text-ink">
                       {S.ontology.label}
                     </div>
                     <el-input
@@ -884,9 +870,9 @@ export const AttributeDialog = defineComponent({
                   </div>
                 </div>
               )}
-              <div class="mb-3 grid grid-cols-2 gap-4">
-                <div>
-                  <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="mb-3 space-y-3">
+                <div class="form-row">
+                  <div class="text-body font-bold text-ink">
                     {S.ontology.attrDatatype}
                   </div>
                   <el-select
@@ -910,11 +896,8 @@ export const AttributeDialog = defineComponent({
                     ))}
                   </el-select>
                 </div>
-                <div>
-                  <div class="mb-1 text-sub font-medium text-ink-2">
-                    {S.ontology.attrUnit}{" "}
-                    <span class="text-ink-2">({S.ontology.attrUnitHint})</span>
-                  </div>
+                <div class="form-row">
+                  <div class="text-body font-bold text-ink">{S.ontology.attrUnit}</div>
                   <el-input
                     class="w-full"
                     modelValue={unit.value ?? ""}
@@ -922,6 +905,7 @@ export const AttributeDialog = defineComponent({
                       "onUpdate:modelValue": (v: string) => (unit.value = v)
                     }}
                   />
+                  <div class="text-aux text-ink-2">{S.ontology.attrUnitHint}</div>
                 </div>
               </div>
               <div class="mb-3">
@@ -933,8 +917,8 @@ export const AttributeDialog = defineComponent({
                   }}
                 />
               </div>
-              <div class="mb-1">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-1">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.description}
                 </div>
                 <el-input
@@ -1031,8 +1015,8 @@ export const ConnectDialog = defineComponent({
         v-slots={{
           default: () => (
             <>
-              <div class="mb-3">
-                <div class="mb-1 text-sub font-medium text-ink-2">
+              <div class="form-row mb-3">
+                <div class="text-body font-bold text-ink">
                   {S.ontology.tabProperties}
                 </div>
                 <el-select
@@ -1050,19 +1034,23 @@ export const ConnectDialog = defineComponent({
                   ))}
                 </el-select>
               </div>
-              <div>
-                <div class="mb-1 text-sub font-medium text-ink-2">
-                  {S.ontology.schemaConnectAs} {props.cls.label}
+              <div class="form-row">
+                <div class="text-body font-bold text-ink">
+                  {S.ontology.schemaConnectAs}
                 </div>
-                <USegmented
-                  size="sm"
-                  value={side.value}
-                  options={[
-                    { value: "domain", label: S.ontology.domainLabel },
-                    { value: "range", label: S.ontology.rangeLabel }
-                  ]}
-                  onChange={(v: string) => (side.value = v as "domain" | "range")}
-                />
+                {/* 类名跟着控件走：标签列只有 88px，类名长了会折行 */}
+                <div class="flex items-center gap-2">
+                  <span class="text-body text-ink">{props.cls.label}</span>
+                  <USegmented
+                    size="sm"
+                    value={side.value}
+                    options={[
+                      { value: "domain", label: S.ontology.domainLabel },
+                      { value: "range", label: S.ontology.rangeLabel }
+                    ]}
+                    onChange={(v: string) => (side.value = v as "domain" | "range")}
+                  />
+                </div>
               </div>
             </>
           )

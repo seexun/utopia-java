@@ -109,8 +109,8 @@ void field;
           <p class="min-w-0 text-sub text-ink-2">{{ S.account.avatarHint }}</p>
         </div>
         <div class="space-y-4 px-5 py-4">
-          <div class="max-w-xl">
-            <div class="mb-1 text-sub font-medium text-ink-2">
+          <div class="form-row max-w-xl">
+            <div class="text-body font-bold text-ink">
               {{ S.account.displayName }}
             </div>
             <div class="flex gap-2">
@@ -124,8 +124,8 @@ void field;
               </el-button>
             </div>
           </div>
-          <div class="max-w-xl">
-            <div class="mb-1 text-sub font-medium text-ink-2">
+          <div class="form-row max-w-xl">
+            <div class="text-body font-bold text-ink">
               {{ S.account.email }}
             </div>
             <div class="text-body text-ink-2">{{ me.data.value?.email }}</div>
@@ -148,8 +148,8 @@ void field;
           </el-button>
         </div>
         <div class="space-y-3 px-5 py-4">
-          <div class="max-w-xl">
-            <div class="mb-1 text-sub font-medium text-ink-2">
+          <div class="form-row max-w-xl">
+            <div class="text-body font-bold text-ink">
               {{ S.account.currentPassword }}
             </div>
             <el-input
@@ -160,8 +160,8 @@ void field;
               autocomplete="current-password"
             />
           </div>
-          <div class="max-w-xl">
-            <div class="mb-1 text-sub font-medium text-ink-2">
+          <div class="form-row max-w-xl">
+            <div class="text-body font-bold text-ink">
               {{ S.account.newPassword }}
             </div>
             <el-input
@@ -171,6 +171,7 @@ void field;
               show-password
               autocomplete="new-password"
             />
+            <div class="text-sub text-ink-2">{{ S.account.newPasswordHint }}</div>
           </div>
         </div>
       </div>

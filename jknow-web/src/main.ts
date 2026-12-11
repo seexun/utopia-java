@@ -41,6 +41,9 @@ const i18n = createI18n({
     zh: stringsProjection(dictZh) as MessageTree
   }
 })
+// <html lang> 跟着界面语言走：样式按语言取值的唯一钩子（如左标签列宽——英文词条更宽）。
+// 切语言是整页重载（src/i18n 的 setLang），所以启动时写一次就够
+document.documentElement.lang = lang
 
 // 中文正文字体：打包进来的思源黑体可变字重（fontsource，按 unicode-range 分片、用到才下载）。
 // 各处字体栈里 "Noto Sans SC Variable" 排在首个可用的中文字体位上——之前栈里有它、包也

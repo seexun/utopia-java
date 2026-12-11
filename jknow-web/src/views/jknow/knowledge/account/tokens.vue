@@ -309,42 +309,38 @@ const snippetCandidates = computed(() => {
             >{{ snippet }}</pre
           >
         </div>
-        <!-- 表单：名字 / 范围与有效期并排 / 库搜着选 -->
-        <div v-else>
-          <div class="mb-3">
-            <div class="mb-1 text-sub font-medium text-ink-2">{{ S.account.tokenName }}</div>
+        <!-- 表单：名字 / 范围 / 过期 / 库搜着选（标签在左，一行一个字段） -->
+        <div v-else class="space-y-3">
+          <div class="form-row">
+            <div class="text-body font-bold text-ink">{{ S.account.tokenName }}</div>
             <el-input
               v-model="name"
               :placeholder="S.account.tokenNamePlaceholder"
               maxlength="64"
             />
           </div>
-          <div class="mb-3 grid grid-cols-2 gap-4">
-            <div>
-              <div class="mb-1 text-sub font-medium text-ink-2">
-                {{ S.account.tokenScope }}
-                <span class="ml-2 text-aux text-ink-2">{{ S.account.scopeHint }}</span>
-              </div>
-              <el-radio-group v-model="scope">
-                <el-radio-button value="read">{{ S.account.scopeRead }}</el-radio-button>
-                <el-radio-button value="write">{{ S.account.scopeWrite }}</el-radio-button>
-              </el-radio-group>
-            </div>
-            <div>
-              <div class="mb-1 text-sub font-medium text-ink-2">{{ S.account.tokenExpires }}</div>
-              <el-select v-model="days" class="w-full">
-                <el-option
-                  v-for="d in EXPIRY_CHOICES"
-                  :key="d"
-                  :value="d"
-                  :label="d === 0 ? S.account.expiresNever : S.account.expiresDays(d)"
-                />
-              </el-select>
-            </div>
+          <div class="form-row">
+            <div class="text-body font-bold text-ink">{{ S.account.tokenScope }}</div>
+            <el-radio-group v-model="scope">
+              <el-radio-button value="read">{{ S.account.scopeRead }}</el-radio-button>
+              <el-radio-button value="write">{{ S.account.scopeWrite }}</el-radio-button>
+            </el-radio-group>
+            <div class="text-aux text-ink-2">{{ S.account.scopeHint }}</div>
+          </div>
+          <div class="form-row">
+            <div class="text-body font-bold text-ink">{{ S.account.tokenExpires }}</div>
+            <el-select v-model="days" class="w-full">
+              <el-option
+                v-for="d in EXPIRY_CHOICES"
+                :key="d"
+                :value="d"
+                :label="d === 0 ? S.account.expiresNever : S.account.expiresDays(d)"
+              />
+            </el-select>
           </div>
           <!-- 库可以很多：搜着选。**不选就是全部**——placeholder 自己写着 allBases -->
-          <div>
-            <div class="mb-1 text-sub font-medium text-ink-2">{{ S.account.tokenKbs }}</div>
+          <div class="form-row">
+            <div class="text-body font-bold text-ink">{{ S.account.tokenKbs }}</div>
             <el-select
               multiple
               filterable
