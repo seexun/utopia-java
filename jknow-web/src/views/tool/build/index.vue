@@ -322,6 +322,9 @@ $lighterBlue: var(--color-primary);
 .container {
   position: relative;
   width: 100%;
+  /* 根节点的类名 container 撞上 Tailwind 的同名工具类（≥1536px 视口限宽 96rem）：
+     工作台在宽屏上右侧空出一截，右侧属性栏跟着内缩。这里是不限宽的整页工作台 */
+  max-width: none;
   background-color: var(--el-bg-color-overlay);
   height: calc(100vh - var(--offset-app-content));
   overflow: hidden;
