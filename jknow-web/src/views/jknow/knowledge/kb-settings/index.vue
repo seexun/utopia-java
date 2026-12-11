@@ -497,7 +497,7 @@ function resetAudit(fn: () => void) {
                 v-if="materialize"
                 class="flex flex-wrap items-center gap-2 pl-6"
               >
-                <label class="text-sub text-ink-2">{{
+                <label class="text-sub font-medium text-ink-2">{{
                   S.kbset.inferEvery
                 }}</label>
                 <el-input

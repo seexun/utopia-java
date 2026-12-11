@@ -46,8 +46,13 @@ body {
   font-family: var(--el-font-family);
 }
 
-label {
-  font-weight: 700;
+/* 元素级基线入 base 层（理由见 ruoyi.scss 的 h1–h6 同一条）：裸写会压掉模板里
+   写的字重工具类。知识页的字段标签是 <label class="… font-medium">，被这条压成
+   700，和别处 13px/500 的字段标签不是一个样 */
+@layer base {
+  label {
+    font-weight: 700;
+  }
 }
 
 html {
