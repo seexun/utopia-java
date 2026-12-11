@@ -51,7 +51,7 @@
   --el-bg-color: var(--color-card);
   --el-bg-color-page: var(--color-bg);
 
-  /* 圆角（旧 radius-ctl 8 / radius-card 12；2026-11-21 校准后走令牌 6/8） */
+  /* 圆角走令牌（2026-12-11 对齐 gvdata：控件 8px / 卡片 12px） */
   --el-border-radius-base: var(--radius-ctl);
   --el-border-radius-small: 6px;
   --el-border-radius-round: 999px;
@@ -202,7 +202,7 @@
 }
 
 /* 壳级弹层面板（库切换器/告警/用户菜单共用一副）：白底、1px line、卡片档圆角、
-   弹层阴影——对齐旧 .menu-panel（面板随 --radius-card=8px） */
+   弹层阴影——对齐旧 .menu-panel（面板随 --radius-card） */
 .shell-pop {
   border: 1px solid var(--el-border-color);
   border-radius: var(--radius-card);

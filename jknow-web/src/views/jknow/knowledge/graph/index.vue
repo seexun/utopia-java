@@ -1527,7 +1527,7 @@ const statsText = computed(() => {
                 v-for="[key, t] in types"
                 :key="key"
                 type="button"
-                class="flex items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-primary-soft"
+                class="flex items-center gap-2 rounded-ctl px-1.5 py-1.5 hover:bg-primary-soft"
                 @click="toggleHidden(key)"
               >
                 <span
@@ -1583,7 +1583,7 @@ const statsText = computed(() => {
                 v-for="ek in EDGE_KIND_ROWS"
                 :key="ek.key"
                 type="button"
-                class="flex items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-primary-soft"
+                class="flex items-center gap-2 rounded-ctl px-1.5 py-1.5 hover:bg-primary-soft"
                 @click="
                   toggleEdgeKind(ek.key);
                   sigmaRef?.refresh();

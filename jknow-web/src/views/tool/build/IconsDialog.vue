@@ -92,7 +92,7 @@ watch(key, (val: string) => {
 .icon-dialog {
   :deep() {
     .el-dialog {
-      border-radius: 8px;
+      border-radius: var(--radius-card);
       margin-bottom: 0;
       margin-top: 4vh !important;
       display: flex;

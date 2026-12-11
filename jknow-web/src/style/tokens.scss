@@ -54,9 +54,9 @@
   --cat-5: #be185d;
   --cat-6: #4d7c0f;
 
-  /* 圆角 / 阴影 / 动效 */
-  --radius-card: 8px;
-  --radius-ctl: 6px;
+  /* 圆角：gvdata 同值（卡片 12px / 控件 8px）；2026-11-21 校准曾定 8/6，2026-12-11 对齐参考系统改回。阴影 / 动效 */
+  --radius-card: 12px;
+  --radius-ctl: 8px;
   --radius-full: 999px;
   --shadow-card: 0 1px 2px rgb(15 23 42 / 6%);
   --shadow-pop: 0 8px 24px rgb(15 23 42 / 12%);

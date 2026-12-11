@@ -604,7 +604,7 @@ function setPicked(on: boolean, id?: string) {
                 v-for="q in g.items"
                 :key="q"
                 type="button"
-                class="flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-sub hover:bg-primary-soft"
+                class="flex w-full items-center gap-2 rounded-ctl px-2.5 py-[7px] text-left text-sub hover:bg-primary-soft"
                 :class="active === q && 'bg-primary-soft font-medium text-link'"
                 @click="select(q)"
               >
@@ -620,7 +620,7 @@ function setPicked(on: boolean, id?: string) {
             </template>
             <!-- 数据映射：外链（带 ⓘ 与计数），收在导航末尾 -->
             <RouterLink
-              class="flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-sub hover:bg-primary-soft"
+              class="flex w-full items-center gap-2 rounded-ctl px-2.5 py-[7px] text-sub hover:bg-primary-soft"
               :to="`/kb/${kbId}/mappings`"
             >
               <span class="truncate">{{ S.review.railMappings }}</span>
