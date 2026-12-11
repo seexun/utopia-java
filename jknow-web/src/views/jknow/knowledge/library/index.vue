@@ -490,7 +490,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               type="primary"
               @click="fileInput?.click()"
             >
-              <UploadIcon width="12" height="12" class="mr-1" />
+              <UploadIcon width="14" height="14" class="mr-1" />
               {{ S.library.upload }}
             </el-button>
           </template>

@@ -158,7 +158,7 @@ async function create() {
             type="primary"
             @click="creating = true"
           >
-            <PlusIcon width="12" height="12" class="mr-1" />
+            <PlusIcon width="14" height="14" class="mr-1" />
             {{ S.settings.kbs.newKb }}
           </el-button>
         </template>

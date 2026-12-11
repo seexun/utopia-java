@@ -146,7 +146,7 @@ const snippetCandidates = computed(() => {
       <PageHeader :title="S.account.tokensTitle" :subtitle="S.account.tokensHint">
         <template #extra>
           <el-button type="primary" @click="creating = true">
-            <PlusIcon width="12" height="12" class="mr-1" />
+            <PlusIcon width="14" height="14" class="mr-1" />
             {{ S.account.newToken }}
           </el-button>
         </template>
