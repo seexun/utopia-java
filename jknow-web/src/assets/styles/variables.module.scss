@@ -190,7 +190,8 @@ html.dark {
 
   /* SaaS-Light 形态块（sidebar-light 类接线后）在暗态的去浅底化：选中/hover 的
      primary-soft/neutral-soft 浅底片会刺破暗侧栏，html.dark+#app 补权盖回深底语言
-     （选中文字仍主色、::before 10% tint 遮罩保留换色跟随） */
+     （选中文字仍主色；选中底是下面这层 10% 主色遮罩，随 Settings 改主色——亮态是
+     sidebar.scss 平涂的 --color-primary-soft，不画这层） */
   #app .sidebar-container.sidebar-light {
     .el-menu-item:hover,
     .el-sub-menu__title:hover {
@@ -198,8 +199,19 @@ html.dark {
       color: var(--sidebar-text) !important;
     }
     .el-menu-item.is-active {
+      position: relative;
       background-color: transparent !important;
       color: var(--menu-active-text) !important;
+
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background-color: var(--current-color-light);
+        pointer-events: none;
+        z-index: 1;
+      }
     }
   }
 

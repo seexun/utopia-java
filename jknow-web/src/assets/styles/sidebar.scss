@@ -497,7 +497,7 @@
 
     /* 菜单文字对齐国内 B 端标准（用户走查"发虚不重"）：一级/组标题近实墨
        + 500 字重，子项同墨 400 靠字重分层，选中仍主题蓝。!important 压掉
-       别处给组标题的灰（#6b7280）。
+       别处给组标题的灰（#475569）。
        墨色走 --color-ink 令牌而不是写死 rgba(0,0,0)：暗色模式下侧栏容器
        仍是 theme-light，写死的黑字会压在深色底上几乎看不见（README 截图
        走查暴露——检索/问答/本体几项暗色下不可读） */
@@ -507,20 +507,11 @@
       font-weight: 500;
     }
 
+    // 选中底就是上方 SaaS-Light 块平涂的 --color-primary-soft（gvdata 同形态）。这里原先
+    // 再叠一层 10% 主色遮罩（--current-color-light），比参考系统深一档，2026-12-11 对齐
+    // gvdata 去掉；暗态的选中底是另一层，见 variables.module.scss 的 html.dark 块
     .el-menu-item.is-active {
       color: var(--color-link) !important;
-      position: relative;
-
-      &::before {
-        content: '';
-        position: absolute;
-        inset: 0;
-        // 选中遮罩随菜单项圆角走（SaaS-Light 形态下不再方角压圆角）
-        border-radius: inherit;
-        background-color: var(--current-color-light, #ecf5ff);
-        pointer-events: none;
-        z-index: 1;
-      }
     }
 
     .el-sub-menu.is-active > .el-sub-menu__title {
@@ -542,8 +533,10 @@
       color: var(--color-ink) !important;
       font-weight: 400;
 
+      // hover 与一级同取中性浅底（gvdata 同形态）：选中项是 --color-primary-soft 平涂，
+      // hover 再用 primary-soft 就与选中同色，分不出
       &:hover {
-        background-color: var(--color-primary-soft, #f0f5ff);
+        background-color: var(--color-neutral-soft, #fcfcfd);
       }
     }
   }
