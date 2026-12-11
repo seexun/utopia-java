@@ -253,7 +253,7 @@ async function toggleTheme(event?: MouseEvent): Promise<void> {
       padding: 0 8px;
       height: 100%;
       font-size: 18px;
-      // 图标与昵称同取常规文字色：亮态 #6b7280，暗态 #d0d0d0（原写死 #5a5e66，
+      // 图标与昵称同取常规文字色：亮态 #475569，暗态 #d0d0d0（原写死 #5a5e66，
       // 压暗态顶栏底 #141414 只有 2.83:1）
       color: var(--el-text-color-regular);
       vertical-align: text-bottom;

@@ -8,7 +8,7 @@
   /* ===== 项目自有 token ===== */
   --color-primary: #2563eb;
   --color-primary-hover: #1d4ed8;
-  --color-primary-soft: #eff6ff;
+  --color-primary-soft: #eff4fe;
   --color-primary-text: #1d4ed8;
   --color-primary-glow: rgb(37 99 235 / 12%);
   /* 链接 / 可点文字 / 选中态文字用的主色：亮态跟随运行时主色（App 挂载后 handleThemeStyle
@@ -21,29 +21,30 @@
   --color-accent: #06b6d4;
   --gradient-brand: linear-gradient(135deg, #2563eb, #06b6d4);
 
-  --color-success: #2ba471;
-  --color-success-soft: #eaf6f1;
-  --color-success-text: #1d7a52;
-  --color-warning: #e37318;
-  --color-warning-soft: #fcf1e8;
-  --color-warning-text: #a85410;
-  --color-danger: #d54941;
-  --color-danger-soft: #fbedec;
-  --color-danger-text: #aa3a34;
+  /* 语义三色 = gvdata 同值（Tailwind emerald/amber/red-500；2026-12-11 整套颜色对齐参考系统，
+     12-03 那批 TDesign 稳重色作废）。基色压白底不足 4:1，当字色用 -text 文字档 */
+  --color-success: #10b981;
+  --color-success-soft: #ecfdf5;
+  --color-success-text: #047857;
+  --color-warning: #f59e0b;
+  --color-warning-soft: #fffbeb;
+  --color-warning-text: #b45309;
+  --color-danger: #ef4444;
+  --color-danger-soft: #fef2f2;
+  --color-danger-text: #b91c1c;
 
-  /* 页面画布：中性浅灰（2026-12-03 用户走查「灰背景突兀」）——原 #f0f2f5 偏冷
-     （B−R=+5）贴着纯中性白的侧栏/顶栏色温不一致，边界会跳；#f2f3f5 抽掉大半
-     蓝调（B−R=+3），亮度差 12.8%→10.6% 仍保住「白卡浮起」。示意稿看不出色温差，
-     选型以 1920 宽实拍为准（.playwright-cli/canvas-ab.js） */
-  --color-bg: #f2f3f5;
+  /* 页面画布：冷调浅蓝灰，gvdata 同值（2026-12-11 用户指定背景与主题色对齐参考系统，
+     连同 border/ink 一起回 slate 色阶）。此前 2026-12-03 为贴中性白侧栏改过中性灰
+     #f2f3f5（用户走查「灰背景突兀」），本次按要求改回 */
+  --color-bg: #f6f8fb;
   /* 画布底（图谱/本体工作区）：亮比页灰亮一档、比纯卡白暗一档——夹在白卡头与
      页面灰之间层次连续，且与页面灰不同色（同色会读成"白卡开了个洞"） */
   --color-canvas: #ffffff; /* 画布底：当前与卡面同值（2026-11-25 回归纯白，方案 A）——保留独立语义位，将来上色只改此处 */
-  --color-border: #dfe3e8; /* 随画布转中性：蓝调同比例收敛（B−R 15→9），梯度序不变 */
+  --color-border: #e5eaf1; /* gvdata 同值（slate-200），随画布回冷调；梯度序不变 */
   --color-neutral-soft: #f1f5f9;
-  --color-ink: #1f2937;
-  --color-ink-2: #6b7280;
-  --color-ink-3: #9ca3af;
+  --color-ink: #0f172a;
+  --color-ink-2: #475569;
+  --color-ink-3: #94a3b8;
 
   /* 分类色板（头像/图表循环使用） */
   --cat-1: #2563eb;
@@ -71,35 +72,35 @@
   --el-color-primary-light-9: var(--color-primary-soft);
 
   --el-color-success: var(--color-success);
-  --el-color-success-light-3: #6bbf9c;
-  --el-color-success-light-5: #95d2b8;
-  --el-color-success-light-7: #bfe4d4;
-  --el-color-success-light-8: #d5ede3;
+  --el-color-success-light-3: #58cea7;
+  --el-color-success-light-5: #88dcc0;
+  --el-color-success-light-7: #b7ead9;
+  --el-color-success-light-8: #cff1e6;
   --el-color-success-light-9: var(--color-success-soft);
-  --el-color-success-dark-2: #22835a;
+  --el-color-success-dark-2: #0d9467;
 
   --el-color-warning: var(--color-warning);
-  --el-color-warning-light-3: #eb9d5d;
-  --el-color-warning-light-5: #f1b98c;
-  --el-color-warning-light-7: #f7d5ba;
-  --el-color-warning-light-8: #f9e3d1;
+  --el-color-warning-light-3: #f8bb54;
+  --el-color-warning-light-5: #facf85;
+  --el-color-warning-light-7: #fce2b6;
+  --el-color-warning-light-8: #fdecce;
   --el-color-warning-light-9: var(--color-warning-soft);
-  --el-color-warning-dark-2: #b65c13;
+  --el-color-warning-dark-2: #c47e09;
 
   --el-color-danger: var(--color-danger);
   --el-color-error: var(--color-danger);
-  --el-color-danger-light-3: #e2807a;
-  --el-color-danger-light-5: #eaa4a0;
-  --el-color-danger-light-7: #f2c8c6;
-  --el-color-danger-light-8: #f7dbd9;
+  --el-color-danger-light-3: #f47c7c;
+  --el-color-danger-light-5: #f7a2a2;
+  --el-color-danger-light-7: #fac7c7;
+  --el-color-danger-light-8: #fcdada;
   --el-color-danger-light-9: var(--color-danger-soft);
-  --el-color-danger-dark-2: #aa3a34;
-  --el-color-error-light-3: #e2807a;
-  --el-color-error-light-5: #eaa4a0;
-  --el-color-error-light-7: #f2c8c6;
-  --el-color-error-light-8: #f7dbd9;
+  --el-color-danger-dark-2: #bf3636;
+  --el-color-error-light-3: #f47c7c;
+  --el-color-error-light-5: #f7a2a2;
+  --el-color-error-light-7: #fac7c7;
+  --el-color-error-light-8: #fcdada;
   --el-color-error-light-9: var(--color-danger-soft);
-  --el-color-error-dark-2: #aa3a34;
+  --el-color-error-dark-2: #bf3636;
 
   --el-color-info: var(--color-ink-2);
   --el-color-info-light-3: #7e8896;
@@ -175,9 +176,9 @@ html.dark {
   --color-ink-3: #6b6b6b;
   --color-primary-soft: rgb(37 99 235 / 24%);
   --color-primary-glow: rgb(37 99 235 / 28%);
-  --color-success-soft: rgb(43 164 113 / 22%);
-  --color-warning-soft: rgb(227 115 24 / 22%);
-  --color-danger-soft: rgb(213 73 65 / 22%);
+  --color-success-soft: rgb(16 185 129 / 22%);
+  --color-warning-soft: rgb(245 158 11 / 22%);
+  --color-danger-soft: rgb(239 68 68 / 22%);
   /* soft 徽章的同系字（走查实证：亮值 #1d4ed8 压暗洗底仅 ~1.3:1 不可读）——
      暗档 3 值（success/warning/danger）复用本文件既有 el light-3 档原值；
      primary-text 因 light-3 #6692f1 对 soft 洗底 4.2:1 不达 4.5:1 契约，
@@ -186,7 +187,7 @@ html.dark {
   --color-link: var(--color-primary-text);
   /* 代码块凹底暗档：层序反转，比暗卡面 #212121 沉一档（亮值压暗色正文只有 1.17:1） */
   --color-code-well: #1a1a1a;
-  --color-success-text: #6bbf9c;
-  --color-warning-text: #eb9d5d;
-  --color-danger-text: #e2807a;
+  --color-success-text: #58cea7;
+  --color-warning-text: #f8bb54;
+  --color-danger-text: #f47c7c;
 }

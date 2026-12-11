@@ -420,9 +420,9 @@
 
 /* 拖拽悬停 / 检索批量命中的提亮框（文库拖放区） */
 .highlight {
-  border-color: rgba(31, 41, 55, 0.45) !important;
-  background: rgba(31, 41, 55, 0.06) !important;
-  box-shadow: 0 0 0 2px rgba(31, 41, 55, 0.12);
+  border-color: rgba(15, 23, 42, 0.45) !important;
+  background: rgba(15, 23, 42, 0.06) !important;
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.12);
 }
 
 /* ---------- 幽灵按钮（分页器的翻页键） ---------- */
@@ -590,9 +590,9 @@
 .thinking {
   background-image: linear-gradient(
     90deg,
-    rgba(31, 41, 55, 0.4) 35%,
-    rgba(31, 41, 55, 0.95) 50%,
-    rgba(31, 41, 55, 0.4) 65%
+    rgba(15, 23, 42, 0.4) 35%,
+    rgba(15, 23, 42, 0.95) 50%,
+    rgba(15, 23, 42, 0.4) 65%
   );
   background-size: 250% 100%;
   -webkit-background-clip: text;
@@ -838,7 +838,7 @@ html.dark .chat-prose code {
 }
 .chat-prose code {
   font-size: 0.85em;
-  background: rgba(31, 41, 55, 0.08);
+  background: rgba(15, 23, 42, 0.08);
   border-radius: var(--radius-ctl); /* 旧 --radius-cell = 8px */
   padding: 0.1em 0.35em;
 }
