@@ -599,14 +599,15 @@ html[data-theme="auroraGreen"] {
 
 /* ===== jknow 壳对齐垫片（2026-11-18）=====
    gvdata 的页面留白由壳的 .app-main-inner（padding:16px）提供，anivia.scss 的
-   .app-container{margin:0;padding:0} 以其为前提；jknow 壳无 .app-main-inner
-   包裹层（router-view 直出 .app-container），留白改由 .app-main 等位提供。
-   画布灰底同理：gvdata 的 .app-main 自己带 background-color: var(--color-bg)。
+   .app-container{margin:0;padding:0} 以其为前提。jknow 壳原先没有这一层（router-view
+   直出 .app-container），留白曾由 .app-main 等位提供；2026-12-11 布局检查后补上
+   .app-main-inner（见 AppMain.vue，与 gvdata 同构），留白回到它身上，本文件里自
+   gvdata 迁入的 .app-main-inner 撑满链与 pagecont 卡片模型自此命中。
+   画布灰底：gvdata 的 .app-main 自己带 background-color: var(--color-bg)。
    页根只铺到内边距以内，主区不落灰的话四周那圈 16px 露的是白底——灰画布像被
    白框裹住，侧栏与左侧面板之间也看不出灰缝（2026-12-11 用户对照参考系统） */
 .app-main {
   background-color: var(--color-bg);
-  padding: 16px;
 }
 
 /* re-assert：gvdata.scss 顶层 .text-* 与 tailwind utilities 冲突——业务语义色以后者为准（终审 I1）。

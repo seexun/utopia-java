@@ -127,8 +127,8 @@ const docDate = computed(() =>
       "
     />
     <div class="min-w-0 flex-1 overflow-y-auto overscroll-contain">
-      <!-- 靠左排，与文库列表同一个内距（px-8 py-6），铺满栏右的整个宽度 -->
-      <div class="px-8 py-6">
+      <!-- 靠左排，与文库列表同一个内距（距来源栏 / 上沿 16px），铺满栏右的整个宽度 -->
+      <div class="py-4 pl-4">
         <div v-if="detail.isPending.value" class="p-8 text-body text-ink-2">
           {{ S.doc.loading }}
         </div>

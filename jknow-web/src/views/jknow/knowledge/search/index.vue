@@ -100,110 +100,108 @@ function srcCat(documentId: string): string {
 </script>
 
 <template>
-  <div class="knowledge-page h-full overflow-y-auto p-6">
-    <div class="mx-auto max-w-3xl">
-      <!-- 页头（PageHeader 自 gvdata 零改写迁入）：22/800 标题；库名副题已撤
-           （左下角库切换器常驻显示，用户走查）。检索页的唯一主行动是查询卡里
-           的提交按钮，页头不放 extra -->
-      <PageHeader :title="S.nav.search" />
+  <div class="knowledge-page h-full overflow-y-auto overscroll-contain">
+    <!-- 页头（PageHeader 自 gvdata 零改写迁入）：22/800 标题；库名副题已撤
+         （左下角库切换器常驻显示，用户走查）。检索页的唯一主行动是查询卡里
+         的提交按钮，页头不放 extra -->
+    <PageHeader :title="S.nav.search" />
 
-      <div class="flex flex-col gap-4">
-        <!-- 查询卡：大号输入 + 主行动（每页唯一）。focus 光晕由全局主题层提供
-             （theme.scss：.el-input__wrapper.is-focus → --color-primary-glow） -->
-        <div class="card query-card">
-          <el-input
-            v-model="input"
-            size="large"
-            class="flex-1"
-            :placeholder="S.search.placeholder"
-            clearable
-            @keydown.enter.prevent="submit"
-          >
-            <template #prefix>
-              <SearchIcon class="text-ink-3" />
-            </template>
-          </el-input>
-          <el-button
-            type="primary"
-            size="large"
-            :disabled="!input.trim()"
-            @click="submit"
-          >
-            {{ S.search.button }}
-          </el-button>
-        </div>
-
-        <!-- 一次都还没搜、而库里本来就没东西：与其等他敲一个词再回"没有结果"，
-             不如现在就说下一步（#313 语义原样，形态升为 anivia 空态卡） -->
-        <div v-if="!query && step" class="card state-card">
-          <CompassIcon class="state-icon" />
-          <p class="state-line">{{ step.line }}</p>
-          <RouterLink
-            v-if="step.action"
-            class="link-inline"
-            :to="step.action.to"
-          >
-            {{ step.action.label }}
-          </RouterLink>
-        </div>
-
-        <!-- 三态（加载/错误/空）：独立 v-if，语义与重造前一致 -->
-        <div v-if="results.isFetching.value" class="card state-card">
-          <Spinner :label="S.search.searching" />
-        </div>
-        <div v-if="results.isError.value" class="card state-card is-error">
-          <CircleAlertIcon class="state-icon" />
-          <p class="state-line">{{ String(results.error.value) }}</p>
-        </div>
-        <div
-          v-if="results.data.value && results.data.value.results.length === 0"
-          class="card state-card"
+    <div class="flex flex-col gap-4">
+      <!-- 查询卡：大号输入 + 主行动（每页唯一）。focus 光晕由全局主题层提供
+           （theme.scss：.el-input__wrapper.is-focus → --color-primary-glow） -->
+      <div class="card query-card">
+        <el-input
+          v-model="input"
+          size="large"
+          class="max-w-2xl flex-1"
+          :placeholder="S.search.placeholder"
+          clearable
+          @keydown.enter.prevent="submit"
         >
-          <el-empty :description="S.search.noResults" :image-size="72" />
-        </div>
+          <template #prefix>
+            <SearchIcon class="text-ink-3" />
+          </template>
+        </el-input>
+        <el-button
+          type="primary"
+          size="large"
+          :disabled="!input.trim()"
+          @click="submit"
+        >
+          {{ S.search.button }}
+        </el-button>
+      </div>
 
-        <!-- 结果卡：整卡可点进分块（跳转语义原样：/doc/:document_id?chunk=:id）。
-             头行 = 来源徽章（--cat-N 轮转色点，同文档同色）+ 文档名（ink 标题阶）
-             + 段位徽章（primary-soft 底/primary-text 字，悬停有全称提示） -->
+      <!-- 一次都还没搜、而库里本来就没东西：与其等他敲一个词再回"没有结果"，
+           不如现在就说下一步（#313 语义原样，形态升为 anivia 空态卡） -->
+      <div v-if="!query && step" class="card state-card">
+        <CompassIcon class="state-icon" />
+        <p class="state-line">{{ step.line }}</p>
         <RouterLink
-          v-for="r in paged.rows"
-          :key="r.id"
-          :to="{
-            path: `/kb/${kbId}/doc/${r.document_id}`,
-            query: { chunk: r.id }
-          }"
-          class="card result-card"
+          v-if="step.action"
+          class="link-inline"
+          :to="step.action.to"
         >
-          <div class="result-head">
-            <span class="src-dot" :class="srcCat(r.document_id)" />
-            <span class="result-title">{{ r.filename }}</span>
-            <span
-              class="badge-soft badge-soft-primary result-chunk"
-              :title="S.search.chunkOf(r.filename, r.seq + 1)"
-            >
-              #{{ r.seq + 1 }}
-            </span>
-          </div>
-          <p class="result-quote">
-            <template v-for="(seg, i) in highlightSegments(r.text, hitTerms)" :key="i">
-              <mark v-if="seg.hit">{{ seg.text }}</mark>
-              <template v-else>{{ seg.text }}</template>
-            </template>
-          </p>
+          {{ step.action.label }}
         </RouterLink>
+      </div>
 
-        <!-- 分页（table-style 分页条形态）：page 仍是 0 基，此处映射成 el 的
-             1 基；换词归零与页号钳制（watch + paged.safe）语义原样 -->
-        <div v-if="rows.length > RESULT_PAGE" class="pager-row">
-          <el-pagination
-            background
-            layout="total, prev, pager, next"
-            :total="rows.length"
-            :page-size="RESULT_PAGE"
-            :current-page="paged.safe + 1"
-            @current-change="(p: number) => (page = p - 1)"
-          />
+      <!-- 三态（加载/错误/空）：独立 v-if，语义与重造前一致 -->
+      <div v-if="results.isFetching.value" class="card state-card">
+        <Spinner :label="S.search.searching" />
+      </div>
+      <div v-if="results.isError.value" class="card state-card is-error">
+        <CircleAlertIcon class="state-icon" />
+        <p class="state-line">{{ String(results.error.value) }}</p>
+      </div>
+      <div
+        v-if="results.data.value && results.data.value.results.length === 0"
+        class="card state-card"
+      >
+        <el-empty :description="S.search.noResults" :image-size="72" />
+      </div>
+
+      <!-- 结果卡：整卡可点进分块（跳转语义原样：/doc/:document_id?chunk=:id）。
+           头行 = 来源徽章（--cat-N 轮转色点，同文档同色）+ 文档名（ink 标题阶）
+           + 段位徽章（primary-soft 底/primary-text 字，悬停有全称提示） -->
+      <RouterLink
+        v-for="r in paged.rows"
+        :key="r.id"
+        :to="{
+          path: `/kb/${kbId}/doc/${r.document_id}`,
+          query: { chunk: r.id }
+        }"
+        class="card result-card"
+      >
+        <div class="result-head">
+          <span class="src-dot" :class="srcCat(r.document_id)" />
+          <span class="result-title">{{ r.filename }}</span>
+          <span
+            class="badge-soft badge-soft-primary result-chunk"
+            :title="S.search.chunkOf(r.filename, r.seq + 1)"
+          >
+            #{{ r.seq + 1 }}
+          </span>
         </div>
+        <p class="result-quote">
+          <template v-for="(seg, i) in highlightSegments(r.text, hitTerms)" :key="i">
+            <mark v-if="seg.hit">{{ seg.text }}</mark>
+            <template v-else>{{ seg.text }}</template>
+          </template>
+        </p>
+      </RouterLink>
+
+      <!-- 分页（table-style 分页条形态）：page 仍是 0 基，此处映射成 el 的
+           1 基；换词归零与页号钳制（watch + paged.safe）语义原样 -->
+      <div v-if="rows.length > RESULT_PAGE" class="pager-row">
+        <el-pagination
+          background
+          layout="total, prev, pager, next"
+          :total="rows.length"
+          :page-size="RESULT_PAGE"
+          :current-page="paged.safe + 1"
+          @current-change="(p: number) => (page = p - 1)"
+        />
       </div>
     </div>
   </div>

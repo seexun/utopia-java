@@ -648,7 +648,7 @@ const composerSendDisabled = computed(
         </el-button>
       </div>
     </div>
-    <div v-else class="utopia-page-scope flex h-full flex-col p-6">
+    <div v-else class="utopia-page-scope flex h-full flex-col">
       <!-- 页头（reskin-b3 六要素之一）：标题=对话、副题=库名；本页唯一主行动是
            左栏的「新对话」，页头不放 extra（检索/图谱页同口径） -->
       <!-- 库名副题已撤：左下角库切换器常驻显示当前库名（用户走查） -->

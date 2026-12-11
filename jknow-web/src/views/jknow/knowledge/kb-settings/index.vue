@@ -307,7 +307,7 @@ function resetAudit(fn: () => void) {
 </script>
 
 <template>
-  <div class="knowledge-page h-full overflow-y-auto overscroll-contain px-8 py-6">
+  <div class="knowledge-page h-full overflow-y-auto overscroll-contain">
     <!-- 2026-12-11 布局重排（用户走查：与整体风格不搭）：两栏——左=分节导航卡，
          右=选中节（审查页同构）；整页单列滚动（检索/文库/审查同款根）。section ref
          仍是分节的唯一事实源——四节内容、成员/台账查询的 enabled 闸、弹窗接线

@@ -473,7 +473,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
     <!-- 文档区（视图切换时滚动条出没不再引起水平抖动）；它同时是拖放区——
          真反馈是 dragging 时的 highlight，常态下指针经过亮一下边框 -->
     <div
-      class="min-w-0 flex-1 overflow-y-auto overscroll-contain px-8 py-6 [scrollbar-gutter:stable]"
+      class="min-w-0 flex-1 overflow-y-auto overscroll-contain py-4 pl-4 [scrollbar-gutter:stable]"
       @dragover.prevent="canUpload && (dragging = true)"
       @dragleave="dragging = false"
       @drop="onDrop"

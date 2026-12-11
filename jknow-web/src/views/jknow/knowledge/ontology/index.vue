@@ -318,7 +318,7 @@ function afterOntologyChange(created?: {
 </script>
 
 <template>
-  <div class="knowledge-page flex h-full flex-col p-6">
+  <div class="knowledge-page flex h-full flex-col">
     <div class="flex min-h-0 flex-1 gap-4">
       <!-- 左栏清单卡（reskin-b3）：卡头标题行 + filter + 两小节 + 底部入口。
            页头合一（2026-11-24）：标题=本体、kb chip=库名收进卡头首行（单 h1
