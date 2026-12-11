@@ -252,6 +252,32 @@
 .app-main-inner [class*="pagecont-bottoms"] .pagination-container {
   flex-shrink: 0;
 }
+/* 工具栏行与表格的间距：若依的 .mb8 是 8px，示例系统工具栏下留 12px（.mb15） */
+.app-main-inner .pagecont-bottom > .mb8 {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+/* 左树 + 右内容的自定义壳（用户管理）：它自己定的是横向排布，上面的纵向撑满链
+   （.app-main-inner > .app-container）特异性更高，不改回来树会叠在表格上面。
+   右内容层跟着内容区走：灰底 + 16px 留白 + 纵向弹性，搜索卡 / 表格卡与其它列表页同款 */
+.app-main-inner > .app-container.tree-sidebar-manage-wrap {
+  flex-direction: row;
+}
+.app-main-inner .tree-sidebar-content {
+  display: flex;
+  flex-direction: column;
+
+  .content-inner {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 16px;
+    overflow-y: auto;
+    background-color: var(--color-bg);
+  }
+}
 
 /* ===== 表格为弹性滚动区 =====
    视口充足时表格伸展（无滚动条）；视口偏矮时表格收缩、由表体内部滚动，
