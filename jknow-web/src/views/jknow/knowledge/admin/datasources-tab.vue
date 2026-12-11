@@ -166,11 +166,10 @@ const grantable = computed(() =>
       </p>
       <el-button
         type="primary"
-        size="small"
         class="shrink-0"
         @click="creating = true"
       >
-        <Icon icon="lucide:plus" width="12" height="12" class="mr-1" />
+        <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
         {{ S.settings.datasources.add }}
       </el-button>
     </div>
@@ -369,7 +368,6 @@ const grantable = computed(() =>
       <template #footer>
         <div class="foot-danger">
           <el-button
-            size="small"
             :disabled="!filled || probing"
             @click="probeConn"
           >
@@ -380,12 +378,11 @@ const grantable = computed(() =>
             }}
           </el-button>
         </div>
-        <el-button size="small" @click="creating = false">{{
+        <el-button @click="creating = false">{{
           S.members.cancel
         }}</el-button>
         <el-button
           type="primary"
-          size="small"
           :disabled="!ready || creatingBusy"
           @click="create"
         >
@@ -459,7 +456,7 @@ const grantable = computed(() =>
         </div>
       </template>
       <template #footer>
-        <el-button size="small" type="primary" @click="grantsFor = null">
+        <el-button type="primary" @click="grantsFor = null">
           {{ S.ui.close }}
         </el-button>
       </template>

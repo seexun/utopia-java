@@ -625,32 +625,30 @@ function rowSourceIcon(row: SourceDoc): Component | null {
             <div class="ml-auto flex shrink-0 items-center gap-2">
               <!-- 摄入接口指南（M3，对照旧仓 Library.tsx:1011-1022）：custom 拉取 /
                   api·statements 推送的集成文档随手可达（新标签打开 /docs/ingest）；
-                  样式取 kit UIconButton 的 ghost 图标钮几何（原版 buttonLike ghost sm） -->
+                  图标钮与同一行里的按钮同高（32px） -->
               <RouterLink
                 v-if="selectedSource.kind === 'custom' || isPushSource(selectedSource)"
                 to="/docs/ingest"
                 target="_blank"
-                class="inline-flex h-7 w-7 items-center justify-center rounded-ctl text-ink-2 transition-colors hover:bg-fill hover:text-ink"
+                class="inline-flex h-8 w-8 items-center justify-center rounded-ctl text-ink-2 transition-colors hover:bg-fill hover:text-ink"
                 :title="S.library.ingestGuideTitle"
               >
-                <BookOpenIcon width="12" height="12" />
+                <BookOpenIcon width="14" height="14" />
               </RouterLink>
               <!-- 清理缺失（M4，对照旧仓 Library.tsx:1023-1029）：同步后源里消失的
                   文档在这里批量移出。写动作：随本文件权限闸纪律只给非 viewer -->
               <el-button
                 v-if="canWrite && selectedSource.missing_count > 0"
-                size="small"
                 @click="cleaning = true"
               >
                 {{ S.library.cleanupMissing(selectedSource.missing_count) }}
               </el-button>
               <el-button
                 v-if="isSyncingSource(selectedSource)"
-                size="small"
                 :type="showHistory ? 'primary' : 'default'"
                 @click="showHistory = !showHistory"
               >
-                <HistoryIcon width="11" height="11" class="mr-1" />
+                <HistoryIcon width="14" height="14" class="mr-1" />
                 {{ S.library.syncHistory }}
               </el-button>
               <!-- 立即同步（M5，对照旧仓 Library.tsx:1041-1049）：拉取型手动触发；
@@ -658,13 +656,12 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                   写动作：随本文件权限闸纪律只给非 viewer -->
               <el-button
                 v-if="canWrite && SYNCING_KINDS.has(selectedSource.kind)"
-                size="small"
                 :disabled="sourceBusy || syncNow.isPending.value"
                 @click="syncNow.mutate(selectedSource.id)"
               >
                 <RefreshCwIcon
-                  width="11"
-                  height="11"
+                  width="14"
+                  height="14"
                   class="mr-1"
                   :class="sourceBusy ? 'animate-spin' : ''"
                 />
@@ -675,7 +672,6 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                   轮换）：随本文件权限闸纪律只给非 viewer -->
               <el-button
                 v-if="canWrite && isPushSource(selectedSource)"
-                size="small"
                 @click="
                   tokenTarget = {
                     id: selectedSource.id,
@@ -683,7 +679,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                   }
                 "
               >
-                <KeyRoundIcon width="11" height="11" class="mr-1" />
+                <KeyRoundIcon width="14" height="14" class="mr-1" />
                 {{ S.library.viewToken }}
               </el-button>
               <!-- 来源级重新抽取（M7，对照旧仓 Library.tsx:1058-1067）：有文档且
@@ -695,21 +691,19 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                     selectedSource.doc_count > 0 &&
                     selectedSource.config?.extract !== false
                 "
-                size="small"
                 @click="reExtracting = true"
               >
-                <WaypointsIcon width="11" height="11" class="mr-1" />
+                <WaypointsIcon width="14" height="14" class="mr-1" />
                 {{ S.library.reExtractSource }}
               </el-button>
               <!-- 来源设置（遗留 3 收口，对照旧仓状态条的 Settings 图标钮）：
                   编辑是写动作，随新壳 W2 权限闸纪律只给非 viewer -->
               <el-button
                 v-if="canWrite"
-                size="small"
                 :title="S.library.sourceSettings"
                 @click="editingSource = true"
               >
-                <SettingsIcon width="12" height="12" />
+                <SettingsIcon width="14" height="14" />
               </el-button>
             </div>
           </div>
@@ -811,7 +805,6 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                 v-if="selection !== 'deleted'"
                 v-model="graphFilter"
                 class="lib-graph-filter"
-                size="small"
                 :placeholder="S.library.anyStatus"
               >
                 <el-option value="" :label="S.library.anyStatus" />
@@ -828,11 +821,10 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                   点了什么都不会发生的按钮。数字写在按钮上，点之前就知道会动几篇 -->
               <el-button
                 v-if="(docs.data.value?.failed ?? 0) > 0 && canUpload"
-                size="small"
                 :disabled="retryFailed.isPending.value"
                 @click="retryFailed.mutate()"
               >
-                <RefreshCwIcon width="12" height="12" class="mr-1" />
+                <RefreshCwIcon width="14" height="14" class="mr-1" />
                 {{ S.library.retryFailed(docs.data.value!.failed) }}
               </el-button>
               <!-- 全库重建：清算语义，仅 KB admin；放在 All documents 视图。
@@ -840,10 +832,9 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                   真正动手的按钮——工具栏上常驻一块红，看久了就不红了 -->
               <el-button
                 v-if="selection === 'all' && isKbAdmin"
-                size="small"
                 @click="rebuilding = true"
               >
-                <RefreshCwIcon width="12" height="12" class="mr-1" />
+                <RefreshCwIcon width="14" height="14" class="mr-1" />
                 {{ S.library.rebuild }}
               </el-button>
             </div>

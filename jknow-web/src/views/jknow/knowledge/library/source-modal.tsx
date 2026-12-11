@@ -541,12 +541,11 @@ export const SourceModal = defineComponent({
             ),
             footer: () => (
               <>
-                <el-button size="small" onClick={() => props.onDone()}>
+                <el-button onClick={() => props.onDone()}>
                   {(S.library.cancel as string)}
                 </el-button>
                 <el-button
                   type="primary"
-                  size="small"
                   disabled={!valid.value || create.isPending.value}
                   onClick={() => create.mutate()}
                 >
@@ -659,19 +658,18 @@ export const SourceTokenModal = defineComponent({
           footer: () => (
             <>
               <el-button
-                size="small"
                 class="flex items-center gap-2"
                 disabled={rotate.isPending.value || tokenQuery.isPending.value}
                 onClick={() => rotate.mutate()}
               >
                 <RefreshCwIcon
-                  width="11"
-                  height="11"
+                  width="14"
+                  height="14"
                   class={rotate.isPending.value ? "animate-spin" : ""}
                 />
                 {token.value ? S.library.rotateToken : S.library.generateToken}
               </el-button>
-              <el-button type="primary" size="small" onClick={() => props.onClose()}>
+              <el-button type="primary" onClick={() => props.onClose()}>
                 {(S.library.close as string)}
               </el-button>
             </>

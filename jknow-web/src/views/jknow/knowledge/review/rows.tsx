@@ -202,7 +202,6 @@ export const DuplicateCard = defineComponent({
             <>
               {/* 理由框（0026）：可不写；写了就跟着决定进台账，下一次先例带着它 */}
               <el-input
-                size="small"
                 style="width: 14rem"
                 placeholder={S.review.rationalePlaceholder}
                 modelValue={why.value}
@@ -213,14 +212,12 @@ export const DuplicateCard = defineComponent({
               />
               <el-button
                 type="primary"
-                size="small"
                 disabled={props.busy || props.locked}
                 onClick={() => emit("decide", "merge", why.value)}
               >
                 {S.review.merge}
               </el-button>
               <el-button
-                size="small"
                 disabled={props.busy || props.locked}
                 onClick={() => emit("decide", "keep", why.value)}
               >
@@ -320,7 +317,6 @@ export const PendingFactRow = defineComponent({
               <>
                 <el-button
                   type="primary"
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("confirm")}
                 >
@@ -329,7 +325,6 @@ export const PendingFactRow = defineComponent({
                 <el-button
                   type="danger"
                   plain
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("reject")}
                 >
@@ -409,7 +404,6 @@ export const FactRow = defineComponent({
             <>
               <el-button
                 type="primary"
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("confirm")}
               >
@@ -418,7 +412,6 @@ export const FactRow = defineComponent({
               <el-button
                 type="danger"
                 plain
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("reject")}
               >
@@ -478,7 +471,6 @@ export const UnconfirmedRow = defineComponent({
           {props.canDecide && (
             <>
               <el-input
-                size="small"
                 class="close-at"
                 placeholder={S.review.closeAtPlaceholder}
                 modelValue={closeAt.value}
@@ -487,7 +479,6 @@ export const UnconfirmedRow = defineComponent({
                 }}
               />
               <el-button
-                size="small"
                 disabled={props.busy || !closeParsed.value}
                 onClick={() =>
                   closeParsed.value &&
@@ -505,7 +496,6 @@ export const UnconfirmedRow = defineComponent({
               <el-button
                 type="danger"
                 plain
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("reject")}
               >
@@ -568,7 +558,6 @@ export const ConflictRow = defineComponent({
           {props.canDecide && (
             <>
               <el-button
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("resolve", "keep")}
               >
@@ -576,7 +565,6 @@ export const ConflictRow = defineComponent({
               </el-button>
               {needsDate && (
                 <el-input
-                  size="small"
                   class="close-at"
                   placeholder={S.review.closeAtPlaceholder}
                   modelValue={closeAt.value}
@@ -587,7 +575,6 @@ export const ConflictRow = defineComponent({
               )}
               <el-button
                 type="primary"
-                size="small"
                 disabled={props.busy || (needsDate && !closeParsed.value)}
                 onClick={() =>
                   emit(
@@ -605,7 +592,6 @@ export const ConflictRow = defineComponent({
               <el-button
                 type="danger"
                 plain
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("resolve", "reject_new")}
               >
@@ -701,7 +687,6 @@ export const DefectRow = defineComponent({
           {props.canDecide && (
             <>
               <el-button
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("decide", "accepted")}
               >
@@ -709,7 +694,6 @@ export const DefectRow = defineComponent({
               </el-button>
               <el-button
                 type="primary"
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("decide", "fixed")}
               >
@@ -839,7 +823,6 @@ export const AlignmentPhraseRow = defineComponent({
             <>
               <el-select
                 filterable
-                size="small"
                 style="width: 14rem"
                 modelValue={property.value}
                 {...{
@@ -896,7 +879,6 @@ export const AlignmentPhraseRow = defineComponent({
                 </>
               )}
               <el-button
-                size="small"
                 disabled={props.busy || unread.value}
                 {...{
                   title: unread.value
@@ -967,14 +949,12 @@ export const AlignmentRuleRow = defineComponent({
             {props.canDecide && (
               <>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("decide", true)}
                 >
                   {S.review.alignmentApprove}
                 </el-button>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("decide", false)}
                 >
@@ -1039,7 +1019,6 @@ export const AlignmentKindWordRow = defineComponent({
             <>
               <el-select
                 filterable
-                size="small"
                 style="width: 14rem"
                 modelValue={cls.value}
                 {...{ "onUpdate:modelValue": (v: string) => (cls.value = v) }}
@@ -1050,7 +1029,6 @@ export const AlignmentKindWordRow = defineComponent({
                 ))}
               </el-select>
               <el-button
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("decide", cls.value || null)}
               >
@@ -1116,14 +1094,12 @@ export const ErrataRow = defineComponent({
           {props.canDecide && (
             <>
               <el-button
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("decide", true)}
               >
                 {S.review.errataApprove}
               </el-button>
               <el-button
-                size="small"
                 disabled={props.busy}
                 onClick={() => emit("decide", false)}
               >
@@ -1215,7 +1191,6 @@ export const ViolationRow = defineComponent({
                 <span class="min-w-0 flex-1 text-sub text-ink-2">{f.text}</span>
                 {!single && props.canDecide && (
                   <el-button
-                    size="small"
                     class="shrink-0"
                     disabled={props.busy}
                     {...{ title: S.review.retractThisHint }}
@@ -1233,14 +1208,12 @@ export const ViolationRow = defineComponent({
             {props.canDecide && (
               <>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("decide", "accepted")}
                 >
                   {S.review.acceptBoth(facts.length)}
                 </el-button>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("decide", "axiom_relaxed")}
                 >
@@ -1249,7 +1222,6 @@ export const ViolationRow = defineComponent({
                 {single && (
                   <el-button
                     type="primary"
-                    size="small"
                     disabled={props.busy}
                     onClick={() =>
                       emit("decide", "fact_retracted", { factId: v.left_fact })
@@ -1330,7 +1302,6 @@ const ContradictionRow = defineComponent({
               <>
                 {/* 不用日期选择器：它逼人给出一个日，而「那年结束的」正是这里常见的答案 */}
                 <el-input
-                  size="small"
                   class="close-at"
                   placeholder={S.review.closeAtPlaceholder}
                   modelValue={closeAt.value}
@@ -1342,7 +1313,6 @@ const ContradictionRow = defineComponent({
                 />
                 <el-button
                   type="primary"
-                  size="small"
                   disabled={props.busy || !parsed}
                   onClick={() => {
                     if (parsed)
@@ -1355,28 +1325,24 @@ const ContradictionRow = defineComponent({
                   {S.review.closeAssertion}
                 </el-button>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("decide", "fact_retracted")}
                 >
                   {S.review.retractAssertion}
                 </el-button>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("duplicates")}
                 >
                   {S.review.seeDuplicates}
                 </el-button>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("ontology")}
                 >
                   {S.review.openOntology}
                 </el-button>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("decide", "accepted")}
                 >
@@ -1522,7 +1488,6 @@ export const AgentRow = defineComponent({
             {props.canDecide &&
               (d.status === "proposed" || d.status === "applied") && (
                 <el-input
-                  size="small"
                   style="width: 14rem"
                   placeholder={S.review.rationalePlaceholder}
                   modelValue={why.value}
@@ -1533,7 +1498,6 @@ export const AgentRow = defineComponent({
             {props.canDecide && d.status === "proposed" && (
               <>
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("answer", "keep", why.value)}
                 >
@@ -1541,7 +1505,6 @@ export const AgentRow = defineComponent({
                 </el-button>
                 <el-button
                   type="primary"
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("answer", "merge", why.value)}
                 >
@@ -1553,7 +1516,6 @@ export const AgentRow = defineComponent({
               d.status === "applied" &&
               d.action === "merge" && (
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("answer", "revert", why.value)}
                 >
@@ -1564,7 +1526,6 @@ export const AgentRow = defineComponent({
               d.status === "applied" &&
               d.action === "keep" && (
                 <el-button
-                  size="small"
                   disabled={props.busy}
                   onClick={() => emit("answer", "merge", why.value)}
                 >
@@ -1611,7 +1572,6 @@ export const MergeRow = defineComponent({
         ) : (
           props.canDecide && (
             <el-button
-              size="small"
               class="shrink-0"
               disabled={props.busy}
               onClick={() => emit("revert")}

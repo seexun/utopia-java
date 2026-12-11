@@ -718,13 +718,11 @@ function afterOntologyChange(created?: {
             <!-- 连接 / 新建关系（W2）：连完跳到那条关系，域/值域改没改一眼可见 -->
             <div v-if="canEdit" class="mt-3 flex items-center gap-2">
               <el-button
-                size="small"
                 @click="edit = { kind: 'connect', cls: selectedClass }"
               >
                 {{ S.ontology.connectOpen }}
               </el-button>
               <el-button
-                size="small"
                 @click="
                   edit = {
                     kind: 'property',
@@ -742,7 +740,6 @@ function afterOntologyChange(created?: {
             <el-button
               v-if="canEdit"
               class="mt-3"
-              size="small"
               @click="
                 edit = {
                   kind: 'attribute',

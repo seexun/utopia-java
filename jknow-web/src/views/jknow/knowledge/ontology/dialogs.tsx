@@ -171,7 +171,6 @@ export const ClassDialog = defineComponent({
           danger: () =>
             remove.value ? (
               <el-button
-                size="small"
                 disabled={remove.value.disabled || busy.value}
                 {...{ title: remove.value.title }}
                 onClick={remove.value.onClick}
@@ -488,7 +487,6 @@ export const PropertyDialog = defineComponent({
           danger: () =>
             remove ? (
               <el-button
-                size="small"
                 disabled={remove.disabled || busy.value}
                 {...{ title: remove.title }}
                 onClick={remove.onClick}
@@ -835,7 +833,6 @@ export const AttributeDialog = defineComponent({
           danger: () =>
             remove ? (
               <el-button
-                size="small"
                 disabled={remove.disabled || busy.value}
                 {...{ title: remove.title }}
                 onClick={remove.onClick}

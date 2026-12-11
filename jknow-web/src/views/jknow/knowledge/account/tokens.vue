@@ -220,7 +220,7 @@ const snippetCandidates = computed(() => {
                 <el-button
                   v-else-if="armed === t.id"
                   type="danger"
-                  size="small"
+                  link
                   :disabled="revoke.isPending.value"
                   @click="revoke.mutate(t.id)"
                   @blur="armed = null"
@@ -229,7 +229,8 @@ const snippetCandidates = computed(() => {
                 </el-button>
                 <el-button
                   v-else
-                  size="small"
+                  type="primary"
+                  link
                   :disabled="revoke.isPending.value"
                   @click="armed = t.id"
                 >
@@ -264,14 +265,24 @@ const snippetCandidates = computed(() => {
             >
               {{ issued.token }}
             </code>
-            <el-button size="small" @click="copy(issued.token)">
-              <CheckIcon v-if="copyDone" width="12" height="12" class="mr-1" />
-              <CopyIcon v-else width="12" height="12" class="mr-1" />
+            <el-button @click="copy(issued.token)">
+              <CheckIcon v-if="copyDone" width="14" height="14" class="mr-1" />
+              <CopyIcon v-else width="14" height="14" class="mr-1" />
               {{ copyDone ? S.account.copied : S.account.copy }}
             </el-button>
           </div>
-          <div class="mt-6 flex flex-wrap items-baseline justify-between gap-3">
-            <div class="text-body font-medium text-ink">{{ S.account.mcpTitle }}</div>
+          <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <!-- 复制挨着标题（文字链）：原先浮在代码块右上角，按钮回到默认尺寸后会盖住头两行 -->
+            <div class="flex items-center gap-2">
+              <span class="text-body font-medium text-ink">{{
+                S.account.mcpTitle
+              }}</span>
+              <el-button link type="primary" @click="copy(snippet)">
+                <CheckIcon v-if="copyDone" width="14" height="14" class="mr-1" />
+                <CopyIcon v-else width="14" height="14" class="mr-1" />
+                {{ copyDone ? S.account.copied : S.account.copy }}
+              </el-button>
+            </div>
             <span
               v-if="snippetCandidates.length > 1"
               class="flex items-center gap-2 text-sub text-ink-2"
@@ -293,19 +304,10 @@ const snippetCandidates = computed(() => {
             </span>
           </div>
           <p class="mt-1 text-sub text-ink-2">{{ S.account.mcpHint }}</p>
-          <div class="relative mt-2">
-            <pre
-              class="overflow-x-auto overscroll-contain rounded-card bg-fill px-3 py-2 font-mono text-sub text-ink-2"
-              >{{ snippet }}</pre
-            >
-            <div class="absolute right-1.5 top-1.5">
-              <el-button size="small" @click="copy(snippet)">
-                <CheckIcon v-if="copyDone" width="12" height="12" class="mr-1" />
-                <CopyIcon v-else width="12" height="12" class="mr-1" />
-                {{ copyDone ? S.account.copied : S.account.copy }}
-              </el-button>
-            </div>
-          </div>
+          <pre
+            class="mt-2 overflow-x-auto overscroll-contain rounded-card bg-fill px-3 py-2 font-mono text-sub text-ink-2"
+            >{{ snippet }}</pre
+          >
         </div>
         <!-- 表单：名字 / 范围与有效期并排 / 库搜着选 -->
         <div v-else>
@@ -359,15 +361,14 @@ const snippetCandidates = computed(() => {
       </template>
       <template #footer>
         <template v-if="issued">
-          <el-button type="primary" size="small" @click="close">
+          <el-button type="primary" @click="close">
             {{ S.account.tokenDone }}
           </el-button>
         </template>
         <template v-else>
-          <el-button size="small" @click="close">{{ S.account.cancel }}</el-button>
+          <el-button @click="close">{{ S.account.cancel }}</el-button>
           <el-button
             type="primary"
-            size="small"
             :disabled="!name.trim() || issuing"
             @click="issue.mutate()"
           >

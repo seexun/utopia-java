@@ -131,7 +131,7 @@ const AssistantTurn = defineComponent({
                 />
               )}
               {props.showRetry && (
-                <el-button size="small" onClick={() => emit("retry")}>
+                <el-button type="primary" link onClick={() => emit("retry")}>
                   <RotateCcwIcon width={12} height={12} class="mr-1" />
                   {S.ask.retryQuestion}
                 </el-button>

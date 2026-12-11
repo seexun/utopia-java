@@ -717,13 +717,11 @@ function setPicked(on: boolean, id?: string) {
                 <!-- 一批一句理由（0026）：这一批为什么一起这么定 -->
                 <el-input
                   v-model="batchWhy"
-                  size="small"
                   style="width: 11rem"
                   :placeholder="S.review.rationalePlaceholder"
                   :disabled="batch.isPending.value"
                 />
                 <el-button
-                  size="small"
                   :disabled="batch.isPending.value"
                   @click="batch.mutate({ ids: [...picked], action: 'keep', rationale: batchWhy })"
                 >
@@ -731,7 +729,6 @@ function setPicked(on: boolean, id?: string) {
                 </el-button>
                 <el-button
                   type="primary"
-                  size="small"
                   :disabled="batch.isPending.value"
                   @click="batch.mutate({ ids: [...picked], action: 'merge', rationale: batchWhy })"
                 >
@@ -922,7 +919,6 @@ function setPicked(on: boolean, id?: string) {
           <div class="space-y-3">
             <div class="flex items-center gap-3">
               <el-button
-                size="small"
                 :disabled="runCheck.isPending.value"
                 @click="runCheck.mutate()"
               >

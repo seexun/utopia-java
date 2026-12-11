@@ -308,7 +308,7 @@ export const SourceEditModal = defineComponent({
                 <div class="flex items-center justify-between gap-3">
                   <span class="text-aux text-ink-2">{S.library.deleteSourceHint}</span>
                   {/* 这里只打开确认框，红色在确认框里（旧仓注释原话） */}
-                  <el-button size="small" class="shrink-0" onClick={() => (confirmingDelete.value = true)}>
+                  <el-button class="shrink-0" onClick={() => (confirmingDelete.value = true)}>
                     {S.library.deleteSource}
                   </el-button>
                 </div>
@@ -333,12 +333,11 @@ export const SourceEditModal = defineComponent({
           ),
           footer: () => (
             <>
-              <el-button size="small" onClick={() => props.onDone()}>
+              <el-button onClick={() => props.onDone()}>
                 {S.library.cancel as string}
               </el-button>
               <el-button
                 type="primary"
-                size="small"
                 disabled={!valid.value || save.isPending.value}
                 onClick={() => save.mutate()}
               >

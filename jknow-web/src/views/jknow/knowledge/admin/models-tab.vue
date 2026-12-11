@@ -278,13 +278,12 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <el-button
-            size="small"
             :disabled="testing !== null || dirty.chat"
             @click="startTest('chat')"
           >
             {{ testing === "chat" ? S.settings.testing : S.settings.test }}
           </el-button>
-          <el-button size="small" :disabled="savingChat" @click="saveChat">
+          <el-button type="primary" :disabled="savingChat" @click="saveChat">
             {{ savingChat ? S.settings.saving : S.settings.save }}
           </el-button>
         </div>
@@ -353,13 +352,12 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <el-button
-            size="small"
             :disabled="testing !== null || dirty.embed"
             @click="startTest('embed')"
           >
             {{ testing === "embed" ? S.settings.testing : S.settings.test }}
           </el-button>
-          <el-button size="small" :disabled="savingEmbed" @click="saveEmbed">
+          <el-button type="primary" :disabled="savingEmbed" @click="saveEmbed">
             {{ savingEmbed ? S.settings.saving : S.settings.save }}
           </el-button>
         </div>
@@ -407,10 +405,10 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-2">
-          <el-button size="small" :disabled="testing !== null" @click="startTest('ocr')">
+          <el-button :disabled="testing !== null" @click="startTest('ocr')">
             {{ testing === "ocr" ? S.settings.testing : S.settings.test }}
           </el-button>
-          <el-button size="small" @click="saveOcr">
+          <el-button type="primary" @click="saveOcr">
             {{ S.settings.save }}
           </el-button>
         </div>
@@ -461,10 +459,10 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-2">
-          <el-button size="small" :disabled="testing !== null" @click="startTest('transcribe')">
+          <el-button :disabled="testing !== null" @click="startTest('transcribe')">
             {{ testing === "transcribe" ? S.settings.testing : S.settings.test }}
           </el-button>
-          <el-button size="small" @click="saveTr">
+          <el-button type="primary" @click="saveTr">
             {{ S.settings.save }}
           </el-button>
         </div>

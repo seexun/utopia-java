@@ -333,13 +333,12 @@ const hasMounted = computed(() => mountedList.value.length > 0);
               </div>
             </div>
             <template v-if="canManage">
-              <el-button size="small" @click="sync(d.id)">{{
+              <el-button type="primary" link @click="sync(d.id)">{{
                 S.mapping.syncSchema
               }}</el-button>
               <el-button
-                size="small"
+                link
                 type="danger"
-                plain
                 @click="unmount(d.id)"
               >
                 {{ S.mapping.unmount }}
@@ -374,7 +373,6 @@ const hasMounted = computed(() => mountedList.value.length > 0);
           </el-select>
           <el-button
             type="primary"
-            size="small"
             class="shrink-0"
             :disabled="!mountPick"
             @click="mount(mountPick)"
@@ -385,11 +383,10 @@ const hasMounted = computed(() => mountedList.value.length > 0);
         <!-- 注册新连接是部署级动作：管理员直达入口，其他人指路找管理员 -->
         <el-button
           v-if="me.data.value?.is_admin"
-          size="small"
           class="-ml-2"
           @click="router.push('/config/datasources')"
         >
-          <Icon icon="lucide:plus" width="12" height="12" class="mr-1" />
+          <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
           {{ S.mapping.newConn }}
         </el-button>
         <p
@@ -405,7 +402,7 @@ const hasMounted = computed(() => mountedList.value.length > 0);
           class="flex items-center gap-3 rounded-card border border-line bg-card px-4 py-3"
         >
           <p class="flex-1 text-sub text-ink-2">{{ S.mapping.exploreHint }}</p>
-          <el-button size="small" :disabled="exploring" @click="explore()">
+          <el-button :disabled="exploring" @click="explore()">
             {{ S.mapping.explore }}
           </el-button>
         </div>
@@ -441,10 +438,10 @@ const hasMounted = computed(() => mountedList.value.length > 0);
             />
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" size="small" @click="page = 0">{{
+            <el-button type="primary" @click="page = 0">{{
               S.mapping.query
             }}</el-button>
-            <el-button size="small" @click="resetSearch">{{
+            <el-button @click="resetSearch">{{
               S.mapping.reset
             }}</el-button>
           </el-form-item>
@@ -459,11 +456,10 @@ const hasMounted = computed(() => mountedList.value.length > 0);
             <span class="text-sub text-ink-2">
               {{ S.mapping.selected(selectedIds.length) }}
             </span>
-            <el-button size="small" @click="decideBatch(selectedIds, 'confirmed')">
+            <el-button @click="decideBatch(selectedIds, 'confirmed')">
               {{ S.mapping.approve }}
             </el-button>
             <el-button
-              size="small"
               type="danger"
               plain
               @click="decideBatch(selectedIds, 'rejected')"

@@ -117,7 +117,6 @@ void field;
               <el-input v-model="displayName" class="flex-1" />
               <el-button
                 type="primary"
-                size="small"
                 :disabled="!nameDirty || saveName.isPending.value"
                 @click="saveName.mutate(displayName.trim())"
               >
@@ -142,7 +141,6 @@ void field;
           </div>
           <el-button
             type="primary"
-            size="small"
             :disabled="!curPw || newPw.length < 8 || changePw.isPending.value"
             @click="changePw.mutate()"
           >
@@ -195,7 +193,6 @@ void field;
           <div class="flex shrink-0 items-center gap-2">
             <el-button
               v-if="sso.data.value.linked"
-              size="small"
               @click="confirmUnlink = true"
             >
               {{ S.account.sso.unlink }}
@@ -203,7 +200,6 @@ void field;
             <el-button
               v-else
               type="primary"
-              size="small"
               @click="navigation.to('/api/v1/auth/oidc/start?link=1')"
             >
               {{ S.account.sso.link }}

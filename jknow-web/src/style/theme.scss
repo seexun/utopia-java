@@ -370,10 +370,10 @@
     overflow-y: auto;
   }
 
-  /* 若依表单弹窗对齐知识页弹窗（2026-12-10 全站走查）。知识页的弹窗（UDialog 一族）
-     是「标签在上 + 底部小号按钮靠右、取消在确定左边」，若依原生弹窗三样都反着来：
-     标签在左（各页表单写死 label-width）、按钮默认 32px、模板里「确定」写在「取消」
-     前面。样式落在这里一次管全部弹窗，二十来个页面的模板不动。
+  /* 若依表单弹窗的标签对齐知识页弹窗（2026-12-10 全站走查）：知识页的弹窗（UDialog 一族）
+     是「标签在上 + 底部按钮靠右、取消在确定左边」，若依原生弹窗标签在左（各页表单写死
+     label-width）、模板里「确定」写在「取消」前面。标签的样式落在这里一次管全部弹窗，
+     二十来个页面的模板不动；按钮两侧都是 EP 默认尺寸（32px，2026-12-11 起不再压成小号）。
      行内表单（.el-form--inline）不在此列。 */
   .el-form:not(.el-form--inline) .el-form-item {
     display: block;
@@ -419,20 +419,6 @@
 /* 页脚相邻按钮的间距统一 10px（知识页 UDialog 的 .dialog-foot 同值；EP 默认 12px） */
 .el-dialog__footer .el-button + .el-button {
   margin-left: 10px;
-}
-
-/* 弹窗页脚与确认框的按钮取小号（24px，同知识页弹窗的 size="small"；值照抄 EP
-   .el-button--small）。行内/文字/圆形按钮不在此列 */
-.el-dialog__footer .el-button:not(.is-link):not(.is-text):not(.is-circle),
-.el-message-box__btns .el-button:not(.is-link):not(.is-text):not(.is-circle) {
-  height: 24px;
-  padding: 5px 11px;
-  font-size: 12px;
-  border-radius: calc(var(--radius-ctl) - 1px);
-
-  [class*="el-icon-"] + span {
-    margin-left: 4px;
-  }
 }
 
 /* 确认框（删除等操作前的二次确认）标题同口径：EP 默认 18px/400 */

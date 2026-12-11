@@ -236,16 +236,15 @@ function reset(fn: () => void) {
         <el-option value="all" :label="S.members.filterAll" />
       </el-select>
       <div class="ml-auto flex items-center gap-2">
-        <el-button size="small" @click="adding = true">{{
+        <el-button @click="adding = true">{{
           S.members.addExisting
         }}</el-button>
         <el-button
           v-if="me.data.value?.is_admin"
           type="primary"
-          size="small"
           @click="creating = true"
         >
-          <Icon icon="lucide:plus" width="12" height="12" class="mr-1" />
+          <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
           {{ S.settings.newUser }}
         </el-button>
       </div>
@@ -299,7 +298,8 @@ function reset(fn: () => void) {
               <!-- 停用的账号这一行只有一件事可做：直接摆出来，不必藏进弹窗 -->
               <el-button
                 v-if="m.deactivated"
-                size="small"
+                type="primary"
+                link
                 :disabled="revive.isPending.value"
                 @click="revive.mutate(m.user_id)"
               >
@@ -307,15 +307,15 @@ function reset(fn: () => void) {
               </el-button>
               <el-button
                 v-else
-                size="small"
-                text
+                type="primary"
+                link
                 :aria-label="S.members.editMember"
                 @click="
                   editing = m;
                   editRole = m.role;
                 "
               >
-                <Icon icon="lucide:pencil" width="13" height="13" />
+                <Icon icon="lucide:pencil" width="14" height="14" />
               </el-button>
             </td>
           </tr>
@@ -379,12 +379,11 @@ function reset(fn: () => void) {
         </div>
       </div>
       <template #footer>
-        <el-button size="small" @click="adding = false">{{
+        <el-button @click="adding = false">{{
           S.members.cancel
         }}</el-button>
         <el-button
           type="primary"
-          size="small"
           :disabled="!addUserId"
           @click="
             () => {
@@ -442,12 +441,11 @@ function reset(fn: () => void) {
       </div>
       <p v-if="nuError" class="mt-3 text-sub text-danger">{{ nuError }}</p>
       <template #footer>
-        <el-button size="small" @click="creating = false">{{
+        <el-button @click="creating = false">{{
           S.members.cancel
         }}</el-button>
         <el-button
           type="primary"
-          size="small"
           :disabled="!nuValid || creatingBusy"
           @click="createUser"
         >
@@ -493,7 +491,6 @@ function reset(fn: () => void) {
             v-if="
               me.data.value?.is_admin && me.data.value?.email !== editing?.email
             "
-            size="small"
             :title="S.members.deactivateHint"
             @click="
               () => {
@@ -508,7 +505,6 @@ function reset(fn: () => void) {
             {{ S.members.deactivate }}
           </el-button>
           <el-button
-            size="small"
             @click="
               () => {
                 doRemove(editing!.user_id);
@@ -519,12 +515,11 @@ function reset(fn: () => void) {
             {{ S.members.remove }}
           </el-button>
         </div>
-        <el-button size="small" @click="editing = null">{{
+        <el-button @click="editing = null">{{
           S.members.cancel
         }}</el-button>
         <el-button
           type="primary"
-          size="small"
           :disabled="editRole === editing?.role"
           @click="
             () => {

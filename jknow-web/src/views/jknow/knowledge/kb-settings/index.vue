@@ -377,7 +377,6 @@ function resetAudit(fn: () => void) {
                     >
                     <el-button
                       type="primary"
-                      size="small"
                       :disabled="!name.trim() || !identityDirty || saving"
                       @click="
                         save('identity', {
@@ -432,7 +431,6 @@ function resetAudit(fn: () => void) {
                     >
                     <el-button
                       type="primary"
-                      size="small"
                       :disabled="!visibilityDirty || saving"
                       @click="save('visibility', { visibility })"
                     >
@@ -494,7 +492,6 @@ function resetAudit(fn: () => void) {
                     >
                     <el-button
                       type="primary"
-                      size="small"
                       :disabled="!automationDirty || saving"
                       @click="
                         save('automation', {
@@ -588,7 +585,6 @@ function resetAudit(fn: () => void) {
                     >
                     <el-button
                       type="primary"
-                      size="small"
                       :disabled="!langDirty || saving"
                       @click="save('lang', { ontology_lang: ontoLang })"
                     >
@@ -628,7 +624,6 @@ function resetAudit(fn: () => void) {
                   </span>
                 </div>
                 <el-button
-                  size="small"
                   :disabled="requeue.isPending.value"
                   @click="requeue.mutate()"
                 >
@@ -801,7 +796,6 @@ function resetAudit(fn: () => void) {
                 />
                 <el-button
                   v-if="auditFiltered"
-                  size="small"
                   @click="
                     resetAudit(() => {
                       auditAction = '';
@@ -886,7 +880,6 @@ function resetAudit(fn: () => void) {
               </div>
               <!-- 这里只打开确认框，红色在确认框里 -->
               <el-button
-                size="small"
                 class="shrink-0"
                 @click="confirmDelete = true"
               >
@@ -948,12 +941,11 @@ function resetAudit(fn: () => void) {
         </div>
       </div>
       <template #footer>
-        <el-button size="small" @click="adding = false">{{
+        <el-button @click="adding = false">{{
           S.members.cancel
         }}</el-button>
         <el-button
           type="primary"
-          size="small"
           :disabled="!addUserId"
           @click="
             () => {

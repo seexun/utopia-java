@@ -769,7 +769,6 @@ const composerSendDisabled = computed(
             >
               <p>{{ S.ask.conversationsLoadFailed }}</p>
               <el-button
-                size="small"
                 link
                 @click="
                   convs.isFetchNextPageError.value
@@ -788,7 +787,6 @@ const composerSendDisabled = computed(
               class="px-2 pt-1"
             >
               <el-button
-                size="small"
                 link
                 :disabled="convs.isFetching.value"
                 @click="convs.fetchNextPage()"
@@ -827,7 +825,8 @@ const composerSendDisabled = computed(
             <span>{{ S.ask.noActiveAnswer }}</span>
             <el-button
               v-if="retryAt === shown.length - 1"
-              size="small"
+              type="primary"
+              link
               @click="retry"
             >
               {{ S.ask.retryQuestion }}

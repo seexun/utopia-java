@@ -53,7 +53,6 @@ export const DropsModal = defineComponent({
           ),
           footer: () => (
             <el-button
-              size="small"
               onClick={() => emit("close")}
             >
               {S.library.close}
@@ -95,12 +94,11 @@ export const ErrorModal = defineComponent({
           footer: () => (
             <>
               <el-button
-                size="small"
                 onClick={() => copyAndSay(props.text, S.library.errorCopied)}
               >
                 {S.library.copyError}
               </el-button>
-              <el-button size="small" type="primary" onClick={() => emit("close")}>
+              <el-button type="primary" onClick={() => emit("close")}>
                 {S.library.close}
               </el-button>
             </>

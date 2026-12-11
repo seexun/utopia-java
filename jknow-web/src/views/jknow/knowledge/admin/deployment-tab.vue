@@ -108,14 +108,12 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
           type="number"
           :min="1"
           :max="256"
-          size="small"
           class="tabular-nums"
-          style="width: 4rem"
+          style="width: 5rem"
           :disabled="dep.isLoading.value"
           @update:model-value="(v: string | number) => (workers = clamp(Number(v)))"
         />
         <el-button
-          size="small"
           :disabled="
             save.isPending.value ||
             workers === null ||
@@ -147,14 +145,12 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
             type="number"
             :min="1"
             :max="256"
-            size="small"
             class="tabular-nums"
-            style="width: 4rem"
+            style="width: 5rem"
             :disabled="dep.isLoading.value"
             @update:model-value="(v: string | number) => (modelDefault = clamp(Number(v)))"
           />
           <el-button
-            size="small"
             :disabled="
               save.isPending.value ||
               modelDefault === null ||
@@ -191,9 +187,8 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
               type="number"
               :min="1"
               :max="256"
-              size="small"
               class="tabular-nums"
-              style="width: 4rem"
+              style="width: 5rem"
               @update:model-value="
                 (v: string | number) =>
                   (perModel = {
@@ -203,7 +198,6 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
               "
             />
             <el-button
-              size="small"
               :disabled="save.isPending.value || perModel[`${m.base_url}|${m.model}`] === undefined"
               @click="
                 save.mutate({
@@ -224,7 +218,6 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
                   l => l.base_url === m.base_url && l.model === m.model
                 )?.max_concurrent != null
               "
-              size="small"
               :title="S.settings.deployment.modelResetHint"
               :disabled="save.isPending.value"
               @click="

@@ -232,7 +232,6 @@ export const ImportPanel = defineComponent({
         />
         <div class="flex items-center gap-2">
           <el-button
-            size="small"
             disabled={previewing.value || applying.value}
             onClick={() => pick.value?.click()}
           >
@@ -346,7 +345,6 @@ export const ImportPanel = defineComponent({
                   {/* 确认按钮：计划看过才点得动——预览与落库同一个文件重算一遍 */}
                   <el-button
                     type="primary"
-                    size="small"
                     disabled={previewing.value || applying.value}
                     loading={applying.value}
                     onClick={apply}
@@ -354,7 +352,6 @@ export const ImportPanel = defineComponent({
                     {applying.value ? S.ontology.importApplying : S.ontology.importApply}
                   </el-button>
                   <el-button
-                    size="small"
                     disabled={previewing.value || applying.value}
                     onClick={() => {
                       file.value = null;
@@ -530,7 +527,6 @@ const ImportHistory = defineComponent({
               ),
             footer: () => (
               <el-button
-                size="small"
                 type="primary"
                 onClick={() => (detail.value = null)}
               >

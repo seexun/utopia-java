@@ -140,14 +140,12 @@ export const DangerConfirm = defineComponent({
           footer: () => (
             <>
               <el-button
-                size="small"
                 onClick={() => emit("cancel")}
               >
                 {props.cancelLabel}
               </el-button>
               <el-button
                 type="danger"
-                size="small"
                 disabled={!unlocked.value || props.busy}
                 onClick={() => emit("confirm")}
               >
@@ -224,12 +222,11 @@ export const UFormDialog = defineComponent({
               {slots.danger && (
                 <div class="foot-danger">{slots.danger?.()}</div>
               )}
-              <el-button size="small" onClick={() => emit("cancel")}>
+              <el-button onClick={() => emit("cancel")}>
                 {props.cancelLabel}
               </el-button>
               <el-button
                 type="primary"
-                size="small"
                 disabled={!props.canSave}
                 loading={props.busy}
                 onClick={submit}

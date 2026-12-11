@@ -283,7 +283,7 @@ async function create() {
         >
           <p class="text-body text-ink">{{ S.kbEntry.guideTitle }}</p>
           <p class="text-sub text-ink-2">{{ S.kbEntry.guideBody }}</p>
-          <el-button size="small" @click="reload">{{ S.kbEntry.retry }}</el-button>
+          <el-button @click="reload">{{ S.kbEntry.retry }}</el-button>
         </div>
         <div
           v-else-if="mine.isError.value"
@@ -295,7 +295,7 @@ async function create() {
               {{ mine.error.value.message }}
             </span>
           </p>
-          <el-button size="small" @click="mine.refetch()">{{ S.ui.retry }}</el-button>
+          <el-button @click="mine.refetch()">{{ S.ui.retry }}</el-button>
         </div>
         <p v-else-if="allKbs.length === 0" class="px-4 py-6 text-body text-ink-2">
           {{ S.graph.settings.kbs.empty }}
@@ -374,10 +374,9 @@ async function create() {
         </div>
       </template>
       <template #footer>
-        <el-button size="small" @click="creating = false">{{ S.library.cancel }}</el-button>
+        <el-button @click="creating = false">{{ S.library.cancel }}</el-button>
         <el-button
           type="primary"
-          size="small"
           :disabled="!name.trim() || creatingBusy"
           @click="create"
         >

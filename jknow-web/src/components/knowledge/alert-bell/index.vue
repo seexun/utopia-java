@@ -275,7 +275,8 @@ function localDateTime(iso: string): string {
             <!-- 修好之后接着跑：把这次故障窗口里失败的任务放回队列（#216） -->
             <el-button
               v-if="REQUEUE_KINDS.has(g.kind)"
-              size="small"
+              type="primary"
+              link
               class="mt-2"
               :disabled="requeue.isPending.value"
               @click.stop="requeue.mutate(g)"
