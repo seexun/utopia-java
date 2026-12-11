@@ -302,8 +302,8 @@ function resetAudit(fn: () => void) {
          原样（每张卡一个保存的语义不变）。注意：本注释必须留在根 div 内——
          dev 模式根级注释是真实节点，会让组件根变 Fragment，AppMain 的
          <Transition mode="out-in"> 离场卡死后吞掉 enter，渲染空白主区。 -->
-    <!-- 设置是读一列字段，不是铺一张桌子：内容居中限宽 -->
-    <div class="mx-auto w-full max-w-4xl">
+    <!-- 设置是读一列字段，不是铺一张桌子：内容居中限宽（与个人资料同宽） -->
+    <div class="mx-auto w-full max-w-6xl">
       <!-- 页头（重造要素一）：标题=设置，副题=库名（独立路由位 /kb/:kbId/settings）；
            页级无主行动——每张卡的保存是卡内动作 -->
       <PageHeader :title="S.kbset.title" :subtitle="kb.data.value?.name ?? ''" />
@@ -366,7 +366,8 @@ function resetAudit(fn: () => void) {
               </div>
             </div>
             <div class="space-y-3 px-5 py-4">
-              <div>
+              <!-- 名字最长 64 个字符：收在 max-w-xl，与个人资料的「显示名称」同宽 -->
+              <div class="max-w-xl">
                 <label class="mb-1 block text-sub font-medium text-ink-2">{{
                   S.settings.kbs.name
                 }}</label>
@@ -428,7 +429,7 @@ function resetAudit(fn: () => void) {
               <div v-else class="flex w-fit gap-1 rounded-ctl bg-fill p-1">
                 <button
                   v-for="v in [
-                    { k: 'open', label: 'Open' },
+                    { k: 'open', label: S.account.kbOpen },
                     { k: 'restricted', label: S.settings.kbs.visRestricted }
                   ] as const"
                   :key="v.k"

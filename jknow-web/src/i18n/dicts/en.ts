@@ -2547,7 +2547,7 @@ export const en = {
     cardIdentityNote:
       "Up to 64 characters. This is the name in the switcher and at the top of every page of this base.",
     cardVisibilityNote:
-      "Open means everyone in the deployment can read this base. Restricted means only the people listed under Members.",
+      "Open means everyone in the deployment can read this base. Invited only means just the people listed under Members.",
     cardVisibilityFoot:
       "Takes effect immediately. Roles granted under Members are kept either way.",
     cardAutomation: "What runs on its own",
@@ -2560,13 +2560,13 @@ export const en = {
       "into the extraction prompt, so the reader is the model while it reads your documents — " +
       "match your documents, not your interface. Changing this does not rewrite what is " +
       "already here; it decides the language of descriptions written from now on.",
-    defaultOpenLabel: "Open to everyone",
+    defaultOpenLabel: "Open",
     defaultOpenNote:
       "This is the deployment's default knowledge base, so visibility is locked: every member " +
       "gets at least viewer access here, which guarantees nobody signs in to an empty screen. " +
       "It can't be deleted for the same reason. To give someone more than viewing, grant a " +
       "role under Members; for a private space, create a separate knowledge base and set it " +
-      "to Restricted.",
+      "to Invited only.",
     data: "Data",
     dataHint:
       "Mounted read-only databases this knowledge base may query from Chat. " +

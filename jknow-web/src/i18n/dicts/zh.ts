@@ -2189,7 +2189,7 @@ export const zh: Strings = {
     keepTyping: (n: number) => `还有 ${n} 项——继续输入以缩小范围`
   },
   kbset: {
-    title: "知识库设置",
+    title: "库设置",
     general: "常规",
     members: "成员",
     materialize: "物化推理",
@@ -2210,7 +2210,7 @@ export const zh: Strings = {
     cardIdentity: "名字与描述",
     cardIdentityNote: "最长 64 个字符。切换器和这个库每一页的顶上用的都是它。",
     cardVisibilityNote:
-      "Open 是部署里的所有人都读得到；Restricted 只有成员名单上的人读得到。",
+      "「公开」是部署里的所有人都读得到；「仅受邀者」只有成员名单上的人读得到。",
     cardVisibilityFoot: "改完立刻生效。成员名单上授过的角色两种情况下都留着。",
     cardAutomation: "自动跑的那几件事",
     cardAutomationNote: "从下一次抽取起生效。它们做的每一步都记着，可以撤回。",
@@ -2220,12 +2220,12 @@ export const zh: Strings = {
       "类与关系的描述用哪种语言写。它们会被原样送进抽取提示词，" +
       "所以读者是正在读你文档的模型——跟你的文档一致，而不是跟界面一致。" +
       "改这一项不会重写已经写好的；它决定的是此后新写的描述用什么语言。",
-    defaultOpenLabel: "对所有人开放",
+    defaultOpenLabel: "公开",
     defaultOpenNote:
       "这是本部署的默认知识库，所以可见性被锁定：每位成员在这里至少有只读权限，" +
       "这保证了没有人登录后面对一片空白。出于同样的原因它也不能被删除。" +
       "要给某人超出只读的权限，在「成员」里授予角色；需要私密空间的话，" +
-      "另建一个知识库并设为受限。",
+      "另建一个知识库并设为「仅受邀者」。",
     data: "数据",
     dataHint:
       "已挂载的只读数据库，本知识库可以在「对话」里查询它们。" +
