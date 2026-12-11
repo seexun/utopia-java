@@ -147,8 +147,8 @@ async function create() {
 </script>
 
 <template>
-  <div class="px-8 py-6">
-    <div class="mx-auto w-full max-w-6xl">
+  <div class="flex min-h-full flex-col px-8 py-6">
+    <div class="flex w-full flex-1 flex-col">
       <!-- 页头（reskin-b4）：唯一主行动=新建知识库，建库权限闸原样
            （建库不是系统管理员专属——工作区 Admin 起就能建，api/kbs.rs 的 create） -->
       <PageHeader :title="S.account.kbsTitle">
@@ -184,7 +184,7 @@ async function create() {
            table-fixed + 定宽列：余下的宽度全给库名（唯一会长的一列），库名超长走
            省略号（全名在 title 里），不再把别的列挤到折行 -->
       <div
-        class="overflow-hidden rounded-card border border-line bg-card"
+        class="flex-1 overflow-hidden rounded-card border border-line bg-card"
       >
         <table class="w-full table-fixed text-body">
           <thead>

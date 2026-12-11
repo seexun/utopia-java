@@ -139,8 +139,8 @@ const snippetCandidates = computed(() => {
 </script>
 
 <template>
-  <div class="px-8 py-6">
-    <div class="mx-auto w-full max-w-6xl">
+  <div class="flex min-h-full flex-col px-8 py-6">
+    <div class="flex w-full flex-1 flex-col">
       <!-- 页头（reskin-b4）：hint 升副题；唯一主行动=新令牌（发放是个动作，
            不是这一页的常驻内容：表单住在弹窗里） -->
       <PageHeader :title="S.account.tokensTitle" :subtitle="S.account.tokensHint">
@@ -158,7 +158,7 @@ const snippetCandidates = computed(() => {
       >
         {{ S.account.noTokens }}
       </div>
-      <div v-else class="overflow-hidden rounded-card border border-line bg-card">
+      <div v-else class="flex-1 overflow-hidden rounded-card border border-line bg-card">
         <table class="w-full text-body">
           <thead>
             <tr class="bg-fill text-left text-sub text-ink">

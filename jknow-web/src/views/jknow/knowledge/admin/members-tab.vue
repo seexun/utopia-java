@@ -207,7 +207,7 @@ function reset(fn: () => void) {
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="flex flex-1 flex-col gap-4">
     <!-- 筛这份名单的东西在表格外面（DESIGN.md 6）：三个筛子同一副身材 -->
     <div class="flex flex-wrap items-center gap-2">
       <el-input
@@ -250,7 +250,7 @@ function reset(fn: () => void) {
       </div>
     </div>
 
-    <div class="overflow-hidden rounded-card border border-line bg-card">
+    <div class="flex-1 overflow-hidden rounded-card border border-line bg-card">
       <table class="w-full text-body">
         <thead>
           <tr class="border-b border-line bg-fill text-left text-sub text-ink">

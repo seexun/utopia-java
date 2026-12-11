@@ -18,8 +18,8 @@ usePageTitle(S.settings.tabMembers as string, S.account.titleTag as string);
 </script>
 
 <template>
-  <div class="knowledge-page px-8 py-6">
-    <div class="mx-auto w-full max-w-6xl">
+  <div class="knowledge-page flex min-h-full flex-col px-8 py-6">
+    <div class="flex w-full flex-1 flex-col">
       <!-- 页头：报当前节名（与旧 h1 同源） -->
       <PageHeader :title="S.settings.tabMembers" />
       <MembersTab />
