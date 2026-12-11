@@ -250,12 +250,14 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
 </script>
 
 <template>
-  <div class="space-y-4">
-    <p class="text-body text-ink-2">{{ S.settings.modelsIntro }}</p>
+  <!-- 页面在侧栏里通栏（V0109 挪入后）：四张卡是并列的四种端点，宽屏两列排开，
+       免得输入框被拉到一千多像素宽；1536px 以下回落单列。介绍与预设各占满一行 -->
+  <div class="grid gap-4 2xl:grid-cols-2">
+    <p class="text-body text-ink-2 2xl:col-span-2">{{ S.settings.modelsIntro }}</p>
 
     <!-- 预设 Pill（遗留 2 收口，对照旧仓 Settings.tsx models 页签同位）：一键填满
         两张卡的字段。不存盘——存的还是那两个保存钮 -->
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2 2xl:col-span-2">
       <UPill v-for="(p, name) in PRESETS" :key="name" @click="applyPreset(p)">
         {{ name }}
       </UPill>

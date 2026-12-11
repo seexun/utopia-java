@@ -1,6 +1,8 @@
 /* 【任务5抽离】自旧仓 web/src/pages/NextStep.tsx 取纯判断函数 nextStep（#313
    「这个库走到哪一步」的空状态判定）；useReadiness 与 NextStep 组件面留 Vue 页
-   （Ⅲ类-重写）。除本头注外逐字原样（import 按本仓路径调整）。 */
+   （Ⅲ类-重写）。除本头注外逐字原样（import 按本仓路径调整）。
+   2026-12-11：「配置模型」的落点从 /admin?tab=models 改为侧栏「基础配置」的
+   /config/models（菜单 V0109），action 上的 search 随之退役。 */
 
 import { S } from "@/i18n";
 import type { Readiness } from "@/api/knowledge/types";
@@ -15,7 +17,6 @@ export function nextStep(
     label: string;
     to: string;
     params?: Record<string, string>;
-    search?: Record<string, unknown>;
   };
 } | null {
   if (!r) return null;
@@ -26,8 +27,7 @@ export function nextStep(
           line: S.steps.noModel,
           action: {
             label: S.steps.configureModel,
-            to: "/admin",
-            search: { tab: "models" }
+            to: "/config/models"
           }
         }
       : { line: S.steps.noModelAsk };

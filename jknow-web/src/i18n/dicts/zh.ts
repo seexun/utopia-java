@@ -55,7 +55,7 @@ export const zh: Strings = {
     bad_display_name: "显示名需要 1–64 个字符。",
     wrong_password: "当前密码不对。",
     registration_closed: "本部署已关闭自助注册——请找管理员开通账户。",
-    no_chat_model: "还没有配置对话模型。到「管理 → 模型」里配一个。",
+    no_chat_model: "还没有配置对话模型。到「基础配置 → 模型」里配一个。",
     // 对话流里没答成的那一轮：`error` 帧带的 code（服务端的英文原句只给日志）
     answer_empty: "模型没有给出回答，请再问一次。",
     answer_tool_text: "模型把工具调用写成了正文，没有作答，请再问一次。",
@@ -68,13 +68,13 @@ export const zh: Strings = {
     stream_ended: "回答的连接意外中断了。重新打开这个对话，看看结果如何。",
     stream_lagged: "这个页面跟不上回答的速度，请重新打开这个对话。",
     model_out_of_credit:
-      "模型账号付不起这次请求。去给账号充值，或者在「管理 → 模型」里换一个能用的端点。",
+      "模型账号付不起这次请求。去给账号充值，或者在「基础配置 → 模型」里换一个能用的端点。",
     model_rate_limited: "模型端点在限流，稍等一会儿再问。",
     model_unavailable: "模型端点暂时不可用，请稍后再试。",
     model_unreachable:
-      "模型端点没有给出可用的回答。去「管理 → 模型」里检查端点地址。",
+      "模型端点没有给出可用的回答。去「基础配置 → 模型」里检查端点地址。",
     context_too_long: "这场对话超出了模型的上下文长度。请新建一场对话。",
-    model_rejected: "模型端点拒绝了这次请求。去「管理 → 模型」里检查模型设置。",
+    model_rejected: "模型端点拒绝了这次请求。去「基础配置 → 模型」里检查模型设置。",
     answer_running: "这个对话里还有一个回答正在生成，等它写完再试。",
     retry_answered: "这个问题已经有回答了，或者后面已经接着问了别的。",
     retry_not_question: "只有问题可以重答。",
@@ -114,7 +114,7 @@ export const zh: Strings = {
     no_data_sources: "这个知识库没有挂载任何数据库。",
     // 授权是逐工作区的（0014）：源没授权给本库所属的工作区
     source_not_granted:
-      "这个数据源没有授权给本工作区。请部署管理员在「管理 → 数据源」里授权。",
+      "这个数据源没有授权给本工作区。请部署管理员在「基础配置 → 数据源」里授权。",
     memory_source_permanent: "「记忆」是知识库自带的来源，会一直在。",
     source_name_required: "给这个来源起个名字。",
     bad_cron: "这个 cron 表达式解析不了。",
@@ -277,7 +277,7 @@ export const zh: Strings = {
       },
       "document.needs_reader": {
         title: "有文件要靠模型才读得出来",
-        hint: "扫描件和图片要配文档识别服务，录音要配能分出说话人的转写模型；每一行写着缺的是什么。文件已经留着，还没读出任何内容；到「管理 > 模型」存好读取模型，就会自动读。"
+        hint: "扫描件和图片要配文档识别服务，录音要配能分出说话人的转写模型；每一行写着缺的是什么。文件已经留着，还没读出任何内容；到「基础配置 > 模型」存好读取模型，就会自动读。"
       },
       "document.contents_truncated": {
         title: "文件只读了一部分",
@@ -289,15 +289,15 @@ export const zh: Strings = {
       },
       "llm.unreachable": {
         title: "模型端点没有给出可用的回答",
-        hint: "抽取与向量化已停摆。去「管理 → 模型」里检查端点地址。"
+        hint: "抽取与向量化已停摆。去「基础配置 → 模型」里检查端点地址。"
       },
       "llm.rate_limited": {
         title: "模型端点在限流",
-        hint: "退避重试之后仍然被挡回来，有文档因此缺了事实。去「管理」里降低模型并发，或者把账号配额升一档。"
+        hint: "退避重试之后仍然被挡回来，有文档因此缺了事实。去「基础配置 → 部署」里降低模型并发，或者把账号配额升一档。"
       },
       "llm.out_of_credit": {
         title: "模型账号付不起请求",
-        hint: "抽取与向量化已停摆，而且不会自己恢复。去给账号充值，或者在「管理 → 模型」里换一个能用的端点。"
+        hint: "抽取与向量化已停摆，而且不会自己恢复。去给账号充值，或者在「基础配置 → 模型」里换一个能用的端点。"
       }
     } as Record<string, { title: string; hint: string } | undefined>,
     unknownKind: (kind: string) => kind,
@@ -338,7 +338,7 @@ export const zh: Strings = {
     settingsHint: "模型与成员",
     groupWorkbench: "工作台",
     groupKnowledge: "知识管理",
-    groupConfig: "配置",
+    groupConfig: "基础配置",
     signOut: "退出登录",
     docs: "文档",
     loading: "加载中…",
@@ -786,7 +786,7 @@ export const zh: Strings = {
     greeting: "问问 Utopia 都记住了什么",
     emptyTitle: "对话",
     emptyBody:
-      "与你的知识库对话——带引用的回答、关于时间的提问，而且它会记住。\n请先在「文库」上传文档，并在「管理 → 模型」里配置模型。",
+      "与你的知识库对话——带引用的回答、关于时间的提问，而且它会记住。\n请先在「文库」上传文档，并在「基础配置 → 模型」里配置模型。",
     placeholder: "问点什么…",
     composerHint: "回车发送 · Shift+回车 换行",
     scopeLabel: "知识库",

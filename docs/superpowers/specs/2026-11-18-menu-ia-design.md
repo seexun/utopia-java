@@ -31,9 +31,23 @@
 | 2111..2182 | 16 个 F 按钮行 | F | 重挂对应新 C | 原序 | # | **原 perms 16 项一字不动** | # |
 
 - 改名（2026-12-11，V0108）：2220「配置」→「基础配置」——用户走查：一级菜单里只有它是两个字，与相邻的「知识管理」长度差太多，定成四个字（用户从候选里选定）；path / icon / order / 树形不变。
+- 增补（2026-12-11，V0109）：2220 下新增四个 C 行，把原「个人中心 → 管理」页签里的部署级配置搬进侧栏（用户拍板：模型配置是让系统跑起来的第一步，不该藏在头像菜单里）：
+
+| menu_id | 名称 | 类型 | parent | order | path | perms | 图标（若依自带集） |
+|---|---|---|---|---|---|---|---|
+| 2300 | 模型 | C | 2220 | 1 | models | knowledge:settings:list | component |
+| 2301 | 数据源 | C | 2220 | 2 | datasources | knowledge:settings:list | table |
+| 2302 | 单点登录 | C | 2220 | 3 | sso | knowledge:settings:list | password |
+| 2303 | 部署 | C | 2220 | 4 | deployment | knowledge:settings:list | server |
+| 2221 | 库设置 | C | 2220 | 1 → 5 | settings | knowledge:settings:list | edit |
+
+  - id 落 2300 段：2100–2299 被 MigrationTests 钉为「role 2 / role 3 整段授权、逐行双向」，这四页只给管理员，放进去会破坏那条断言；2300–2399 无任何 `sys_role_menu` 行，靠超级管理员直通。
+  - component 指 `jknow/knowledge/admin/<models|datasources|sso|deployment>`，直接渲染页面，不经 kb-entry（守卫按末段解析，models 等不是库页名，返回 null 照落）。
+  - 路由名撞车（V0103 遗留，V0109 一并修）：若依的路由名取 `route_name`，为空时取 path 首字母大写；2220 的 path=`config` 与若依自带「参数设置」（106，path 也是 `config`）同名，vue-router 注册后到的同名路由时会删掉先注册的那条——系统组排在业务组之后注册，于是「基础配置」整组（含库设置）被从路由表删掉，侧栏点库设置即 404。修法：2220 的 `route_name` 显式定为 `BasicConfig`，path 不动。MigrationTests 加「路由名全局唯一」断言。
+  - 「用户」一节留在「个人中心 → 管理」（它不是配置，且与系统管理 → 用户管理管的是同一批人，另议）；旧地址 `/admin?tab=…` 不做重定向。
 - 删除：menu_id=4（若依官网外链）、2100 目录、2110 工作空间、2160 摄取、2130/2140/2150/2170/2180 旧 C 行（C 行职责由新 id 承接）；F 行 UPDATE parent_id 重挂（2111/2112→2201，2121/2122→2201，2131/2132→2213，2141/2142→2202，2151/2152→2203，2161/2162→2211，2171/2172→2212，2181/2182→2221）。
 - 图标取自若依自带 `src/assets/icons/svg/` 现有集（上表名均在集内，实现时逐一核验存在性）。
-- 组件 component 全部指 `jknow/knowledge/kb-entry/index`（守卫 resolveKnowledgeMenuPath 按 path 解析当前库目标页——现有机制不动）。
+- 组件 component 全部指 `jknow/knowledge/kb-entry/index`（守卫 resolveKnowledgeMenuPath 按 path 解析当前库目标页——现有机制不动；V0109 增补的四行是例外，直接指页面组件）。
 
 ## 首页方案 A（前端）
 

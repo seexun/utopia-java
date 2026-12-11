@@ -868,10 +868,7 @@ const composerSendDisabled = computed(
                   <RouterLink
                     v-if="modelStep.action"
                     class="link-inline mt-3 block"
-                    :to="{
-                      path: modelStep.action.to,
-                      query: modelStep.action.search as never
-                    }"
+                    :to="modelStep.action.to"
                   >
                     {{ modelStep.action.label }}
                   </RouterLink>

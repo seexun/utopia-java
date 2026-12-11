@@ -34,15 +34,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * V0106 演示访客只读角色（role 3 demo 只授知识区间 27 行、系统菜单零授予、
  * 9999 解绑 2 改绑 3、sys_role_menu 孤儿行通用清——V0103 删菜单未清关联遗留 (2,4)）、
  * V0107 清若依基线的 3 条示例公告（顶栏铃铛不再列出模板宣传内容）与
- * V0108 顶级分组 2220 改名「基础配置」（原「配置」两个字，与一级菜单里其余名称长度差太多）
+ * V0108 顶级分组 2220 改名「基础配置」（原「配置」两个字，与一级菜单里其余名称长度差太多）与
+ * V0109 基础配置下挂四个部署级配置页（模型 / 数据源 / 单点登录 / 部署，2300-2303，
+ * 不授普通角色——普通用户的基础配置里仍只有库设置）与 2220 显式路由名 BasicConfig
+ * （path=config 与若依自带参数设置撞名，基础配置整组曾被 vue-router 删掉）
  * 为本工程新写。
  */
 @Testcontainers(disabledWithoutDocker = true)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class MigrationTests {
 
-    /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108 */
-    private static final int MIGRATION_COUNT = 109;
+    /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
+     *  + V0109 */
+    private static final int MIGRATION_COUNT = 110;
 
     /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
      *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——
@@ -55,8 +59,8 @@ class MigrationTests {
 
     /** V0000 种子 85 行 + V0100 新增 25 行 + V0103 净变动 -1（删 11：官网 1 + 旧目录/C 8 + 工作空间 F 2；
      *  增 10：新 M 3 + 新 C 7——2120 图谱为保留 UPDATE 不计新增）+ V0105 补回 2（工作空间
-     *  perms 载体 F）= 111 */
-    private static final int MENU_COUNT = 111;
+     *  perms 载体 F）+ V0109 部署级配置页 4（2300-2303，不在知识区间内）= 115 */
+    private static final int MENU_COUNT = 115;
 
     /** V0100 F 按钮 16 项 perms 原集合；V0103 曾删除工作空间 2 行（workspace:list/edit），
      *  V0105 补回为 perms 载体行（@PreAuthorize 面仍引用）——区间 16 行 F 应逐项取自此集合 */
@@ -94,14 +98,15 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0108 共 109 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0109 共 110 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
                 "public schema 应有 111 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users，不含 flyway_schema_history）");
         assertEquals("admin", queryInt2Str("select user_name from sys_user where user_id=1"));
         assertEquals(MENU_COUNT, queryInt("select count(*) from sys_menu"),
-                "sys_menu 应为 111 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2）");
+                "sys_menu 应为 115 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
+                        + " + V0109 部署级配置页 4）");
         assertEquals(3, queryInt("select count(*) from sys_job where invoke_target like 'jknowTask.%'"),
                 "sys_job 3 个任务 invoke_target 应全部为 jknowTask.* 前缀（钉住任务 2 改名联动）");
         // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 8 C（2120 保留+新 7）+ 16 F = 27（V0105 补回 2）——
@@ -129,6 +134,40 @@ class MigrationTests {
                 "select count(*) from sys_menu where (menu_id = 2200 and order_num = 1)"
                         + " or (menu_id = 2210 and order_num = 2) or (menu_id = 2220 and order_num = 3)"),
                 "工作台/知识管理/基础配置 order_num 应为 1/2/3（三组排系统菜单之前）");
+        // —— V0109 断言：基础配置下的四个部署级配置页（2300-2303，独立于知识区间 2100-2299）——
+        //    挂 2220、排在库设置之前、admin 专属（不授 role 2 / role 3）。
+        assertEquals(0, queryInt(
+                "select count(*) from sys_menu where menu_id between 2300 and 2399"
+                        + " and not (parent_id = 2220 and menu_type = 'C' and visible = '0' and status = '0'"
+                        + " and perms = 'knowledge:settings:list' and component like 'jknow/knowledge/admin/%')"),
+                "2300-2399 段应只有 V0109 的部署级配置页：C 型挂 2220 下、显示、正常、perms 同库设置、"
+                        + "component 直指页面（不经 kb-entry——这四页不依赖当前库）");
+        assertEquals(4, queryInt(
+                "select count(*) from sys_menu where"
+                        + " (menu_id = 2300 and menu_name = '模型' and order_num = 1 and path = 'models'"
+                        + " and component = 'jknow/knowledge/admin/models')"
+                        + " or (menu_id = 2301 and menu_name = '数据源' and order_num = 2 and path = 'datasources'"
+                        + " and component = 'jknow/knowledge/admin/datasources')"
+                        + " or (menu_id = 2302 and menu_name = '单点登录' and order_num = 3 and path = 'sso'"
+                        + " and component = 'jknow/knowledge/admin/sso')"
+                        + " or (menu_id = 2303 and menu_name = '部署' and order_num = 4 and path = 'deployment'"
+                        + " and component = 'jknow/knowledge/admin/deployment')"),
+                "四页的名称 / 顺序 / 路径 / 组件应与 V0109 一致（模型 → 数据源 → 单点登录 → 部署）");
+        assertEquals(5, queryInt("select order_num from sys_menu where menu_id = 2221"),
+                "库设置（2221）应排到四个部署级配置页之后（order_num = 5：前面是部署级的，它是当前这个库的）");
+        assertEquals(0, queryInt(
+                "select count(*) from sys_role_menu where menu_id between 2300 and 2399"),
+                "四个部署级配置页不应授给任何角色（admin 走超级管理员直通；普通用户的基础配置里只有库设置）");
+        //    路由名：若依取 route_name，为空时取 path 首字母大写；vue-router 注册后到的同名路由会删掉
+        //    先注册的那条——2220 的 path=config 曾与若依自带「参数设置」（106，path 也是 config）撞名，
+        //    基础配置整组被从路由表删掉（V0103 起侧栏点库设置即 404）。
+        assertEquals("BasicConfig", queryInt2Str("select route_name from sys_menu where menu_id = 2220"),
+                "2220 应显式指定路由名：path=config 生成的路由名与参数设置（106）同名");
+        assertEquals(0, queryInt(
+                "select count(*) from (select 1 from sys_menu where menu_type in ('M', 'C')"
+                        + " group by upper(substr(coalesce(nullif(route_name, ''), path), 1, 1))"
+                        + " || substr(coalesce(nullif(route_name, ''), path), 2) having count(*) > 1) d"),
+                "路由名应全局唯一：重名会让后注册的路由把先注册的整组从路由表里删掉（整组 404，且无报错）");
         // —— V0104 系统组后移断言（规格"系统组在后"收口；T2 走查发现 V0103 后三组与系统组
         //    order 同为 1/2/3，PG 稳定排序按 menu_id 决胜 → 侧栏交错）——
         assertEquals(3, queryInt(

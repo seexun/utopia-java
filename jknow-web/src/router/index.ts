@@ -203,13 +203,14 @@ export const constantRoutes = [
     hidden: true
   },
   // 账户层（源仓 router/modules/remaining.ts 的 AccountShell 族，T5 收口）：
-  // kb 页顶栏 user-menu（个人资料/我的库/部署管理）与「新建知识库」深链
+  // kb 页顶栏 user-menu（个人资料/我的库/管理）与「新建知识库」深链
   // （/account/kbs?create=true）的链接目标。kb/account 若依壳内联
   // （规格 2026-11-18-kb-inline-layout）：整段挂进 Layout children，shell.vue
   // 去壳化（自带的全屏侧栏/顶栏退役，只留页内 tab 导航 + router-view），高度链
-  // 由 AppMain 承载。/admin 择「并入 account 容器」而非 Layout 直挂（规格允许
-  // 二选一、实施记录）：管理页子页签（?tab=）导航一直住在 shell 上，直挂会丢
-  // 这行导航，且 /account 裸址需要 redirect 子记录补 /account/profile 落点。
+  // 由 AppMain 承载。/admin 择「并入 account 容器」而非 Layout 直挂：它是账户层
+  // 的「管理」页签（2026-12-11 起只剩用户一节；模型 / 数据源 / 单点登录 / 部署
+  // 四节在侧栏「基础配置」，菜单 V0109），且 /account 裸址需要 redirect 子记录
+  // 补 /account/profile 落点。
   // 源仓 /admin 的 meta.roles:['admin'] 守卫 403 闸不随迁——入口可见性由 tab
   // 仅对 me.is_admin 渲染兜底，后端面另有 @PreAuthorize 粗粒度权限闸。
   {
@@ -406,6 +407,8 @@ router.beforeEach(async to => {
 // 注释的 W1 缺陷本身）。守卫机制不动（resolveKnowledgeMenuPath 按路径
 // 末段解析的原样），只把触发面扩到 V0103 组路径；/knowledge/ 旧前缀保留
 // 兼容。末段不认识的路径（workspace 等）resolve 返回 null 照落组件兜底。
+// V0109 起 /config/ 下另有 模型 / 数据源 / 单点登录 / 部署四页（models 等）：
+// 末段不是库页名，同样返回 null，照落菜单行自带的组件，不进库上下文。
 const MENU_ENTRY_PREFIXES = ['/knowledge/', '/workbench/', '/knowledge-mgmt/', '/config/']
 
 function menuEntryPath(path: string): boolean {

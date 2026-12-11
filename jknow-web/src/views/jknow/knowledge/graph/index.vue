@@ -1774,7 +1774,7 @@ const statsText = computed(() => {
               <RouterLink
                 v-if="step?.action"
                 class="link-inline mt-3 block"
-                :to="{ path: step.action.to, query: step.action.search as never }"
+                :to="step.action.to"
               >
                 {{ step.action.label }}
               </RouterLink>

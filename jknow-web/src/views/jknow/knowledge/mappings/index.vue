@@ -387,9 +387,7 @@ const hasMounted = computed(() => mountedList.value.length > 0);
           v-if="me.data.value?.is_admin"
           size="small"
           class="-ml-2"
-          @click="
-            router.push({ path: '/admin', query: { tab: 'datasources' } })
-          "
+          @click="router.push('/config/datasources')"
         >
           <Icon icon="lucide:plus" width="12" height="12" class="mr-1" />
           {{ S.mapping.newConn }}

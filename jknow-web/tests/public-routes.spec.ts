@@ -10,7 +10,8 @@
 //     （顶级独立整页，不经 Layout）；
 //   - 账户层 /account 族挂 Layout children："" 子记录 redirect →
 //     /account/profile，去壳化 shell 容器（页内 tab + router-view）带
-//     profile/kbs/tokens 三页，/admin 并入容器（管理子页签住在 shell 上）。
+//     profile/kbs/tokens 三页，/admin 并入容器（账户层的「管理」页签，只剩
+//     用户一节——模型等四节 2026-12-11 挪进侧栏「基础配置」，菜单 V0109）。
 // 登录校验统一交若依 permission.ts 的 beforeEach（未登录 → /login?redirect=）。
 import { describe, it, expect } from "vitest";
 import router, { constantRoutes } from "@/router";
@@ -117,7 +118,7 @@ describe("kb 动态路由在 constantRoutes 的 Layout children（若依壳内�
 });
 
 // 账户层路由（T5 收口 + 壳内联重排）：kb 页顶栏 user-menu（个人资料/我的库/
-// 部署管理）与「新建知识库」深链（/account/kbs?create=true）的链接目标。
+// 管理）与「新建知识库」深链（/account/kbs?create=true）的链接目标。
 // /account 裸址由 "" 子记录 redirect → /account/profile；四页解析链均为
 // Layout → 去壳化 shell 容器 → 页面（/admin 并入容器，matched 链长 3）。
 describe("账户层路由在 constantRoutes 的 Layout children（去壳化容器）", () => {

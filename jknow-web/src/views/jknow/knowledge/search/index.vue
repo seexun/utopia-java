@@ -141,7 +141,7 @@ function srcCat(documentId: string): string {
           <RouterLink
             v-if="step.action"
             class="link-inline"
-            :to="{ path: step.action.to, query: step.action.search as never }"
+            :to="step.action.to"
           >
             {{ step.action.label }}
           </RouterLink>

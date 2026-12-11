@@ -58,7 +58,7 @@ export const en = {
     registration_closed:
       "Sign-up is closed on this deployment — ask an administrator for an account.",
     no_chat_model:
-      "No chat model configured yet. Set one under Administration → Models.",
+      "No chat model configured yet. Set one under Configuration → Models.",
     // 对话流里没答成的那一轮：`error` 帧带的 code（服务端的英文原句只给日志）
     answer_empty: "The model returned an empty answer. Ask again.",
     answer_tool_text:
@@ -75,17 +75,17 @@ export const en = {
     stream_lagged:
       "This page fell behind the answer stream. Reopen the conversation.",
     model_out_of_credit:
-      "The model account cannot pay for this request. Top it up, or pick another endpoint under Administration → Models.",
+      "The model account cannot pay for this request. Top it up, or pick another endpoint under Configuration → Models.",
     model_rate_limited:
       "The model endpoint is rate limiting. Wait a moment and ask again.",
     model_unavailable:
       "The model endpoint is unavailable right now. Try again shortly.",
     model_unreachable:
-      "The model endpoint gave no usable answer. Check its address under Administration → Models.",
+      "The model endpoint gave no usable answer. Check its address under Configuration → Models.",
     context_too_long:
       "This conversation is too long for the model. Start a new conversation.",
     model_rejected:
-      "The model endpoint refused the request. Check the model settings under Administration → Models.",
+      "The model endpoint refused the request. Check the model settings under Configuration → Models.",
     // 重答（#936）被拒。生成中又来一个新问题（#961）也是 409；两边用同一个 code
     answer_running:
       "An answer is still being written in this conversation. Wait for it to finish.",
@@ -135,7 +135,7 @@ export const en = {
     no_data_sources: "No databases are mounted on this knowledge base.",
     // 授权是逐工作区的（0014）：源没授权给本库所属的工作区
     source_not_granted:
-      "This data source is not granted to this workspace. Ask a deployment admin to grant it in Administration → Data sources.",
+      "This data source is not granted to this workspace. Ask a deployment admin to grant it in Configuration → Data sources.",
     memory_source_permanent:
       "The Memory source is part of the knowledge base and stays.",
     source_name_required: "Give this source a name.",
@@ -318,19 +318,19 @@ export const en = {
       },
       "llm.unreachable": {
         title: "The model endpoint gave no usable answer",
-        hint: "Extraction and embedding are stopped. Check the endpoint URL in Administration → Models."
+        hint: "Extraction and embedding are stopped. Check the endpoint URL in Configuration → Models."
       },
       "llm.rate_limited": {
         title: "The model endpoint is rate limiting us",
-        hint: "Documents were retried and still turned away, so some are missing facts. Lower model concurrency in Administration, or raise the quota on the account."
+        hint: "Documents were retried and still turned away, so some are missing facts. Lower model concurrency in Configuration → Deployment, or raise the quota on the account."
       },
       "llm.out_of_credit": {
         title: "The model account cannot pay for requests",
-        hint: "Extraction and embedding are stopped and will not resume on their own. Top up the account, or set an endpoint that can serve in Administration → Models."
+        hint: "Extraction and embedding are stopped and will not resume on their own. Top up the account, or set an endpoint that can serve in Configuration → Models."
       },
       "document.needs_reader": {
         title: "A file needs a model to be read",
-        hint: "Scans and images need a document-reading service, and recordings need a transcription model that labels speakers. Each line says what was missing. The file is kept and nothing was read from it yet; it is read as soon as the reader is saved under Administration → Models."
+        hint: "Scans and images need a document-reading service, and recordings need a transcription model that labels speakers. Each line says what was missing. The file is kept and nothing was read from it yet; it is read as soon as the reader is saved under Configuration → Models."
       },
       "document.contents_truncated": {
         title: "A file was only partly read",
@@ -397,7 +397,7 @@ export const en = {
   },
   /* 空状态的共用文案（#313）。
      **状态一句话，动作在按钮上，不解释原理。** 从前这里是一整段：
-     「图是空的。先去 管理 → 模型 配置对话模型，然后在文库上传文档——
+     「图是空的。先去 基础配置 → 模型 配置对话模型，然后在文库上传文档——
      实体和关系会自动抽取。」——一句话里塞了状态、两个动作和一段原理，
      而盯着空页面的人要的是下一步点哪儿。原理属于文档，不属于空状态 */
   steps: {
@@ -874,7 +874,7 @@ export const en = {
     greeting: "Ask Utopia what it remembers",
     emptyTitle: "Chat",
     emptyBody:
-      "Converse with your knowledge base — cited answers, temporal questions, and it can remember.\nUpload documents in Library and configure a model in Administration → Models first.",
+      "Converse with your knowledge base — cited answers, temporal questions, and it can remember.\nUpload documents in Library and configure a model in Configuration → Models first.",
     placeholder: "Ask anything…",
     composerHint: "Enter to send · Shift+Enter for a new line",
     scopeLabel: "Knowledge base",
@@ -1004,7 +1004,8 @@ export const en = {
     backToOverview: "← Full graph",
     // 顺序不是随便排的：模型没配好之前，上传的文档只会排队等着，
     // 一个实体也抽不出来。先配模型，再传文档
-    // 管理页在头像菜单里叫 Administration，提示语得叫同一个名字（#267）。
+    // 模型配置页在侧栏「基础配置」里（V0109），提示语得叫同一个名字（#267）；
+    // 菜单名是库值、中英界面都显示中文，英文提示语按词典里的叫法写作 Configuration
     // 能配模型的人和不能配的人看到的不是同一句：后者只能去找管理员
     facts: "facts",
     noFacts: "No facts for this entity yet",
