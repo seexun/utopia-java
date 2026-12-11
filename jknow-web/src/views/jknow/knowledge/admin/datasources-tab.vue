@@ -158,7 +158,7 @@ const grantable = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div class="flex flex-1 flex-col gap-4">
     <!-- 登记在名单上面、靠右：动作在内容之前 -->
     <div class="flex items-start gap-4">
       <p class="min-w-0 flex-1 text-sub text-ink-2">
@@ -180,7 +180,7 @@ const grantable = computed(() =>
     >
       {{ S.settings.datasources.empty }}
     </div>
-    <div v-else class="overflow-hidden rounded-card border border-line bg-card">
+    <div v-else class="flex-1 overflow-hidden rounded-card border border-line bg-card">
       <table class="w-full text-body">
         <thead>
           <tr class="border-b border-line bg-fill text-left text-sub text-ink">

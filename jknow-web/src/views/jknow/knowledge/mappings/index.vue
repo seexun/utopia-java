@@ -292,13 +292,13 @@ const hasMounted = computed(() => mountedList.value.length > 0);
          本注释必须留在根 div 内——dev 模式根级注释是真实节点，会让组件根变
          Fragment，AppMain 的 <Transition mode="out-in"> 离场卡死后吞掉 enter，
          渲染空白主区。 -->
-    <div>
+    <div class="flex min-h-full flex-col">
       <!-- 整页收进一张卡（重排批 2026-11-27 治"难看"走查）：原裸 PageHeader +
            三行灰字 + 无卡表格，与图谱/审查"白卡 + 卡片头"的壳脱节。
            卡头=标题 + kb chip + 口径/数据源两档，与本体页图/表同位 -->
       <!-- 整页收进一张卡：卡头=标题 + 口径/数据源两档，与本体页图/表同位。
            库名 chip 已撤——左下角库切换器常驻显示当前库名（用户走查） -->
-      <div class="card">
+      <div class="card flex flex-1 flex-col">
         <div class="flex items-center gap-2 border-b border-line pb-2.5">
           <h1 class="text-page leading-[1.3] font-extrabold text-ink">{{ S.mapping.title }}</h1>
           <USegmented

@@ -478,7 +478,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       @dragleave="dragging = false"
       @drop="onDrop"
     >
-      <div>
+      <div class="flex h-full flex-col">
         <!-- 页头（reskin-b1 六要素之一）：PageHeader 范式。标题语义原样
              （headerTitle 随所选作用域：all=文库/选中来源=来源名/…）；库名副题
              已撤（左下角库切换器常驻显示，用户走查）；
@@ -773,7 +773,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                拖放落点的视觉反馈——dragging 时主色描边+光晕，拖放事件仍挂在
                外层文档区容器上（上传交互零动） -->
           <div
-            class="card lib-table-card"
+            class="card lib-table-card flex min-h-[260px] flex-1 flex-col"
             :class="dragging ? 'is-dragging' : ''"
           >
             <!-- 搜索行：名称过滤 / 抽取状态筛 / 一键重试 / 全库重建 -->
@@ -839,219 +839,224 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               </el-button>
             </div>
 
-            <!-- 已删除视图（#268 墓碑）：恢复 + purge（库管理员，打字级确认） -->
-            <DeletedTable
-              v-if="selection === 'deleted'"
-              :docs="pagedDocs"
-              :source-name="deletedSourceName"
-              :can-purge="isKbAdmin"
-              :busy="restore.isPending.value || purge.isPending.value"
-              @restore="(id: string) => restore.mutate(id)"
-              @purge="(d: Doc) => (purging = d)"
-            />
+            <!-- 表格区：吃掉卡片剩余的高度，行多了在表体内滚（示例系统的单滚动模型——
+                 只有内容区一条滚动条，表格是其中的弹性滚动区，卡片底边与分页条始终在屏内） -->
+            <div class="flex min-h-0 flex-1 flex-col">
+              <div v-if="selection === 'deleted'" class="min-h-0 flex-1 overflow-auto">
+                <DeletedTable
+                  :docs="pagedDocs"
+                  :source-name="deletedSourceName"
+                  :can-purge="isKbAdmin"
+                  :busy="restore.isPending.value || purge.isPending.value"
+                  @restore="(id: string) => restore.mutate(id)"
+                  @purge="(d: Doc) => (purging = d)"
+                />
+              </div>
 
-            <!-- 文档表（reskin-b1 六要素之四：el-table 形态来自 theme.scss
-                 全局 .el-table 规则；table-style-optimized.scss 留仓零改写，
-                 待真实消费点（终审收口：原页内装配系空转，已移除））。列集与原表一一对应不增删：文件/[来源]/
-                 状态/图谱/文本块/大小/动作两列；行内容=旧壳 write.tsx 行组件逐格迁入模板，
-                 删除/重跑解析/重抽/失败原文/丢弃详情的接线全部原样 -->
-            <el-table
-              v-else-if="hasDocs"
-              :data="pagedDocs"
-              row-key="id"
-              class="lib-docs-table"
-            >
-              <el-table-column :label="S.library.colFile" min-width="200">
-                <template #default="{ row }">
-                  <RouterLink
-                    :to="`/kb/${row.kb_id}/doc/${row.id}`"
-                    class="link-inline lib-doc-name"
-                    :title="row.filename"
-                  >
-                    {{ row.filename }}
-                  </RouterLink>
-                </template>
-              </el-table-column>
-              <el-table-column
-                v-if="selection === 'all'"
-                :label="S.library.colSource"
-                width="150"
+              <!-- 文档表（reskin-b1 六要素之四：el-table 形态来自 theme.scss
+                   全局 .el-table 规则；table-style-optimized.scss 留仓零改写，
+                   待真实消费点（终审收口：原页内装配系空转，已移除））。列集与原表一一对应不增删：文件/[来源]/
+                   状态/图谱/文本块/大小/动作两列；行内容=旧壳 write.tsx 行组件逐格迁入模板，
+                   删除/重跑解析/重抽/失败原文/丢弃详情的接线全部原样 -->
+              <el-table
+                v-else-if="hasDocs"
+                :data="pagedDocs"
+                row-key="id"
+                class="lib-docs-table min-h-0 flex-1"
+                height="100%"
               >
-                <template #default="{ row }">
-                  <span class="flex items-center gap-2 text-sub text-ink-2">
-                    <component
-                      :is="rowSourceIcon(row)"
-                      :width="12"
-                      :height="12"
-                      class="shrink-0"
-                    />
-                    <span class="max-w-28 truncate">
-                      {{ docSource(row)?.name ?? S.library.uploads }}
+                <el-table-column :label="S.library.colFile" min-width="200">
+                  <template #default="{ row }">
+                    <RouterLink
+                      :to="`/kb/${row.kb_id}/doc/${row.id}`"
+                      class="link-inline lib-doc-name"
+                      :title="row.filename"
+                    >
+                      {{ row.filename }}
+                    </RouterLink>
+                  </template>
+                </el-table-column>
+                <el-table-column
+                  v-if="selection === 'all'"
+                  :label="S.library.colSource"
+                  width="150"
+                >
+                  <template #default="{ row }">
+                    <span class="flex items-center gap-2 text-sub text-ink-2">
+                      <component
+                        :is="rowSourceIcon(row)"
+                        :width="12"
+                        :height="12"
+                        class="shrink-0"
+                      />
+                      <span class="max-w-28 truncate">
+                        {{ docSource(row)?.name ?? S.library.uploads }}
+                      </span>
                     </span>
-                  </span>
-                </template>
-              </el-table-column>
-              <el-table-column :label="S.library.colStatus" width="130">
-                <template #default="{ row }">
-                  <button
-                    v-if="row.status === 'failed' && row.error"
-                    type="button"
-                    class="badge-soft badge-soft-danger"
-                    @click="
-                      errorView = {
-                        file: row.filename,
-                        kind: S.library.errorParse,
-                        text: row.error
-                      }
-                    "
-                  >
-                    <CircleAlertIcon class="shrink-0" width="12" height="12" />
-                    {{ statusText(row) }}
-                  </button>
-                  <span
-                    v-else
-                    class="badge-soft"
-                    :class="
-                      row.status === 'failed'
-                        ? 'badge-soft-danger'
-                        : 'badge-soft-info'
-                    "
-                  >{{ statusText(row) }}</span>
-                  <span
-                    v-if="row.missing_since"
-                    class="ml-2 text-sub text-ink-2"
-                    :title="row.missing_since.slice(0, 16).replace('T', ' ')"
-                  >
-                    {{ S.library.notInSource }}
-                  </span>
-                </template>
-              </el-table-column>
-              <el-table-column :label="S.library.colGraph" width="150">
-                <template #default="{ row }">
-                  <button
-                    v-if="row.graph_status === 'failed' && row.graph_error"
-                    type="button"
-                    class="badge-soft badge-soft-danger"
-                    @click="
-                      errorView = {
-                        file: row.filename,
-                        kind: S.library.errorGraph,
-                        text: row.graph_error
-                      }
-                    "
-                  >
-                    <CircleAlertIcon class="shrink-0" width="12" height="12" />
-                    {{ graphText(row) }}
-                  </button>
-                  <span
-                    v-else
-                    class="badge-soft"
-                    :class="
-                      row.graph_status === 'failed'
-                        ? 'badge-soft-danger'
-                        : 'badge-soft-info'
-                    "
-                  >{{ graphText(row) }}</span>
-                  <!-- 抽出来却没落地的事实。不给警示色：漏掉的事实不是故障，是窄本体
-                      本来就会做的事。它只是个值得点开看看的数 -->
-                  <LinkButton
-                    v-if="dropTotal(row.id) > 0"
-                    underline
-                    class="ml-2 text-ink-2"
-                    @click="
-                      dropsByDoc.get(row.id) &&
-                        (dropsView = {
+                  </template>
+                </el-table-column>
+                <el-table-column :label="S.library.colStatus" width="130">
+                  <template #default="{ row }">
+                    <button
+                      v-if="row.status === 'failed' && row.error"
+                      type="button"
+                      class="badge-soft badge-soft-danger"
+                      @click="
+                        errorView = {
                           file: row.filename,
-                          rows: dropsByDoc.get(row.id)!
-                        })
-                    "
-                  >
-                    {{ S.library.dropsChip(dropTotal(row.id)) }}
-                  </LinkButton>
-                </template>
-              </el-table-column>
-              <el-table-column
-                :label="S.library.colChunks"
-                width="90"
-                align="center"
-              >
-                <template #default="{ row }">
-                  <span class="text-ink-2">{{ row.chunk_count || "—" }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column :label="S.library.colSize" width="90">
-                <template #default="{ row }">
-                  <span class="text-ink-2">{{ formatSize(row.size_bytes) }}</span>
-                </template>
-              </el-table-column>
-              <!-- 动作两列都不带表头：列名说的是「这一格是什么」，
-                  而这两格是「能做什么」，标题是多出来的一行噪声。
-                  这一格至多一个动作：重跑解析要 status=failed，重抽要
-                  status=ready，两者互斥——一个图标，不是三种字 -->
-              <el-table-column width="56" align="center">
-                <template #default="{ row }">
-                  <UIconButton
-                    v-if="row.status === 'failed'"
-                    :label="S.library.reprocess"
-                    :disabled="rowBusy"
-                    @click="reprocess.mutate(row.id)"
-                  >
-                    <RefreshCwIcon width="12" height="12" />
-                  </UIconButton>
-                  <UIconButton
-                    v-else-if="
-                      row.status === 'ready' &&
-                        ['none', 'failed', 'done'].includes(row.graph_status)
-                    "
-                    :label="
-                      row.graph_status === 'done'
-                        ? S.library.reExtract
-                        : S.library.extract
-                    "
-                    :disabled="rowBusy"
-                    @click="extract.mutate(row.id)"
-                  >
-                    <RefreshCwIcon width="12" height="12" />
-                  </UIconButton>
-                </template>
-              </el-table-column>
-              <!-- done 也可重抽：本体（描述/新类）调整后强制全量重抽正是常规操作 -->
-              <el-table-column width="70" align="right">
-                <template #default="{ row }">
-                  <LinkButton
-                    v-if="canWrite"
-                    tone="danger"
-                    :disabled="rowBusy"
-                    @click="remove.mutate(row.id)"
-                  >
-                    {{ S.library.delete }}
-                  </LinkButton>
-                </template>
-              </el-table-column>
-            </el-table>
+                          kind: S.library.errorParse,
+                          text: row.error
+                        }
+                      "
+                    >
+                      <CircleAlertIcon class="shrink-0" width="12" height="12" />
+                      {{ statusText(row) }}
+                    </button>
+                    <span
+                      v-else
+                      class="badge-soft"
+                      :class="
+                        row.status === 'failed'
+                          ? 'badge-soft-danger'
+                          : 'badge-soft-info'
+                      "
+                    >{{ statusText(row) }}</span>
+                    <span
+                      v-if="row.missing_since"
+                      class="ml-2 text-sub text-ink-2"
+                      :title="row.missing_since.slice(0, 16).replace('T', ' ')"
+                    >
+                      {{ S.library.notInSource }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="S.library.colGraph" width="150">
+                  <template #default="{ row }">
+                    <button
+                      v-if="row.graph_status === 'failed' && row.graph_error"
+                      type="button"
+                      class="badge-soft badge-soft-danger"
+                      @click="
+                        errorView = {
+                          file: row.filename,
+                          kind: S.library.errorGraph,
+                          text: row.graph_error
+                        }
+                      "
+                    >
+                      <CircleAlertIcon class="shrink-0" width="12" height="12" />
+                      {{ graphText(row) }}
+                    </button>
+                    <span
+                      v-else
+                      class="badge-soft"
+                      :class="
+                        row.graph_status === 'failed'
+                          ? 'badge-soft-danger'
+                          : 'badge-soft-info'
+                      "
+                    >{{ graphText(row) }}</span>
+                    <!-- 抽出来却没落地的事实。不给警示色：漏掉的事实不是故障，是窄本体
+                        本来就会做的事。它只是个值得点开看看的数 -->
+                    <LinkButton
+                      v-if="dropTotal(row.id) > 0"
+                      underline
+                      class="ml-2 text-ink-2"
+                      @click="
+                        dropsByDoc.get(row.id) &&
+                          (dropsView = {
+                            file: row.filename,
+                            rows: dropsByDoc.get(row.id)!
+                          })
+                      "
+                    >
+                      {{ S.library.dropsChip(dropTotal(row.id)) }}
+                    </LinkButton>
+                  </template>
+                </el-table-column>
+                <el-table-column
+                  :label="S.library.colChunks"
+                  width="90"
+                  align="center"
+                >
+                  <template #default="{ row }">
+                    <span class="text-ink-2">{{ row.chunk_count || "—" }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="S.library.colSize" width="90">
+                  <template #default="{ row }">
+                    <span class="text-ink-2">{{ formatSize(row.size_bytes) }}</span>
+                  </template>
+                </el-table-column>
+                <!-- 动作两列都不带表头：列名说的是「这一格是什么」，
+                    而这两格是「能做什么」，标题是多出来的一行噪声。
+                    这一格至多一个动作：重跑解析要 status=failed，重抽要
+                    status=ready，两者互斥——一个图标，不是三种字 -->
+                <el-table-column width="56" align="center">
+                  <template #default="{ row }">
+                    <UIconButton
+                      v-if="row.status === 'failed'"
+                      :label="S.library.reprocess"
+                      :disabled="rowBusy"
+                      @click="reprocess.mutate(row.id)"
+                    >
+                      <RefreshCwIcon width="12" height="12" />
+                    </UIconButton>
+                    <UIconButton
+                      v-else-if="
+                        row.status === 'ready' &&
+                          ['none', 'failed', 'done'].includes(row.graph_status)
+                      "
+                      :label="
+                        row.graph_status === 'done'
+                          ? S.library.reExtract
+                          : S.library.extract
+                      "
+                      :disabled="rowBusy"
+                      @click="extract.mutate(row.id)"
+                    >
+                      <RefreshCwIcon width="12" height="12" />
+                    </UIconButton>
+                  </template>
+                </el-table-column>
+                <!-- done 也可重抽：本体（描述/新类）调整后强制全量重抽正是常规操作 -->
+                <el-table-column width="70" align="right">
+                  <template #default="{ row }">
+                    <LinkButton
+                      v-if="canWrite"
+                      tone="danger"
+                      :disabled="rowBusy"
+                      @click="remove.mutate(row.id)"
+                    >
+                      {{ S.library.delete }}
+                    </LinkButton>
+                  </template>
+                </el-table-column>
+              </el-table>
 
-            <!-- 空态：筛空与库空是两句话；可上传的空库升为虚线拖放卡
-                （六要素之五：--color-border 虚线、拖入态由表格卡的
-                is-dragging 主色光晕反馈，dropHint/formats 文案原样） -->
-            <div v-else-if="hasQuery" class="lib-empty">
-              {{ S.library.filterNoMatch }}
+              <!-- 空态：筛空与库空是两句话；可上传的空库升为虚线拖放卡
+                  （六要素之五：--color-border 虚线、拖入态由表格卡的
+                  is-dragging 主色光晕反馈，dropHint/formats 文案原样） -->
+              <div v-else-if="hasQuery" class="lib-empty lib-fill">
+                {{ S.library.filterNoMatch }}
+              </div>
+              <div v-else-if="canUpload" class="lib-dropzone lib-fill">
+                <UploadIcon width="22" height="22" class="lib-dropzone-icon" />
+                <p class="lib-dropzone-line">{{ S.library.dropHint }}</p>
+                <p class="lib-dropzone-formats">{{ S.library.formats }}</p>
+              </div>
+              <div v-else class="lib-empty lib-fill">
+                {{ S.library.emptyPull }}
+              </div>
             </div>
-            <div v-else-if="canUpload" class="lib-dropzone">
-              <UploadIcon width="22" height="22" class="lib-dropzone-icon" />
-              <p class="lib-dropzone-line">{{ S.library.dropHint }}</p>
-              <p class="lib-dropzone-formats">{{ S.library.formats }}</p>
-            </div>
-            <div v-else class="lib-empty">
-              {{ S.library.emptyPull }}
-            </div>
+
+            <UPager
+              :total="totalDocs"
+              :page-size="PAGE_SIZE"
+              :page="page"
+              @page="(p: number) => (page = p)"
+            />
           </div>
-
-          <UPager
-            :total="totalDocs"
-            :page-size="PAGE_SIZE"
-            :page="page"
-            @page="(p: number) => (page = p)"
-          />
         </template>
       </div>
     </div>
@@ -1265,10 +1270,20 @@ function rowSourceIcon(row: SourceDoc): Component | null {
 
 /* ===== 空态（筛空 / 拉取型来源空）===== */
 .lib-empty {
-  padding: 80px 0;
+  display: flex;
+  flex-direction: column;
+  padding: 48px 0;
   font-size: 14px;
   text-align: center;
   color: var(--color-ink-2);
+}
+
+/* 空态 / 拖放卡撑满表格区的剩余空间并把内容拢到中间（表格卡是弹性的） */
+.lib-fill {
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 160px;
 }
 
 /* ===== 拖放上传区（可上传的空库）：虚线卡 ===== */
@@ -1277,7 +1292,8 @@ function rowSourceIcon(row: SourceDoc): Component | null {
   flex-direction: column;
   gap: 8px;
   align-items: center;
-  padding: 48px 24px;
+  justify-content: center;
+  padding: 24px;
   text-align: center;
   border: 1.5px dashed var(--color-border);
   border-radius: var(--radius-card);
