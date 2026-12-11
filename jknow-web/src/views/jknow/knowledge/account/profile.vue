@@ -136,7 +136,7 @@ void field;
       <!-- 密码卡：一卡一主行动——更新密码在卡头（禁用闸原样） -->
       <div class="rounded-card border border-line bg-card">
         <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-          <div class="text-body font-semibold text-ink">
+          <div class="text-card-title font-semibold text-ink">
             {{ S.account.passwordTitle }}
           </div>
           <el-button
@@ -183,7 +183,7 @@ void field;
       >
         <div class="flex-bc gap-3 border-b border-line px-5 py-4">
           <div class="min-w-0">
-            <div class="text-body font-semibold text-ink">
+            <div class="text-card-title font-semibold text-ink">
               {{ S.account.sso.title }}
             </div>
             <div class="mt-0.5 text-sub text-ink-2">

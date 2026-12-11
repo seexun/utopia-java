@@ -653,7 +653,7 @@ function setPicked(on: boolean, id?: string) {
              档名 + ⓘ 悬停短句 + 白纸黑字的长版 hint（信息零丢失） -->
         <div class="mb-4">
           <div class="flex items-center gap-2">
-            <h2 class="text-title font-bold text-ink">
+            <h2 class="text-card-title font-semibold text-ink">
               {{ SECTION[active].title }}
             </h2>
             <!-- ⓘ 悬停短句（railXxxHint）：第 4 轮走查从左栏行内移来（旧仓同位） -->

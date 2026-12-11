@@ -353,7 +353,7 @@ function resetAudit(fn: () => void) {
           <!-- ======== General：一张卡是一个保存单位 ======== -->
           <template v-if="section === 'general'">
             <div class="mb-4">
-              <h2 class="text-title font-bold text-ink">
+              <h2 class="text-card-title font-semibold text-ink">
                 {{ S.kbset.general }}
               </h2>
             </div>
@@ -362,7 +362,7 @@ function resetAudit(fn: () => void) {
               <div class="rounded-card border border-line bg-card">
                 <div class="flex-bc gap-3 border-b border-line px-5 py-4">
                   <div class="min-w-0">
-                    <div class="text-body font-semibold text-ink">
+                    <div class="text-card-title font-semibold text-ink">
                       {{ S.kbset.cardIdentity }}
                     </div>
                     <div class="mt-0.5 text-sub text-ink-2">
@@ -412,7 +412,7 @@ function resetAudit(fn: () => void) {
               <div class="rounded-card border border-line bg-card">
                 <div class="flex-bc gap-3 border-b border-line px-5 py-4">
                   <div class="min-w-0">
-                    <div class="text-body font-semibold text-ink">
+                    <div class="text-card-title font-semibold text-ink">
                       {{ S.settings.kbs.visibility }}
                     </div>
                     <div class="mt-0.5 text-sub text-ink-2">
@@ -477,7 +477,7 @@ function resetAudit(fn: () => void) {
               <div class="rounded-card border border-line bg-card">
                 <div class="flex-bc gap-3 border-b border-line px-5 py-4">
                   <div class="min-w-0">
-                    <div class="text-body font-semibold text-ink">
+                    <div class="text-card-title font-semibold text-ink">
                       {{ S.kbset.cardAutomation }}
                     </div>
                     <div class="mt-0.5 text-sub text-ink-2">
@@ -570,7 +570,7 @@ function resetAudit(fn: () => void) {
               <div class="rounded-card border border-line bg-card">
                 <div class="flex-bc gap-3 border-b border-line px-5 py-4">
                   <div class="min-w-0">
-                    <div class="text-body font-semibold text-ink">
+                    <div class="text-card-title font-semibold text-ink">
                       {{ S.kbset.ontologyLang }}
                     </div>
                     <div class="mt-0.5 text-sub text-ink-2">
@@ -617,7 +617,7 @@ function resetAudit(fn: () => void) {
                 v-if="(jobs.data.value?.failed ?? 0) > 0"
                 class="flex-bc gap-3 rounded-card border border-line bg-card px-5 py-4"
               >
-                <div class="text-body font-semibold text-ink">
+                <div class="text-card-title font-semibold text-ink">
                   {{ S.kbset.cardJobs }}
                   <span class="ml-2 font-normal text-ink-2">
                     {{ S.kbset.failedJobs(jobs.data.value!.failed) }}
@@ -638,7 +638,7 @@ function resetAudit(fn: () => void) {
             <!-- 节标题 + 说明；右侧动作区是本节唯一的主行动（页头同位） -->
             <div class="mb-4 flex items-start justify-between gap-4">
               <div class="min-w-0">
-                <h2 class="text-title font-bold text-ink">
+                <h2 class="text-card-title font-semibold text-ink">
                   {{ S.kbset.members }}
                 </h2>
                 <p class="mt-1 text-sub text-ink-2">
@@ -755,7 +755,7 @@ function resetAudit(fn: () => void) {
           <!-- ======== Activity（审计台账）：筛选行 + 通栏表格（时间 / 操作人 / 动作 / 对象） ======== -->
           <template v-if="section === 'activity'">
             <div class="mb-4">
-              <h2 class="text-title font-bold text-ink">
+              <h2 class="text-card-title font-semibold text-ink">
                 {{ S.kbset.activity }}
               </h2>
               <p class="mt-1 text-sub text-ink-2">{{ S.kbset.activityHint }}</p>
@@ -863,7 +863,7 @@ function resetAudit(fn: () => void) {
           <!-- ======== Danger（删库：打字级确认） ======== -->
           <template v-if="section === 'danger'">
             <div class="mb-4">
-              <h2 class="text-title font-bold text-ink">
+              <h2 class="text-card-title font-semibold text-ink">
                 {{ S.kbset.danger }}
               </h2>
             </div>

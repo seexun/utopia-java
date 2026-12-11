@@ -60,7 +60,7 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
     <!-- 一件事一张卡，与库设置同一副排法（卡头标题+卡身内容）。改即生效的没有底栏 -->
     <div class="rounded-card border border-line bg-card">
       <div class="border-b border-line px-5 py-4">
-        <div class="text-body font-semibold text-ink">{{ S.settings.cardAccounts }}</div>
+        <div class="text-card-title font-semibold text-ink">{{ S.settings.cardAccounts }}</div>
       </div>
       <div class="px-5 py-4">
         <el-checkbox
@@ -76,7 +76,7 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
     <!-- 新建库的本体语言。**不是界面语言**——界面语言在客户端，不经过后端 -->
     <div class="rounded-card border border-line bg-card">
       <div class="border-b border-line px-5 py-4">
-        <div class="text-body font-semibold text-ink">{{ S.settings.deployment.ontologyLang }}</div>
+        <div class="text-card-title font-semibold text-ink">{{ S.settings.deployment.ontologyLang }}</div>
         <div class="mt-0.5 text-sub text-ink-2">{{ S.settings.deployment.ontologyLangHint }}</div>
       </div>
       <div class="px-5 py-4">
@@ -99,7 +99,7 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
     <!-- worker 并发：外层兜底，防任务无限堆积。单行卡（标题左、数字与按钮右） -->
     <div class="flex-bc gap-3 rounded-card border border-line bg-card px-5 py-4">
       <div class="min-w-0">
-        <div class="text-body font-semibold text-ink">{{ S.settings.deployment.workers }}</div>
+        <div class="text-card-title font-semibold text-ink">{{ S.settings.deployment.workers }}</div>
         <div class="mt-0.5 text-sub text-ink-2">{{ S.settings.deployment.workersHint }}</div>
       </div>
       <div class="flex shrink-0 items-center gap-3">
@@ -131,15 +131,17 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
     <div class="rounded-card border border-line bg-card">
       <div class="flex-bc gap-3 border-b border-line px-5 py-4">
         <div class="min-w-0">
-          <div class="text-body font-semibold text-ink">
+          <div class="text-card-title font-semibold text-ink">
             {{ S.settings.deployment.modelConcurrency }}
           </div>
           <div class="mt-0.5 text-sub text-ink-2">
             {{ S.settings.deployment.modelConcurrencyHint }}
           </div>
-          <div class="mt-0.5 text-aux text-ink-2">{{ S.settings.deployment.modelDefault }}</div>
         </div>
         <div class="flex shrink-0 items-center gap-3">
+          <!-- 「默认」是下面这个数字框的题：挨着框放（原先落在卡头说明下面独占一行，
+               看着像漏了后半句） -->
+          <span class="text-sub text-ink-2">{{ S.settings.deployment.modelDefault }}</span>
           <el-input
             :model-value="shownDefault"
             type="number"

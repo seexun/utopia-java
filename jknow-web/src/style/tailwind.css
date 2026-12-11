@@ -99,6 +99,9 @@
   --text-body: 14px;
   --text-body--line-height: 22px;
   --text-title: 16px;
+  /* 卡片 / 弹窗 / 分节标题（示例系统的卡片标题档：17/600；卡头一行题 + 可选一行说明） */
+  --text-card-title: 17px;
+  --text-card-title--line-height: 24px;
   --text-page: 22px;
   --text-stat: 28px;
 

@@ -267,7 +267,7 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
     <div class="rounded-card border border-line bg-card">
       <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div class="min-w-0">
-          <div class="text-body font-semibold text-ink">{{ S.settings.chatModel }}</div>
+          <div class="text-card-title font-semibold text-ink">{{ S.settings.chatModel }}</div>
           <div
             v-if="cardNote(statusOf('chat'))"
             class="mt-0.5 text-sub"
@@ -341,7 +341,7 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
     <div class="rounded-card border border-line bg-card">
       <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div class="min-w-0">
-          <div class="text-body font-semibold text-ink">{{ S.settings.embedModel }}</div>
+          <div class="text-card-title font-semibold text-ink">{{ S.settings.embedModel }}</div>
           <div
             v-if="cardNote(statusOf('embed'))"
             class="mt-0.5 text-sub"
@@ -395,7 +395,7 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
     <div class="rounded-card border border-line bg-card">
       <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div class="min-w-0">
-          <div class="text-body font-semibold text-ink">{{ S.settings.ocrService }}</div>
+          <div class="text-card-title font-semibold text-ink">{{ S.settings.ocrService }}</div>
           <div
             v-if="cardNote(statusOf('ocr'))"
             class="mt-0.5 text-sub"
@@ -449,7 +449,7 @@ const EFFORTS = ["", "none", "minimal", "low", "medium", "high"];
     <div class="rounded-card border border-line bg-card">
       <div class="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div class="min-w-0">
-          <div class="text-body font-semibold text-ink">{{ S.settings.transcribeModel }}</div>
+          <div class="text-card-title font-semibold text-ink">{{ S.settings.transcribeModel }}</div>
           <div
             v-if="cardNote(statusOf('transcribe'))"
             class="mt-0.5 text-sub"
