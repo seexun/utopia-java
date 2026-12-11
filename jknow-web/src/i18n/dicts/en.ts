@@ -2517,6 +2517,7 @@ export const en = {
   ui: {
     close: "Close",
     noMatches: "No matches",
+    actions: "Actions",
     retry: "Retry",
     keepTyping: (n: number) => `${n} more — keep typing to narrow down`
   },
@@ -2592,6 +2593,10 @@ export const en = {
     auditUntil: "Up to this date",
     auditClear: "Clear filters",
     auditTotal: (n: number) => `${n} events`,
+    auditColTime: "Time",
+    auditColActor: "Operator",
+    auditColAction: "Action",
+    auditColTarget: "Target",
     activityEmpty: "Nothing recorded yet.",
     deletedUser: "a removed user",
     // actor_id 为空的两种引擎动作：审阅队列里的自动裁决，和其余后台工作

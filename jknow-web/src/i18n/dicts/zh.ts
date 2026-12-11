@@ -2185,6 +2185,7 @@ export const zh: Strings = {
   ui: {
     close: "关闭",
     noMatches: "没有匹配",
+    actions: "操作",
     retry: "重试",
     keepTyping: (n: number) => `还有 ${n} 项——继续输入以缩小范围`
   },
@@ -2248,6 +2249,10 @@ export const zh: Strings = {
     auditUntil: "截止日期",
     auditClear: "清除筛选",
     auditTotal: (n: number) => `共 ${n} 条`,
+    auditColTime: "时间",
+    auditColActor: "操作人",
+    auditColAction: "动作",
+    auditColTarget: "对象",
     activityEmpty: "还没有记录。",
     deletedUser: "一位已移除的用户",
     adjudicator: "AI 裁决器",

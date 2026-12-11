@@ -1,13 +1,14 @@
 <!-- 知识库设置（对照旧仓 pages/KbSettings.tsx 全量）：分节（General /
-     Members / Activity / Danger）。**每张卡一个保存**——PATCH 本来就是部分更新，
+     Members / Activity / Danger）。**每张卡一个保存**——PATCH 本来是部分更新，
      改名字那一下不该把下面的开关一起送上去（九字段分四卡：name/description /
      visibility / materialize_inferences+auto_type_resolution+governance+
      inference_interval_minutes / ontology_lang）。Members 是成员管理写面
      （加人/改角色/移出——open 库没有 viewer 可授）；Activity 是审计台账
      （筛选 + 分页）；Danger 是删库（打字级确认，默认库无此节）。
-     reskin-b4 模板层重造（script 逻辑零动，仅 import 换装）：左栏 rail 退役，
-     分节上移为页头（设置·库名）下的 el-tabs（全局形态自动跟随），
-     四节内容/表单卡/弹窗的结构与接线原样。 -->
+     2026-12-11 布局重排（用户走查：与整体风格不搭）：reskin-b4 的「居中限宽单列 +
+     页头下 el-tabs」改成审查页同构的两栏——左栏分节导航卡、右栏选中节；成员 /
+     活动两节照数据映射页的标准列表（搜索栏一行 + 通栏表格 + 文字链接操作列）。
+     script 只动 import 与一个纯展示 helper（actorName），四节接线不变。 -->
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -32,9 +33,7 @@ import { localDateTime } from "@/domain/ui";
 import { useKbScope } from "@/composables/useKbScope";
 import { useKbRole } from "@/composables/useKbRole";
 import { DangerConfirm } from "@/components/knowledge/dialog";
-import { UPager } from "@/components/knowledge/kit";
-/* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + 库名副题 */
-import PageHeader from "@/components/PageHeader/index.vue";
+import { UPager, Loading } from "@/components/knowledge/kit";
 
 type Section = "general" | "members" | "activity" | "danger";
 
@@ -181,6 +180,19 @@ function auditDetailName(e: AuditEvent): string {
   return typeof hit === "string" ? hit : "";
 }
 
+/** 操作人名：有名字用名字；没有名字按 actor_id 分两种——有 id 是账号已移除，
+ *  没有 id 是引擎动作（裁决器的算裁决器，其余算引擎） */
+function actorName(e: AuditEvent): string {
+  return (
+    e.actor_name ??
+    (e.actor_id
+      ? S.kbset.deletedUser
+      : e.action.startsWith("review.")
+        ? S.kbset.adjudicator
+        : S.kbset.engine)
+  );
+}
+
 const AUDIT_PAGE = 50;
 
 /* ---------- 成员（写面）：open 库没有 viewer 可授 ---------- */
@@ -296,378 +308,394 @@ function resetAudit(fn: () => void) {
 
 <template>
   <div class="knowledge-page h-full overflow-y-auto overscroll-contain px-8 py-6">
-    <!-- reskin-b4：整页单列滚动（检索/文库/审查同款根）；左栏分节 rail 退役，
-         分节上移为页头下的 el-tabs（全局形态自动跟随）。section ref 仍是
-         分节的唯一事实源——四节内容、成员/台账查询的 enabled 闸、弹窗接线
-         原样（每张卡一个保存的语义不变）。注意：本注释必须留在根 div 内——
-         dev 模式根级注释是真实节点，会让组件根变 Fragment，AppMain 的
+    <!-- 2026-12-11 布局重排（用户走查：与整体风格不搭）：两栏——左=分节导航卡，
+         右=选中节（审查页同构）；整页单列滚动（检索/文库/审查同款根）。section ref
+         仍是分节的唯一事实源——四节内容、成员/台账查询的 enabled 闸、弹窗接线
+         原样（每张卡一个保存的语义不变）。注意：本注释必须留在根 div 内——dev
+         模式根级注释是真实节点，会让组件根变 Fragment，AppMain 的
          <Transition mode="out-in"> 离场卡死后吞掉 enter，渲染空白主区。 -->
-    <!-- 设置是读一列字段，不是铺一张桌子：内容居中限宽（与个人资料同宽） -->
-    <div class="mx-auto w-full max-w-6xl">
-      <!-- 页头（重造要素一）：标题=设置，副题=库名（独立路由位 /kb/:kbId/settings）；
-           页级无主行动——每张卡的保存是卡内动作 -->
-      <PageHeader :title="S.kbset.title" :subtitle="kb.data.value?.name ?? ''" />
-
-      <!-- 分节页签（重造要素二）：danger 节默认库不出现（sections computed 原样，
-           图标与警示色随迁 label 插槽） -->
-      <el-tabs
-        :model-value="section"
-        class="mb-4"
-        @tab-change="(name: string | number) => (section = name as Section)"
-      >
-        <el-tab-pane v-for="s in sections" :key="s.key" :name="s.key">
-          <template #label>
-            <span class="flex items-center gap-1.5">
+    <div>
+      <div class="flex items-start gap-[15px]">
+        <!-- 左：分节导航卡（审查页队列导航同款：选中行浅底 + 主色字）。库名不在
+             这里重复——左下角库切换器常驻显示当前库名（审查/映射页同口径）。
+             danger 节默认库不出现（sections computed 原样） -->
+        <div
+          class="card sticky top-0 max-h-[calc(100vh-140px)] w-[250px] shrink-0 self-start overflow-y-auto"
+        >
+          <h1
+            class="border-b border-line pb-2.5 text-page leading-[1.3] font-extrabold text-ink"
+          >
+            {{ S.kbset.title }}
+          </h1>
+          <nav class="pt-2">
+            <button
+              v-for="s in sections"
+              :key="s.key"
+              type="button"
+              class="flex w-full items-center gap-2 rounded-ctl px-2.5 py-[7px] text-left text-sub hover:bg-primary-soft"
+              :class="section === s.key && 'bg-primary-soft font-medium text-link'"
+              @click="section = s.key"
+            >
               <Icon
                 :icon="s.icon"
                 width="14"
                 height="14"
+                class="shrink-0"
                 :class="s.warn ? 'text-warning' : undefined"
               />
-              {{ s.label }}
-            </span>
-          </template>
-        </el-tab-pane>
-      </el-tabs>
-
-        <!-- ======== General：一张卡是一个保存单位 ======== -->
-        <div v-if="section === 'general'" class="space-y-4">
-          <!-- 身份：名字 + 描述 -->
-          <div class="rounded-card border border-line bg-card">
-            <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-              <div class="min-w-0">
-                <div class="text-body font-semibold text-ink">
-                  {{ S.kbset.cardIdentity }}
-                </div>
-                <div class="mt-0.5 text-sub text-ink-2">
-                  {{ S.kbset.cardIdentityNote }}
-                </div>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <span
-                  v-if="justSaved === 'identity' && !identityDirty"
-                  class="text-sub text-ink-2"
-                  >{{ S.kbset.saved }}</span
-                >
-                <el-button
-                  type="primary"
-                  size="small"
-                  :disabled="!name.trim() || !identityDirty || saving"
-                  @click="
-                    save('identity', {
-                      name: name.trim(),
-                      // 空串才是「清空描述」：null 在服务端是 COALESCE 的「这项不改」
-                      description: desc.trim()
-                    })
-                  "
-                >
-                  {{ S.kbset.save }}
-                </el-button>
-              </div>
-            </div>
-            <div class="space-y-3 px-5 py-4">
-              <!-- 名字最长 64 个字符：收在 max-w-xl，与个人资料的「显示名称」同宽 -->
-              <div class="max-w-xl">
-                <label class="mb-1 block text-sub font-medium text-ink-2">{{
-                  S.settings.kbs.name
-                }}</label>
-                <el-input v-model="name" class="w-full" />
-              </div>
-              <div>
-                <label class="mb-1 block text-sub font-medium text-ink-2">{{
-                  S.settings.kbs.description
-                }}</label>
-                <el-input v-model="desc" class="w-full" />
-              </div>
-            </div>
-          </div>
-
-          <!-- 可见性：默认库锁死（卡还在，但没有保存——没有可改的东西就不摆按钮） -->
-          <div class="rounded-card border border-line bg-card">
-            <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-              <div class="min-w-0">
-                <div class="text-body font-semibold text-ink">
-                  {{ S.settings.kbs.visibility }}
-                </div>
-                <div class="mt-0.5 text-sub text-ink-2">
-                  {{
-                    isDefault
-                      ? S.kbset.defaultOpenNote
-                      : S.kbset.cardVisibilityNote
-                  }}
-                </div>
-              </div>
-              <div v-if="!isDefault" class="flex shrink-0 items-center gap-2">
-                <span
-                  v-if="justSaved === 'visibility' && !visibilityDirty"
-                  class="text-sub text-ink-2"
-                  >{{ S.kbset.saved }}</span
-                >
-                <el-button
-                  type="primary"
-                  size="small"
-                  :disabled="!visibilityDirty || saving"
-                  @click="save('visibility', { visibility })"
-                >
-                  {{ S.kbset.save }}
-                </el-button>
-              </div>
-            </div>
-            <div class="px-5 py-4">
-              <div
-                v-if="isDefault"
-                class="flex w-fit items-center gap-2 rounded-ctl border border-line px-3 py-2 text-aux text-ink-2"
-              >
-                <Icon
-                  icon="lucide:lock"
-                  width="11"
-                  height="11"
-                  class="shrink-0 text-ink-2"
-                />
-                {{ S.kbset.defaultOpenLabel }}
-              </div>
-              <div v-else class="flex w-fit gap-1 rounded-ctl bg-fill p-1">
-                <button
-                  v-for="v in [
-                    { k: 'open', label: S.account.kbOpen },
-                    { k: 'restricted', label: S.settings.kbs.visRestricted }
-                  ] as const"
-                  :key="v.k"
-                  type="button"
-                  class="rounded-ctl px-3 py-1 text-sub font-medium transition-colors"
-                  :class="
-                    visibility === v.k
-                      ? 'bg-card text-link shadow-card'
-                      : 'text-ink-2 hover:text-ink'
-                  "
-                  @click="visibility = v.k"
-                >
-                  {{ v.label }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 自动化：推理 / 类型消解 / 治理（0025）。四字段一次保存 -->
-          <div class="rounded-card border border-line bg-card">
-            <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-              <div class="min-w-0">
-                <div class="text-body font-semibold text-ink">
-                  {{ S.kbset.cardAutomation }}
-                </div>
-                <div class="mt-0.5 text-sub text-ink-2">
-                  {{ S.kbset.cardAutomationNote }}
-                </div>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <span
-                  v-if="justSaved === 'automation' && !automationDirty"
-                  class="text-sub text-ink-2"
-                  >{{ S.kbset.saved }}</span
-                >
-                <el-button
-                  type="primary"
-                  size="small"
-                  :disabled="!automationDirty || saving"
-                  @click="
-                    save('automation', {
-                      materialize_inferences: materialize,
-                      auto_type_resolution: autoResolve,
-                      governance,
-                      inference_interval_minutes: inferMins
-                    })
-                  "
-                >
-                  {{ S.kbset.save }}
-                </el-button>
-              </div>
-            </div>
-            <div class="space-y-3 px-5 py-4">
-              <!-- 物化推理：**默认关**。它动的是账本——按公理往图里写事实 -->
-              <div>
-                <el-checkbox
-                  v-model="materialize"
-                  :label="S.kbset.materialize"
-                />
-                <div class="pl-6 text-aux text-ink-2">
-                  {{ S.kbset.materializeNote }}
-                </div>
-              </div>
-              <!-- 重推间隔。**只在开着的时候露出来**——关着时它不影响任何事 -->
-              <div
-                v-if="materialize"
-                class="flex flex-wrap items-center gap-2 pl-6"
-              >
-                <label class="text-sub font-medium text-ink-2">{{
-                  S.kbset.inferEvery
-                }}</label>
-                <el-input
-                  v-model.number="inferMins"
-                  type="number"
-                  :min="5"
-                  :max="10080"
-                  class="tabular-nums"
-                  style="width: 6rem"
-                  size="small"
-                />
-                <span class="text-sub text-ink-2">{{ S.kbset.minutes }}</span>
-                <span
-                  v-if="kb.data.value?.last_inference_at"
-                  class="text-aux text-ink-2"
-                >
-                  {{
-                    S.kbset.lastInference(
-                      localDateTime(kb.data.value.last_inference_at)
-                    )
-                  }}
-                </span>
-              </div>
-              <!-- 类型消解自动跑：只自动改子树内精化的那一档，跨轴的仍留给人 -->
-              <div>
-                <el-checkbox
-                  v-model="autoResolve"
-                  :label="S.kbset.autoResolveTypes"
-                />
-                <div class="pl-6 text-aux text-ink-2">
-                  {{ S.kbset.autoResolveTypesNote }}
-                </div>
-              </div>
-              <!-- 治理（0025）：agent 按先进先出过等人的重复对，先读台账里人的先例再裁 -->
-              <div>
-                <el-checkbox v-model="governance" :label="S.kbset.governance" />
-                <div class="pl-6 text-aux text-ink-2">
-                  {{ S.kbset.governanceNote }}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- 语料语言。**不是界面语言**——类描述逐字进抽取提示词，跟文档走不跟读者走 -->
-          <div class="rounded-card border border-line bg-card">
-            <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-              <div class="min-w-0">
-                <div class="text-body font-semibold text-ink">
-                  {{ S.kbset.ontologyLang }}
-                </div>
-                <div class="mt-0.5 text-sub text-ink-2">
-                  {{ S.kbset.ontologyLangNote }}
-                </div>
-              </div>
-              <div class="flex shrink-0 items-center gap-2">
-                <span
-                  v-if="justSaved === 'lang' && !langDirty"
-                  class="text-sub text-ink-2"
-                  >{{ S.kbset.saved }}</span
-                >
-                <el-button
-                  type="primary"
-                  size="small"
-                  :disabled="!langDirty || saving"
-                  @click="save('lang', { ontology_lang: ontoLang })"
-                >
-                  {{ S.kbset.save }}
-                </el-button>
-              </div>
-            </div>
-            <div class="px-5 py-4">
-              <div class="flex w-fit gap-1 rounded-ctl bg-fill p-1">
-                <button
-                  v-for="l in ['en', 'zh'] as const"
-                  :key="l"
-                  type="button"
-                  class="rounded-ctl px-3 py-1 text-sub font-medium transition-colors"
-                  :class="
-                    ontoLang === l
-                      ? 'bg-card text-link shadow-card'
-                      : 'text-ink-2 hover:text-ink'
-                  "
-                  @click="ontoLang = l"
-                >
-                  {{ LANG_NAMES[l] }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 失败的任务（#216）：有才露出来。不是设置，是一个动作 -->
-          <div
-            v-if="(jobs.data.value?.failed ?? 0) > 0"
-            class="flex-bc gap-3 rounded-card border border-line bg-card px-5 py-4"
-          >
-            <div class="text-body font-semibold text-ink">
-              {{ S.kbset.cardJobs }}
-              <span class="ml-2 font-normal text-ink-2">
-                {{ S.kbset.failedJobs(jobs.data.value!.failed) }}
-              </span>
-            </div>
-            <el-button
-              size="small"
-              :disabled="requeue.isPending.value"
-              @click="requeue.mutate()"
-            >
-              {{ S.kbset.requeue }}
-            </el-button>
-          </div>
+              <span class="truncate">{{ s.label }}</span>
+            </button>
+          </nav>
         </div>
 
-        <!-- ======== Members（写面） ======== -->
-        <div v-if="section === 'members'" class="space-y-3">
-          <p class="text-body text-ink-2">
-            {{
-              isOpenKb ? S.kbset.membersHintOpen : S.kbset.membersHintRestricted
-            }}
-          </p>
-          <!-- 筛名单的东西与加人的按钮都在表格外面（DESIGN.md 6） -->
-          <div class="flex flex-wrap items-center gap-2">
-            <el-input
-              v-model="memberFilter"
-              :placeholder="S.settings.searchUsers"
-              style="width: 16rem"
-            />
-            <el-select v-model="memberRoleFilter" style="width: 8rem">
-              <el-option value="all" :label="S.members.filterAllRoles" />
-              <el-option
-                v-for="r in rolesFor(isOpenKb)"
-                :key="r.value"
-                :value="r.value"
-                :label="r.label"
-              />
-            </el-select>
-            <div class="ml-auto">
-              <el-button type="primary" size="small" @click="adding = true">
-                <Icon icon="lucide:plus" width="12" height="12" class="mr-1" />
+        <!-- 右：选中节 = 节标题行（+ 说明 / 本节唯一主行动）+ 卡，审查页右栏同位 -->
+        <div class="min-w-0 flex-1">
+          <!-- ======== General：一张卡是一个保存单位 ======== -->
+          <template v-if="section === 'general'">
+            <div class="mb-4">
+              <h2 class="text-title font-bold text-ink">
+                {{ S.kbset.general }}
+              </h2>
+            </div>
+            <div class="space-y-4">
+              <!-- 身份：名字 + 描述 -->
+              <div class="rounded-card border border-line bg-card">
+                <div class="flex-bc gap-3 border-b border-line px-5 py-4">
+                  <div class="min-w-0">
+                    <div class="text-body font-semibold text-ink">
+                      {{ S.kbset.cardIdentity }}
+                    </div>
+                    <div class="mt-0.5 text-sub text-ink-2">
+                      {{ S.kbset.cardIdentityNote }}
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <span
+                      v-if="justSaved === 'identity' && !identityDirty"
+                      class="text-sub text-ink-2"
+                      >{{ S.kbset.saved }}</span
+                    >
+                    <el-button
+                      type="primary"
+                      size="small"
+                      :disabled="!name.trim() || !identityDirty || saving"
+                      @click="
+                        save('identity', {
+                          name: name.trim(),
+                          // 空串才是「清空描述」：null 在服务端是 COALESCE 的「这项不改」
+                          description: desc.trim()
+                        })
+                      "
+                    >
+                      {{ S.kbset.save }}
+                    </el-button>
+                  </div>
+                </div>
+                <div class="space-y-3 px-5 py-4">
+                  <!-- 名字最长 64 个字符：收在 max-w-xl，与个人资料的「显示名称」同宽 -->
+                  <div class="max-w-xl">
+                    <label class="mb-1 block text-sub font-medium text-ink-2">{{
+                      S.settings.kbs.name
+                    }}</label>
+                    <el-input v-model="name" class="w-full" />
+                  </div>
+                  <!-- 描述不限长，但输入框与名字同宽：右栏整幅通栏，拉满一行不成样子 -->
+                  <div class="max-w-xl">
+                    <label class="mb-1 block text-sub font-medium text-ink-2">{{
+                      S.settings.kbs.description
+                    }}</label>
+                    <el-input v-model="desc" class="w-full" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- 可见性：默认库锁死（卡还在，但没有保存——没有可改的东西就不摆按钮） -->
+              <div class="rounded-card border border-line bg-card">
+                <div class="flex-bc gap-3 border-b border-line px-5 py-4">
+                  <div class="min-w-0">
+                    <div class="text-body font-semibold text-ink">
+                      {{ S.settings.kbs.visibility }}
+                    </div>
+                    <div class="mt-0.5 text-sub text-ink-2">
+                      {{
+                        isDefault
+                          ? S.kbset.defaultOpenNote
+                          : S.kbset.cardVisibilityNote
+                      }}
+                    </div>
+                  </div>
+                  <div v-if="!isDefault" class="flex shrink-0 items-center gap-2">
+                    <span
+                      v-if="justSaved === 'visibility' && !visibilityDirty"
+                      class="text-sub text-ink-2"
+                      >{{ S.kbset.saved }}</span
+                    >
+                    <el-button
+                      type="primary"
+                      size="small"
+                      :disabled="!visibilityDirty || saving"
+                      @click="save('visibility', { visibility })"
+                    >
+                      {{ S.kbset.save }}
+                    </el-button>
+                  </div>
+                </div>
+                <div class="px-5 py-4">
+                  <div
+                    v-if="isDefault"
+                    class="flex w-fit items-center gap-2 rounded-ctl border border-line px-3 py-2 text-aux text-ink-2"
+                  >
+                    <Icon
+                      icon="lucide:lock"
+                      width="11"
+                      height="11"
+                      class="shrink-0 text-ink-2"
+                    />
+                    {{ S.kbset.defaultOpenLabel }}
+                  </div>
+                  <div v-else class="flex w-fit gap-1 rounded-ctl bg-fill p-1">
+                    <button
+                      v-for="v in [
+                        { k: 'open', label: S.account.kbOpen },
+                        { k: 'restricted', label: S.settings.kbs.visRestricted }
+                      ] as const"
+                      :key="v.k"
+                      type="button"
+                      class="rounded-ctl px-3 py-1 text-sub font-medium transition-colors"
+                      :class="
+                        visibility === v.k
+                          ? 'bg-card text-link shadow-card'
+                          : 'text-ink-2 hover:text-ink'
+                      "
+                      @click="visibility = v.k"
+                    >
+                      {{ v.label }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 自动化：推理 / 类型消解 / 治理（0025）。四字段一次保存 -->
+              <div class="rounded-card border border-line bg-card">
+                <div class="flex-bc gap-3 border-b border-line px-5 py-4">
+                  <div class="min-w-0">
+                    <div class="text-body font-semibold text-ink">
+                      {{ S.kbset.cardAutomation }}
+                    </div>
+                    <div class="mt-0.5 text-sub text-ink-2">
+                      {{ S.kbset.cardAutomationNote }}
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <span
+                      v-if="justSaved === 'automation' && !automationDirty"
+                      class="text-sub text-ink-2"
+                      >{{ S.kbset.saved }}</span
+                    >
+                    <el-button
+                      type="primary"
+                      size="small"
+                      :disabled="!automationDirty || saving"
+                      @click="
+                        save('automation', {
+                          materialize_inferences: materialize,
+                          auto_type_resolution: autoResolve,
+                          governance,
+                          inference_interval_minutes: inferMins
+                        })
+                      "
+                    >
+                      {{ S.kbset.save }}
+                    </el-button>
+                  </div>
+                </div>
+                <div class="space-y-3 px-5 py-4">
+                  <!-- 物化推理：**默认关**。它动的是账本——按公理往图里写事实 -->
+                  <div>
+                    <el-checkbox
+                      v-model="materialize"
+                      :label="S.kbset.materialize"
+                    />
+                    <div class="pl-6 text-aux text-ink-2">
+                      {{ S.kbset.materializeNote }}
+                    </div>
+                  </div>
+                  <!-- 重推间隔。**只在开着的时候露出来**——关着时它不影响任何事 -->
+                  <div
+                    v-if="materialize"
+                    class="flex flex-wrap items-center gap-2 pl-6"
+                  >
+                    <label class="text-sub font-medium text-ink-2">{{
+                      S.kbset.inferEvery
+                    }}</label>
+                    <el-input
+                      v-model.number="inferMins"
+                      type="number"
+                      :min="5"
+                      :max="10080"
+                      class="tabular-nums"
+                      style="width: 6rem"
+                      size="small"
+                    />
+                    <span class="text-sub text-ink-2">{{ S.kbset.minutes }}</span>
+                    <span
+                      v-if="kb.data.value?.last_inference_at"
+                      class="text-aux text-ink-2"
+                    >
+                      {{
+                        S.kbset.lastInference(
+                          localDateTime(kb.data.value.last_inference_at)
+                        )
+                      }}
+                    </span>
+                  </div>
+                  <!-- 类型消解自动跑：只自动改子树内精化的那一档，跨轴的仍留给人 -->
+                  <div>
+                    <el-checkbox
+                      v-model="autoResolve"
+                      :label="S.kbset.autoResolveTypes"
+                    />
+                    <div class="pl-6 text-aux text-ink-2">
+                      {{ S.kbset.autoResolveTypesNote }}
+                    </div>
+                  </div>
+                  <!-- 治理（0025）：agent 按先进先出过等人的重复对，先读台账里人的先例再裁 -->
+                  <div>
+                    <el-checkbox v-model="governance" :label="S.kbset.governance" />
+                    <div class="pl-6 text-aux text-ink-2">
+                      {{ S.kbset.governanceNote }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 语料语言。**不是界面语言**——类描述逐字进抽取提示词，跟文档走不跟读者走 -->
+              <div class="rounded-card border border-line bg-card">
+                <div class="flex-bc gap-3 border-b border-line px-5 py-4">
+                  <div class="min-w-0">
+                    <div class="text-body font-semibold text-ink">
+                      {{ S.kbset.ontologyLang }}
+                    </div>
+                    <div class="mt-0.5 text-sub text-ink-2">
+                      {{ S.kbset.ontologyLangNote }}
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <span
+                      v-if="justSaved === 'lang' && !langDirty"
+                      class="text-sub text-ink-2"
+                      >{{ S.kbset.saved }}</span
+                    >
+                    <el-button
+                      type="primary"
+                      size="small"
+                      :disabled="!langDirty || saving"
+                      @click="save('lang', { ontology_lang: ontoLang })"
+                    >
+                      {{ S.kbset.save }}
+                    </el-button>
+                  </div>
+                </div>
+                <div class="px-5 py-4">
+                  <div class="flex w-fit gap-1 rounded-ctl bg-fill p-1">
+                    <button
+                      v-for="l in ['en', 'zh'] as const"
+                      :key="l"
+                      type="button"
+                      class="rounded-ctl px-3 py-1 text-sub font-medium transition-colors"
+                      :class="
+                        ontoLang === l
+                          ? 'bg-card text-link shadow-card'
+                          : 'text-ink-2 hover:text-ink'
+                      "
+                      @click="ontoLang = l"
+                    >
+                      {{ LANG_NAMES[l] }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 失败的任务（#216）：有才露出来。不是设置，是一个动作 -->
+              <div
+                v-if="(jobs.data.value?.failed ?? 0) > 0"
+                class="flex-bc gap-3 rounded-card border border-line bg-card px-5 py-4"
+              >
+                <div class="text-body font-semibold text-ink">
+                  {{ S.kbset.cardJobs }}
+                  <span class="ml-2 font-normal text-ink-2">
+                    {{ S.kbset.failedJobs(jobs.data.value!.failed) }}
+                  </span>
+                </div>
+                <el-button
+                  size="small"
+                  :disabled="requeue.isPending.value"
+                  @click="requeue.mutate()"
+                >
+                  {{ S.kbset.requeue }}
+                </el-button>
+              </div>
+            </div>
+          </template>
+
+          <!-- ======== Members（写面） ======== -->
+          <template v-if="section === 'members'">
+            <!-- 节标题 + 说明；右侧动作区是本节唯一的主行动（页头同位） -->
+            <div class="mb-4 flex items-start justify-between gap-4">
+              <div class="min-w-0">
+                <h2 class="text-title font-bold text-ink">
+                  {{ S.kbset.members }}
+                </h2>
+                <p class="mt-1 text-sub text-ink-2">
+                  {{
+                    isOpenKb
+                      ? S.kbset.membersHintOpen
+                      : S.kbset.membersHintRestricted
+                  }}
+                </p>
+              </div>
+              <el-button type="primary" class="shrink-0" @click="adding = true">
+                <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
                 {{ S.kbset.addMemberTitle }}
               </el-button>
             </div>
-          </div>
-          <div class="overflow-hidden rounded-card border border-line bg-card">
-            <table class="w-full text-body">
-              <thead>
-                <tr class="border-b border-line text-left text-sub text-ink-2">
-                  <th class="px-4 py-3 font-medium">
-                    {{ S.members.userLabel }}
-                  </th>
-                  <th class="px-4 py-3 font-medium">
-                    {{ S.members.roleLabel }}
-                  </th>
-                  <th class="px-4 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="m in shownMembers"
-                  :key="m.user_id"
-                  class="border-b border-line last:border-0"
-                >
-                  <td class="px-4 py-3">
-                    <div class="truncate text-body text-ink">
-                      {{ m.display_name }}
-                    </div>
-                    <div class="truncate text-sub text-ink-2">
-                      {{ m.email }}
-                    </div>
-                  </td>
-                  <td class="px-4 py-3">
+            <!-- 筛选行与表格收进同一张卡（数据映射页同款的标准列表）。筛选即时
+                 生效，所以没有查询 / 重置 -->
+            <div class="card">
+              <div class="flex flex-wrap items-center gap-2">
+                <el-input
+                  v-model="memberFilter"
+                  :placeholder="S.settings.searchUsers"
+                  style="width: 16rem"
+                  clearable
+                />
+                <el-select v-model="memberRoleFilter" style="width: 8rem">
+                  <el-option value="all" :label="S.members.filterAllRoles" />
+                  <el-option
+                    v-for="r in rolesFor(isOpenKb)"
+                    :key="r.value"
+                    :value="r.value"
+                    :label="r.label"
+                  />
+                </el-select>
+              </div>
+              <Loading v-if="members.isLoading.value" />
+              <el-table
+                v-else
+                :data="shownMembers"
+                row-key="user_id"
+                class="kbset-table mt-3"
+              >
+                <el-table-column :label="S.members.userLabel" min-width="280">
+                  <template #default="{ row: m }">
+                    <div class="text-ink">{{ m.display_name }}</div>
+                    <div class="text-sub text-ink-2">{{ m.email }}</div>
+                  </template>
+                </el-table-column>
+                <!-- 角色与操作定宽收在右端：名单按「左边是谁、右边是什么角色 + 动作」扫读，
+                     通栏的余量全给身份列 -->
+                <el-table-column :label="S.members.roleLabel" width="200">
+                  <template #default="{ row: m }">
                     <!-- 静态文字，点一下才变成下拉：一列下拉框会把只读名单看成待填的表 -->
                     <el-select
                       v-if="editingRole === m.user_id"
@@ -691,7 +719,7 @@ function resetAudit(fn: () => void) {
                     <button
                       v-else
                       type="button"
-                      class="link-inline text-sub"
+                      class="link-inline"
                       @click="editingRole = m.user_id"
                     >
                       {{
@@ -699,164 +727,179 @@ function resetAudit(fn: () => void) {
                         m.role
                       }}
                     </button>
-                  </td>
-                  <td class="whitespace-nowrap px-4 py-3 text-right">
+                  </template>
+                </el-table-column>
+                <!-- 操作列：文字链接；移除走危险字色（若依列表 / 数据映射页同款） -->
+                <el-table-column :label="S.ui.actions" width="100" align="center">
+                  <template #default="{ row: m }">
                     <button
                       type="button"
-                      class="link-inline is-danger text-sub"
+                      class="link-inline is-danger"
                       @click="removeMember(m.user_id)"
                     >
                       {{ S.kbset.remove }}
                     </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <!-- 一个人都没有，与「筛没了」是两回事 -->
-            <p
-              v-if="shownMembers.length === 0"
-              class="px-4 py-6 text-body text-ink-2"
-            >
-              {{
-                listed.length === 0
-                  ? isOpenKb
-                    ? S.kbset.noWriters
-                    : S.kbset.noMembers
-                  : S.ui.noMatches
-              }}
-            </p>
-          </div>
-        </div>
-
-        <!-- ======== Activity（审计台账） ======== -->
-        <div v-if="section === 'activity'" class="space-y-3">
-          <div class="flex flex-wrap items-center gap-2">
-            <el-select
-              v-model="auditAction"
-              style="width: 12rem"
-              @change="resetAudit(() => {})"
-            >
-              <el-option value="" :label="S.kbset.auditAllActions" />
-              <el-option
-                v-for="a in audit.data.value?.actions ?? []"
-                :key="a"
-                :value="a"
-                :label="a"
-              />
-            </el-select>
-            <el-input
-              v-model="auditSince"
-              type="date"
-              style="width: 9rem"
-              size="small"
-              class="tabular-nums"
-              :title="S.kbset.auditSince"
-              @change="resetAudit(() => {})"
-            />
-            <span class="text-sub text-ink-2">→</span>
-            <el-input
-              v-model="auditUntil"
-              type="date"
-              style="width: 9rem"
-              size="small"
-              class="tabular-nums"
-              :title="S.kbset.auditUntil"
-              @change="resetAudit(() => {})"
-            />
-            <el-button
-              v-if="auditFiltered"
-              size="small"
-              @click="
-                resetAudit(() => {
-                  auditAction = '';
-                  auditSince = '';
-                  auditUntil = '';
-                })
-              "
-            >
-              {{ S.kbset.auditClear }}
-            </el-button>
-            <span class="ml-auto tabular-nums text-aux text-ink-2">
-              {{ S.kbset.auditTotal(auditTotal) }}
-            </span>
-          </div>
-          <div class="rounded-card border border-line bg-card px-5 py-4">
-            <div class="mb-3 text-body font-semibold text-ink">
-              {{ S.kbset.activity }}
-            </div>
-            <p v-if="audit.isLoading.value" class="text-sub text-ink-2">
-              {{ S.nav.loading }}
-            </p>
-            <p v-else-if="auditEvents.length === 0" class="text-sub text-ink-2">
-              {{ S.kbset.activityEmpty }}
-            </p>
-            <div v-else>
-              <div
-                v-for="e in auditEvents"
-                :key="e.id"
-                class="flex items-baseline gap-3 border-b border-line py-2 text-body first:pt-0 last:border-0"
-              >
-                <span class="shrink-0 tabular-nums text-aux text-ink-2">
-                  {{ localDateTime(e.created_at) }}
-                </span>
-                <span class="min-w-0 truncate">
-                  <span class="text-ink">
+                  </template>
+                </el-table-column>
+                <!-- 一个人都没有，与「筛没了」是两回事 -->
+                <template #empty>
+                  <div class="py-8 text-body text-ink-2">
                     {{
-                      e.actor_name ??
-                      (e.actor_id
-                        ? S.kbset.deletedUser
-                        : e.action.startsWith("review.")
-                          ? S.kbset.adjudicator
-                          : S.kbset.engine)
+                      listed.length === 0
+                        ? isOpenKb
+                          ? S.kbset.noWriters
+                          : S.kbset.noMembers
+                        : S.ui.noMatches
                     }}
-                  </span>
-                  <span class="text-ink-2">
+                  </div>
+                </template>
+              </el-table>
+            </div>
+          </template>
+
+          <!-- ======== Activity（审计台账）：筛选行 + 通栏表格（时间 / 操作人 / 动作 / 对象） ======== -->
+          <template v-if="section === 'activity'">
+            <div class="mb-4">
+              <h2 class="text-title font-bold text-ink">
+                {{ S.kbset.activity }}
+              </h2>
+              <p class="mt-1 text-sub text-ink-2">{{ S.kbset.activityHint }}</p>
+            </div>
+            <div class="card">
+              <!-- 筛选按真实查法来：动作 + 起止日期 -->
+              <div class="flex flex-wrap items-center gap-2">
+                <!-- 空值 = 全部动作。空串在 el-select 里不显示选项文案，
+                     所以把「全部动作」同时当占位符 -->
+                <el-select
+                  v-model="auditAction"
+                  style="width: 12rem"
+                  :placeholder="S.kbset.auditAllActions"
+                  @change="resetAudit(() => {})"
+                >
+                  <el-option value="" :label="S.kbset.auditAllActions" />
+                  <el-option
+                    v-for="a in audit.data.value?.actions ?? []"
+                    :key="a"
+                    :value="a"
+                    :label="a"
+                  />
+                </el-select>
+                <el-input
+                  v-model="auditSince"
+                  type="date"
+                  style="width: 10rem"
+                  :title="S.kbset.auditSince"
+                  @change="resetAudit(() => {})"
+                />
+                <span class="text-sub text-ink-2">→</span>
+                <el-input
+                  v-model="auditUntil"
+                  type="date"
+                  style="width: 10rem"
+                  :title="S.kbset.auditUntil"
+                  @change="resetAudit(() => {})"
+                />
+                <el-button
+                  v-if="auditFiltered"
+                  size="small"
+                  @click="
+                    resetAudit(() => {
+                      auditAction = '';
+                      auditSince = '';
+                      auditUntil = '';
+                    })
+                  "
+                >
+                  {{ S.kbset.auditClear }}
+                </el-button>
+                <span class="ml-auto text-sub tabular-nums text-ink-2">
+                  {{ S.kbset.auditTotal(auditTotal) }}
+                </span>
+              </div>
+              <Loading v-if="audit.isLoading.value" />
+              <el-table
+                v-else
+                :data="auditEvents"
+                row-key="id"
+                class="kbset-table mt-3"
+              >
+                <el-table-column :label="S.kbset.auditColTime" width="160">
+                  <template #default="{ row: e }">
+                    <span class="tabular-nums">
+                      {{ localDateTime(e.created_at) }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column :label="S.kbset.auditColActor" min-width="120">
+                  <template #default="{ row: e }">{{ actorName(e) }}</template>
+                </el-table-column>
+                <el-table-column :label="S.kbset.auditColAction" min-width="180">
+                  <template #default="{ row: e }">
                     {{
                       S.kbset.auditActions[
                         e.action as keyof typeof S.kbset.auditActions
                       ] ?? e.action
                     }}
-                  </span>
-                  <span v-if="auditDetailName(e)" class="text-ink-2">
-                    “{{ auditDetailName(e) }}”
-                  </span>
-                </span>
+                  </template>
+                </el-table-column>
+                <el-table-column
+                  :label="S.kbset.auditColTarget"
+                  min-width="160"
+                  show-overflow-tooltip
+                >
+                  <template #default="{ row: e }">
+                    {{ auditDetailName(e) }}
+                  </template>
+                </el-table-column>
+                <template #empty>
+                  <div class="py-8 text-body text-ink-2">
+                    {{ S.kbset.activityEmpty }}
+                  </div>
+                </template>
+              </el-table>
+              <UPager
+                :total="auditTotal"
+                :page-size="AUDIT_PAGE"
+                :page="auditPage"
+                @page="(p: number) => (auditPage = p)"
+              />
+            </div>
+          </template>
+
+          <!-- ======== Danger（删库：打字级确认） ======== -->
+          <template v-if="section === 'danger'">
+            <div class="mb-4">
+              <h2 class="text-title font-bold text-ink">
+                {{ S.kbset.danger }}
+              </h2>
+            </div>
+            <div
+              class="flex-bc gap-4 rounded-card border border-line bg-card px-6 py-4"
+            >
+              <div class="min-w-0">
+                <div class="text-body font-medium text-ink">
+                  {{ S.kbset.deleteRowTitle }}
+                </div>
+                <div class="mt-1 text-sub text-ink-2">
+                  {{ S.kbset.deleteRowHint }}
+                </div>
               </div>
+              <!-- 这里只打开确认框，红色在确认框里 -->
+              <el-button
+                size="small"
+                class="shrink-0"
+                @click="confirmDelete = true"
+              >
+                {{ S.kbset.deleteRowBtn }}
+              </el-button>
             </div>
-            <UPager
-              :total="auditTotal"
-              :page-size="AUDIT_PAGE"
-              :page="auditPage"
-              @page="(p: number) => (auditPage = p)"
-            />
-          </div>
-        </div>
+          </template>
 
-        <!-- ======== Danger（删库：打字级确认） ======== -->
-        <div
-          v-if="section === 'danger'"
-          class="flex-bc gap-4 rounded-card border border-line bg-card px-6 py-4"
-        >
-          <div class="min-w-0">
-            <div class="text-body font-medium text-ink">
-              {{ S.kbset.deleteRowTitle }}
-            </div>
-            <div class="mt-1 text-sub text-ink-2">
-              {{ S.kbset.deleteRowHint }}
-            </div>
-          </div>
-          <!-- 这里只打开确认框，红色在确认框里 -->
-          <el-button
-            size="small"
-            class="shrink-0"
-            @click="confirmDelete = true"
-          >
-            {{ S.kbset.deleteRowBtn }}
-          </el-button>
+          <p v-if="error" class="mt-3 text-body text-danger">{{ error }}</p>
         </div>
-
-        <p v-if="error" class="mt-3 text-body text-danger">{{ error }}</p>
+      </div>
     </div>
+
 
     <!-- 把一个已有账号加进这个库。picker 在弹窗里也仍然常驻：没人可加时它自己会说 -->
     <el-dialog
@@ -938,3 +981,15 @@ function resetAudit(fn: () => void) {
     />
   </div>
 </template>
+
+<style scoped lang="scss">
+/* 表格：表头走全局 ruoyi.scss 皮（var(--color-fill)），此处只管字号与行高
+   （数据映射页 .map-defs-table 同款） */
+:deep(.kbset-table) {
+  font-size: 13px;
+}
+:deep(.kbset-table td.el-table__cell) {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+</style>
