@@ -32,15 +32,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * V0105 普通角色知识菜单授权+演示访客绑定（补回工作空间 perms 载体 F 2111/2112 挂 2200 下、
  * 区间 27 行整体授 role 2、9999→2；用户本体由 seed-demo 造）与
  * V0106 演示访客只读角色（role 3 demo 只授知识区间 27 行、系统菜单零授予、
- * 9999 解绑 2 改绑 3、sys_role_menu 孤儿行通用清——V0103 删菜单未清关联遗留 (2,4)）
+ * 9999 解绑 2 改绑 3、sys_role_menu 孤儿行通用清——V0103 删菜单未清关联遗留 (2,4)）、
+ * V0107 清若依基线的 3 条示例公告（顶栏铃铛不再列出模板宣传内容）与
+ * V0108 顶级分组 2220 改名「基础配置」（原「配置」两个字，与一级菜单里其余名称长度差太多）
  * 为本工程新写。
  */
 @Testcontainers(disabledWithoutDocker = true)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class MigrationTests {
 
-    /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 */
-    private static final int MIGRATION_COUNT = 107;
+    /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108 */
+    private static final int MIGRATION_COUNT = 109;
 
     /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
      *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——
@@ -92,7 +94,7 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0106 共 107 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0108 共 109 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
@@ -120,11 +122,13 @@ class MigrationTests {
         assertEquals(3, queryInt(
                 "select count(*) from sys_menu where menu_id in (2200,2210,2220)"
                         + " and menu_type = 'M' and parent_id = 0 and visible = '0' and status = '0'"),
-                "三个分组目录 2200 工作台/2210 知识管理/2220 配置应存在（M、顶级、显示、正常）");
+                "三个分组目录 2200 工作台/2210 知识管理/2220 基础配置应存在（M、顶级、显示、正常）");
+        assertEquals("基础配置", queryInt2Str("select menu_name from sys_menu where menu_id = 2220"),
+                "顶级分组 2220 应名为「基础配置」（V0108：原「配置」两个字，与其余一级菜单名称长度差太多）");
         assertEquals(3, queryInt(
                 "select count(*) from sys_menu where (menu_id = 2200 and order_num = 1)"
                         + " or (menu_id = 2210 and order_num = 2) or (menu_id = 2220 and order_num = 3)"),
-                "工作台/知识管理/配置 order_num 应为 1/2/3（三组排系统菜单之前）");
+                "工作台/知识管理/基础配置 order_num 应为 1/2/3（三组排系统菜单之前）");
         // —— V0104 系统组后移断言（规格"系统组在后"收口；T2 走查发现 V0103 后三组与系统组
         //    order 同为 1/2/3，PG 稳定排序按 menu_id 决胜 → 侧栏交错）——
         assertEquals(3, queryInt(
