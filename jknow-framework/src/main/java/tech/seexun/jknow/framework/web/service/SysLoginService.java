@@ -7,15 +7,11 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
-import tech.seexun.jknow.common.constant.CacheConstants;
 import tech.seexun.jknow.common.constant.Constants;
 import tech.seexun.jknow.common.constant.UserConstants;
 import tech.seexun.jknow.common.core.domain.model.LoginUser;
-import tech.seexun.jknow.common.core.redis.RedisCache;
 import tech.seexun.jknow.common.exception.ServiceException;
 import tech.seexun.jknow.common.exception.user.BlackListException;
-import tech.seexun.jknow.common.exception.user.CaptchaException;
-import tech.seexun.jknow.common.exception.user.CaptchaExpireException;
 import tech.seexun.jknow.common.exception.user.UserNotExistsException;
 import tech.seexun.jknow.common.exception.user.UserPasswordNotMatchException;
 import tech.seexun.jknow.common.utils.DateUtils;
@@ -43,9 +39,6 @@ public class SysLoginService
     private AuthenticationManager authenticationManager;
 
     @Autowired
-    private RedisCache redisCache;
-    
-    @Autowired
     private ISysUserService userService;
 
     @Autowired
@@ -56,14 +49,10 @@ public class SysLoginService
      * 
      * @param username 用户名
      * @param password 密码
-     * @param code 验证码
-     * @param uuid 唯一标识
      * @return 结果
      */
-    public String login(String username, String password, String code, String uuid)
+    public String login(String username, String password)
     {
-        // 验证码校验
-        validateCaptcha(username, code, uuid);
         // 登录前置校验
         loginPreCheck(username, password);
         // 用户验证
@@ -97,35 +86,6 @@ public class SysLoginService
         recordLoginInfo(loginUser.getUserId());
         // 生成token
         return tokenService.createToken(loginUser);
-    }
-
-    /**
-     * 校验验证码
-     * 
-     * @param username 用户名
-     * @param code 验证码
-     * @param uuid 唯一标识
-     * @return 结果
-     */
-    public void validateCaptcha(String username, String code, String uuid)
-    {
-        boolean captchaEnabled = configService.selectCaptchaEnabled();
-        if (captchaEnabled)
-        {
-            String verifyKey = CacheConstants.CAPTCHA_CODE_KEY + StringUtils.nvl(uuid, "");
-            String captcha = redisCache.getCacheObject(verifyKey);
-            if (captcha == null)
-            {
-                AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, MessageUtils.message("user.jcaptcha.expire")));
-                throw new CaptchaExpireException();
-            }
-            redisCache.deleteObject(verifyKey);
-            if (!code.equalsIgnoreCase(captcha))
-            {
-                AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, MessageUtils.message("user.jcaptcha.error")));
-                throw new CaptchaException();
-            }
-        }
     }
 
     /**

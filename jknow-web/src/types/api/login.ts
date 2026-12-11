@@ -47,6 +47,4 @@ export interface LoginForm {
   username: string
   password: string
   rememberMe?: boolean | string
-  code: string
-  uuid: string
 }

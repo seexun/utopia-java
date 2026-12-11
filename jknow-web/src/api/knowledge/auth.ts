@@ -4,7 +4,7 @@
 // 本模块保持源仓的**导出面**（函数名/返回形状）不变，实现映射到若依端点：
 //   me           → GET  /getInfo（若依 api/login.getInfo；roles 含 admin ⇔ 后端
 //                   is_admin 口径：user_id=1 或超管角色，UtopiaUuidResolver 同源）
-//   login        → POST /login（若依 api/login.login；验证码关闭的部署直通）
+//   login        → POST /login（若依 api/login.login；登录不验验证码）
 //   register     → POST /register（若依 api/login.register）
 //   logout       → POST /logout（若依 api/login.logout）
 //   updateMe     → PUT  /system/user/profile（nickName ← display_name）
@@ -37,7 +37,7 @@ function mapUser(res: {
 
 /** 登录（源仓签名保留）：成功返回 { user }——JWT 由若依体系自持 */
 export const login = async (email: string, password: string) => {
-  await ruoyiLogin(email, password, "", "");
+  await ruoyiLogin(email, password);
   return { user: { ...emptyUser(), email } };
 };
 

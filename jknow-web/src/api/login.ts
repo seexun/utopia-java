@@ -2,12 +2,10 @@ import request from '@/utils/request'
 import type { SysRegister, LoginInfoResult, UserInfoResult, CaptchaInfoResult, AjaxResult } from '@/types'
 
 // 登录方法
-export function login(username: string, password: string, code: string, uuid: string): Promise<LoginInfoResult> {
+export function login(username: string, password: string): Promise<LoginInfoResult> {
   const data = {
     username,
-    password,
-    code,
-    uuid
+    password
   }
   return request({
     url: '/login',
