@@ -847,7 +847,7 @@ function tagChange(tagIcon: string): void {
 
   & .close-btn {
     cursor: pointer;
-    color: var(--color-danger);
+    color: var(--color-danger-text);
   }
 
   & .el-input+.el-input {

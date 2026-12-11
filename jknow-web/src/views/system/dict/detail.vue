@@ -162,8 +162,8 @@ function loadData() {
   font-weight: 700;
   color: var(--dict-drawer-title-color, var(--color-ink));
 }
-.stat-num.success { color: var(--color-success); }
-.stat-num.danger  { color: var(--color-danger); }
+.stat-num.success { color: var(--color-success-text); }
+.stat-num.danger  { color: var(--color-danger-text); }
 .stat-label {
   font-size: 11px;
   color: var(--dict-drawer-subtext-color, var(--color-ink-2));

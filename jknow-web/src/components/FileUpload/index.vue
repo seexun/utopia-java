@@ -22,8 +22,8 @@
     <!-- 上传提示 -->
     <div class="el-upload__tip" v-if="showTip && !disabled">
       请上传
-      <template v-if="fileSize"> 大小不超过 <b style="color: var(--color-danger)">{{ fileSize }}MB</b> </template>
-      <template v-if="fileType"> 格式为 <b style="color: var(--color-danger)">{{ fileType.join("/") }}</b> </template>
+      <template v-if="fileSize"> 大小不超过 <b style="color: var(--color-danger-text)">{{ fileSize }}MB</b> </template>
+      <template v-if="fileType"> 格式为 <b style="color: var(--color-danger-text)">{{ fileType.join("/") }}</b> </template>
       的文件
     </div>
     <!-- 文件列表 -->

@@ -451,7 +451,7 @@ $lighterBlue: var(--color-primary);
       justify-content: flex-end;
 
       u .delete-btn {
-        color: var(--color-danger);
+        color: var(--color-danger-text);
       }
     }
 
@@ -634,7 +634,7 @@ $lighterBlue: var(--color-primary);
             &>.drawing-item-delete {
               right: 24px;
               border-color: var(--color-danger);
-              color: var(--color-danger);
+              color: var(--color-danger-text);
               background: var(--color-card);
 
               &:hover {

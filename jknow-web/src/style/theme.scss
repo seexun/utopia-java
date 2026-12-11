@@ -605,9 +605,12 @@ html[data-theme="auroraGreen"] {
   padding: 16px;
 }
 
-/* re-assert：gvdata.scss 顶层 .text-* 与 tailwind utilities 冲突——业务语义色以后者为准（终审 I1） */
+/* re-assert：gvdata.scss 顶层 .text-* 与 tailwind utilities 冲突——业务语义色以后者为准（终审 I1）。
+   语义三色取文字档（-text），与 anivia.scss 的 el-tag--success/warning/danger 同一分档：
+   这三个类只落在字和图标上，基色（emerald/amber/red-500）压白底只有 2.15–3.76:1；
+   要亮色实底用 bg-* */
 .text-primary { color: var(--color-link); }
-.text-success { color: var(--color-success); }
-.text-warning { color: var(--color-warning); }
-.text-danger  { color: var(--color-danger); }
+.text-success { color: var(--color-success-text); }
+.text-warning { color: var(--color-warning-text); }
+.text-danger  { color: var(--color-danger-text); }
 .text-muted, .text-info { color: var(--color-ink-3); }

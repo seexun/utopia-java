@@ -244,7 +244,7 @@ function srcCat(documentId: string): string {
 
 .state-card.is-error .state-icon,
 .state-card.is-error .state-line {
-  color: var(--color-danger);
+  color: var(--color-danger-text);
 }
 
 /* 结果卡：整卡是链接，悬停以主色描边 + 光晕呼应输入控件的 focus 语言 */

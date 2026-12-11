@@ -251,7 +251,7 @@ watch(searchPool, (list: SearchItem[]) => {
 }
 
 :deep(.highlight) {
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   font-weight: 600;
 }
 
@@ -274,7 +274,7 @@ watch(searchPool, (list: SearchItem[]) => {
   color: var(--color-ink-3);
 
   strong {
-    color: var(--color-danger);
+    color: var(--color-danger-text);
     font-weight: 600;
   }
 }

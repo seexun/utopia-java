@@ -77,11 +77,11 @@
 }
 .table-box tbody td { height: 45px; padding: 0 16px; border-top: 1px solid var(--color-border); }
 
-/* 行内链接（LinkButton 的实色字版本） */
+/* 行内链接（LinkButton 的实色字版本）；危险态取文字档（小字压白要 ≥4.5:1） */
 .link-inline { color: var(--color-link); cursor: pointer; }
 .link-inline:hover:not(:disabled) { color: var(--color-primary-hover); }
-.link-inline.is-danger { color: var(--color-danger); }
-.link-inline.is-danger:hover:not(:disabled) { color: var(--color-danger); }
+.link-inline.is-danger { color: var(--color-danger-text); }
+.link-inline.is-danger:hover:not(:disabled) { color: var(--color-danger-text); }
 .link-inline:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ---------- 共享动效与外观 ---------- */

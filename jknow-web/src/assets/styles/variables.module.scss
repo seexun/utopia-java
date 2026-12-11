@@ -531,14 +531,39 @@ html.dark {
   --notice-tag-announce-color: #68d391;
 }
 
-/* danger plain/text/link：浅底配深字档（theme.scss 徽章契约 ≥4.5:1——EP 默认
-   用主色档 3.79 不达标）；悬停/按下保持浅底语义不变实底红（2026-12-03 企业级主题收敛：
-   实底红回归告警稀缺，仅悬停/按下闪现也算滥用——EP 默认 active 字白/底回落 danger-dark-2）。
-   注意：上面 304 行的 primary plain 覆盖在 html.dark 块内（仅暗态生效），danger
-   这段必须亮暗两态都生效，故落本文件顶层——本文件经 index.scss 在 EP css 之后
+/* success/warning/danger 的 plain/text/link：浅底配深字档（theme.scss 徽章契约 ≥4.5:1——
+   EP 默认用基色档压浅底：emerald/amber/red-500 只有 2.07–3.76 不达标）；悬停/按下保持
+   浅底语义不变实底（2026-12-03 企业级主题收敛：实底红回归告警稀缺，仅悬停/按下闪现
+   也算滥用——EP 默认 active 字白/底回落 dark-2）。success/warning 两档 2026-12-11 补齐
+   （此前只有 danger）：若依工具栏的「修改/导出」类朴素按钮压浅底原 2.8，换 gvdata
+   调色板后降到 2.1–2.4。
+   注意：上面 304 行的 primary plain 覆盖在 html.dark 块内（仅暗态生效），这三种
+   必须亮暗两态都生效，故落本文件顶层——本文件经 index.scss 在 EP css 之后
    装配（main.ts 引入序），等特异性（0,2,0）靠后序胜出，全局覆盖两页两种主题。
-   禁用态无需在此覆盖：EP 的 .el-button--danger.is-plain.is-disabled（0,3,0）直接
-   以 color: var(--el-color-danger-light-5) 落色，不消费 --el-button-text-color。 */
+   禁用态无需在此覆盖：EP 的 .el-button--*.is-plain.is-disabled（0,3,0）直接
+   以 color: var(--el-color-*-light-5) 落色，不消费 --el-button-text-color。 */
+.el-button--success.is-plain,
+.el-button--success.is-text,
+.el-button--success.is-link {
+  --el-button-text-color: var(--color-success-text);
+  --el-button-hover-text-color: var(--color-success-text);
+  --el-button-hover-bg-color: var(--el-color-success-light-8);
+  --el-button-hover-border-color: var(--el-color-success-light-5);
+  --el-button-active-text-color: var(--color-success-text);
+  --el-button-active-bg-color: var(--el-color-success-light-8);
+  --el-button-active-border-color: var(--el-color-success-light-5);
+}
+.el-button--warning.is-plain,
+.el-button--warning.is-text,
+.el-button--warning.is-link {
+  --el-button-text-color: var(--color-warning-text);
+  --el-button-hover-text-color: var(--color-warning-text);
+  --el-button-hover-bg-color: var(--el-color-warning-light-8);
+  --el-button-hover-border-color: var(--el-color-warning-light-5);
+  --el-button-active-text-color: var(--color-warning-text);
+  --el-button-active-bg-color: var(--el-color-warning-light-8);
+  --el-button-active-border-color: var(--el-color-warning-light-5);
+}
 .el-button--danger.is-plain,
 .el-button--danger.is-text,
 .el-button--danger.is-link {

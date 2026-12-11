@@ -348,7 +348,7 @@ onBeforeUnmount(() => {
 
 .error-msg {
   margin-top: 14px;
-  color: var(--color-danger);
+  color: var(--color-danger-text);
   font-size: 13px;
   text-align: center;
   animation: fadeIn 0.3s ease;
