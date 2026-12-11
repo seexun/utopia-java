@@ -1,5 +1,5 @@
 <!-- 用户菜单（对照旧仓 UserMenu.tsx）：顶栏右侧的头像胶囊 + 弹出面板
-     （个人信息 / 系统管理 / 语言 / 登出）。Shell 与账户层共用。
+     （个人信息 / 用户 / 语言 / 登出）。文档页在用；壳内页面的头像菜单在 layout/Navbar.vue。
      语言切换走 setLang（整页重载，旧仓同一决定；S 冻结于模块加载）。 -->
 <script setup lang="ts">
 import { computed, ref } from "vue";
@@ -17,7 +17,7 @@ import {
 import type { User } from "@/api/knowledge/types";
 import UserRoundIcon from "~icons/lucide/user-round";
 import LayersIcon from "~icons/lucide/layers";
-import ShieldCheckIcon from "~icons/lucide/shield-check";
+import UsersIcon from "~icons/lucide/users";
 import LanguagesIcon from "~icons/lucide/languages";
 import LogOutIcon from "~icons/lucide/log-out";
 
@@ -98,8 +98,8 @@ function onLang(next: Lang) {
           {{ S.account.kbsNav }}
         </el-dropdown-item>
         <el-dropdown-item v-if="user.is_admin" @click="go('/admin')">
-          <ShieldCheckIcon width="13" height="13" />
-          {{ S.account.administration }}
+          <UsersIcon width="13" height="13" />
+          {{ S.account.usersNav }}
         </el-dropdown-item>
         <!-- 语言：在值那一头弹出来。收进二级——语言以后会有好几种，全都平铺在
              一级里，这张菜单会越长越长（旧仓注释原话） -->

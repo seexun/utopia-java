@@ -1,11 +1,11 @@
-<!-- 账户层壳（对照旧仓 pages/AccountShell.tsx）：Profile / Administration 的宿主。
+<!-- 账户层壳（对照旧仓 pages/AccountShell.tsx）：个人资料 / 知识库 / Agent 与令牌 / 用户的宿主。
      kb/account 若依壳内联（规格 2026-11-18-kb-inline-layout）——去壳化：原自带
      的全屏侧栏/顶栏（w-64 aside + h-14 header）退役，侧栏/顶栏/页签职责交若依
      Layout，本组件只保留页内 tab 导航 + router-view。根上的 knowledge-page 保留：
      profile/my-kbs/tokens 页根本身不带该类，EP 主题令牌（utopia.scss）靠这层祖先作用域。
      2026-12-11（用户拍板）：管理页的模型 / 数据源 / 单点登录 / 部署四节挪进侧栏的
      「基础配置」（菜单 V0109），子页签行随之退役——个人中心只留个人自己的东西，
-     「管理」页签里只剩用户一节。 -->
+     原「管理」页签只剩用户一节，随后改名「用户」（地址仍是 /admin）。 -->
 <script setup lang="ts">
 import { computed } from "vue";
 import { useRoute, RouterLink } from "vue-router";
@@ -60,8 +60,8 @@ usePageTitle(S.app.name, S.account.titleTag as string);
         class="account-tab"
         :class="onAdmin ? 'is-active' : ''"
       >
-        <Icon icon="lucide:shield-check" width="15" height="15" />
-        {{ S.account.administration }}
+        <Icon icon="lucide:users" width="15" height="15" />
+        {{ S.account.usersNav }}
       </RouterLink>
     </nav>
 

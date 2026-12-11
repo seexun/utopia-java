@@ -10,8 +10,8 @@
 //     （顶级独立整页，不经 Layout）；
 //   - 账户层 /account 族挂 Layout children："" 子记录 redirect →
 //     /account/profile，去壳化 shell 容器（页内 tab + router-view）带
-//     profile/kbs/tokens 三页，/admin 并入容器（账户层的「管理」页签，只剩
-//     用户一节——模型等四节 2026-12-11 挪进侧栏「基础配置」，菜单 V0109）。
+//     profile/kbs/tokens 三页，/admin 并入容器（账户层的「用户」页签——模型等四节
+//     2026-12-11 挪进侧栏「基础配置」，菜单 V0109）。
 // 登录校验统一交若依 permission.ts 的 beforeEach（未登录 → /login?redirect=）。
 import { describe, it, expect } from "vitest";
 import router, { constantRoutes } from "@/router";

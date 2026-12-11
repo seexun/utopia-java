@@ -181,7 +181,7 @@ export const en = {
     colLastUsed: "Last used",
     colCreated: "Created",
     pickBases: "Search bases…",
-    administration: "Administration",
+    usersNav: "Users",
     adminChip: "Admin",
     backToApp: "← Back to app",
     profileTitle: "Profile",
@@ -1237,7 +1237,6 @@ export const en = {
     uploadedAt: "Uploaded"
   },
   settings: {
-    title: "Administration",
     tabModels: "Models",
     tabMembers: "Users",
     tabKbs: "Knowledge bases",

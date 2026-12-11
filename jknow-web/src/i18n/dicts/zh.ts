@@ -153,7 +153,7 @@ export const zh: Strings = {
     colLastUsed: "上次使用",
     colCreated: "创建于",
     pickBases: "搜索知识库…",
-    administration: "管理",
+    usersNav: "用户",
     adminChip: "管理员",
     backToApp: "← 返回",
     profileTitle: "个人资料",
@@ -1081,7 +1081,6 @@ export const zh: Strings = {
     uploadedAt: "上传于"
   },
   settings: {
-    title: "管理",
     tabModels: "模型",
     tabMembers: "用户",
     tabKbs: "知识库",

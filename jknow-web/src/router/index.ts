@@ -207,9 +207,9 @@ export const constantRoutes = [
   // （/account/kbs?create=true）的链接目标。kb/account 若依壳内联
   // （规格 2026-11-18-kb-inline-layout）：整段挂进 Layout children，shell.vue
   // 去壳化（自带的全屏侧栏/顶栏退役，只留页内 tab 导航 + router-view），高度链
-  // 由 AppMain 承载。/admin 择「并入 account 容器」而非 Layout 直挂：它是账户层
-  // 的「管理」页签（2026-12-11 起只剩用户一节；模型 / 数据源 / 单点登录 / 部署
-  // 四节在侧栏「基础配置」，菜单 V0109），且 /account 裸址需要 redirect 子记录
+  // 由 AppMain 承载。/admin 择「并入 account 容器」而非 Layout 直挂：它是账户层的
+  // 「用户」页签（原「管理」；2026-12-11 起只剩用户一节——模型 / 数据源 / 单点登录 /
+  // 部署四节在侧栏「基础配置」，菜单 V0109），且 /account 裸址需要 redirect 子记录
   // 补 /account/profile 落点。
   // 源仓 /admin 的 meta.roles:['admin'] 守卫 403 闸不随迁——入口可见性由 tab
   // 仅对 me.is_admin 渲染兜底，后端面另有 @PreAuthorize 粗粒度权限闸。
@@ -256,7 +256,7 @@ export const constantRoutes = [
             name: "Admin",
             component: () => import("@/views/jknow/knowledge/admin/index.vue"),
             hidden: true,
-            meta: { title: "管理" }
+            meta: { title: "用户" }
           }
         ]
       }
