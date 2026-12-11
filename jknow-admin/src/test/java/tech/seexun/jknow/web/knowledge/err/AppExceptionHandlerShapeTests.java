@@ -58,6 +58,18 @@ class AppExceptionHandlerShapeTests {
     }
 
     /**
+     * 若依业务异常与 BaseException 族同一个形状。登录输错密码走这条——SysLoginService.login
+     * 把 UserPasswordNotMatchException 重新包成 ServiceException；此前落 Exception 兜底，
+     * 页面只看到「系统接口500异常」（2026-12-11 去掉登录验证码后暴露）。
+     */
+    @Test
+    void ruoyiServiceExceptionGoesBackAsMsgCodeNotInternalError() {
+        var res = handler.ruoyiService(new tech.seexun.jknow.common.exception.ServiceException("用户不存在/密码错误"));
+        assertEquals(HttpStatus.OK, res.getStatusCode());
+        assertEquals("{\"msg\":\"用户不存在/密码错误\",\"code\":500}", res.getBody());
+    }
+
+    /**
      * 客户端断开（SSE 事件流随浏览器离开页面断掉）不算未处理异常：DEBUG 记录、
      * 不写响应体、不是 500。异常形状照 sys-error.log 实测构造——容器错误通知包成的
      * AsyncRequestNotUsableException（"Servlet container error notification for

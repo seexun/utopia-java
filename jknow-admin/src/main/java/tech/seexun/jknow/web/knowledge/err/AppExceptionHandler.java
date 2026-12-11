@@ -187,6 +187,23 @@ public class AppExceptionHandler {
     }
 
     /**
+     * 若依业务异常（ServiceException）。本类的 Exception 兜底优先于若依自带的
+     * GlobalExceptionHandler：同一条消息在若依那边本该回 {"msg","code":500}，落到这里
+     * 却成了 500 Internal server error——与上面 BaseException 族是同一个漏洞，2026-11-23
+     * 那批只补了那一半。登录输错密码走的就是这条：SysLoginService.login 把
+     * UserPasswordNotMatchException 重新包成 ServiceException 抛出，页面只看到
+     * 「系统接口500异常」（2026-12-11 去掉登录验证码后暴露）。知识域 /api/v1 接口
+     * 不抛这一类，错误形状契约不受影响。
+     */
+    @ExceptionHandler(tech.seexun.jknow.common.exception.ServiceException.class)
+    ResponseEntity<String> ruoyiService(tech.seexun.jknow.common.exception.ServiceException e) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("msg", e.getMessage());
+        body.put("code", 500);
+        return respond(HttpStatus.OK, body);
+    }
+
+    /**
      * RBAC 拒绝（P2 任务 4：业务 controller 挂 @PreAuthorize/@ss.hasPermi 后，
      * AccessDeniedException 从方法拦截器抛进 handler 链）。必须显式接住——本类的
      * Exception 兜底在本工程优先于若依 GlobalExceptionHandler 的同名处理，不接就会
