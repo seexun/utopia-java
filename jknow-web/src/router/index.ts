@@ -105,13 +105,13 @@ export const constantRoutes = [
         path: ":kbId/review",
         component: () => import("@/views/jknow/knowledge/review/index.vue"),
         hidden: true,
-        meta: { title: "审查" , activeMenu: "/knowledge-mgmt/review" }
+        meta: { title: "审核" , activeMenu: "/knowledge-mgmt/review" }
       },
       {
         path: ":kbId/mappings",
         component: () => import("@/views/jknow/knowledge/mappings/index.vue"),
         hidden: true,
-        meta: { title: "映射" , activeMenu: "/knowledge-mgmt/mappings" }
+        meta: { title: "数据映射" , activeMenu: "/knowledge-mgmt/mappings" }
       },
       {
         path: ":kbId/settings",
@@ -123,7 +123,7 @@ export const constantRoutes = [
         path: ":kbId/chat/:conversationId?",
         component: () => import("@/views/jknow/knowledge/chat/index.vue"),
         hidden: true,
-        meta: { title: "问答" , activeMenu: "/workbench/chat" }
+        meta: { title: "对话" , activeMenu: "/workbench/chat" }
       },
       {
         path: ":kbId/docs",

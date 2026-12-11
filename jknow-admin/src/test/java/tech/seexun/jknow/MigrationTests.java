@@ -37,7 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * V0108 顶级分组 2220 改名「基础配置」（原「配置」两个字，与一级菜单里其余名称长度差太多）与
  * V0109 基础配置下挂四个部署级配置页（模型 / 数据源 / 单点登录 / 部署，2300-2303，
  * 不授普通角色——普通用户的基础配置里仍只有库设置）与 2220 显式路由名 BasicConfig
- * （path=config 与若依自带参数设置撞名，基础配置整组曾被 vue-router 删掉）
+ * （path=config 与若依自带参数设置撞名，基础配置整组曾被 vue-router 删掉）与
+ * V0110 侧栏两页改随页面用词（2212 审查→审核、2203 问答→对话，按钮权限行 2171/2172 随页面；
+ * 只改 menu_name，行数零变动）
  * 为本工程新写。
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -45,8 +47,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
-     *  + V0109 */
-    private static final int MIGRATION_COUNT = 110;
+     *  + V0109 + V0110 */
+    private static final int MIGRATION_COUNT = 111;
 
     /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
      *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——
@@ -98,7 +100,7 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0109 共 110 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0110 共 111 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
@@ -168,6 +170,17 @@ class MigrationTests {
                         + " group by upper(substr(coalesce(nullif(route_name, ''), path), 1, 1))"
                         + " || substr(coalesce(nullif(route_name, ''), path), 2) having count(*) > 1) d"),
                 "路由名应全局唯一：重名会让后注册的路由把先注册的整组从路由表里删掉（整组 404，且无报错）");
+        // —— V0110 断言：侧栏两页改随页面用词（页签 / 面包屑取菜单名，页内文案取词典）——
+        assertEquals(4, queryInt(
+                "select count(*) from sys_menu where"
+                        + " (menu_id = 2212 and menu_name = '审核' and menu_type = 'C')"
+                        + " or (menu_id = 2203 and menu_name = '对话' and menu_type = 'C')"
+                        + " or (menu_id = 2171 and menu_name = '审核列表' and menu_type = 'F')"
+                        + " or (menu_id = 2172 and menu_name = '审核编辑' and menu_type = 'F')"),
+                "审核页 2212 / 对话页 2203 的菜单名应与页面标题一致，审核页的按钮权限行 2171/2172 随页面（V0110）");
+        assertEquals(0, queryInt(
+                "select count(*) from sys_menu where menu_name like '%审查%' or menu_name like '%问答%'"),
+                "sys_menu 不应再有「审查」「问答」字样（词典与页面一律叫审核 / 对话）");
         // —— V0104 系统组后移断言（规格"系统组在后"收口；T2 走查发现 V0103 后三组与系统组
         //    order 同为 1/2/3，PG 稳定排序按 menu_id 决胜 → 侧栏交错）——
         assertEquals(3, queryInt(
