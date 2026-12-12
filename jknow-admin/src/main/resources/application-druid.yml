@@ -50,9 +50,9 @@ spring:
                 # 设置白名单，不填则允许所有访问
                 allow:
                 url-pattern: /druid/*
-                # 控制台管理用户名和密码
-                login-username: jknow
-                login-password: 123456
+                # 控制台管理用户名和密码（环境变量可覆盖；默认值不留空——空口令等于不要登录）
+                login-username: ${JKNOW_DRUID_USERNAME:jknow}
+                login-password: ${JKNOW_DRUID_PASSWORD:123456}
             filter:
                 stat:
                     enabled: ${JKNOW_DRUID_CONSOLE_ENABLED:false}

@@ -127,11 +127,18 @@ public class AdminUsersController {
 
     // ---- admin 面账号写路径（admin_routes.rs:107-200；M13 空壳收口） ----
 
+    /** 若依内置「普通角色」（role_key=common，V0000 基线自带）：知识区的 :list/:edit
+     *  权限位都挂在它身上——代开账号必须授它，否则账号登得进去、进系统处处 403、
+     *  菜单是空的。绝不授角色 1：界面下拉的 admin/editor/viewer 是**工作区角色**
+     *  （落点 memberships.role），工作区管理员 ≠ 部署级系统管理员。 */
+    private static final long COMMON_ROLE_ID = 2L;
+
     /** admin_routes.rs:107-146 create_user：账号走若依同一条路（ISysUserService.insertUser，
-     *  user_name=email、BCrypt 口令、utopia_uuid 由库缺省生成），memberships 落界面选的
-     *  角色（admin/editor/viewer，参照 seed-demo 的两行成员形状）；admin 同时授若依
-     *  超管角色（is_admin 的折算面）。校验 422：邮箱格式/≤50、显示名 1–30（nick_name
-     *  varchar(30)）、口令 5–20（与登录前置校验同一把尺）、role 三值、在职邮箱唯一。 */
+     *  user_name=email、BCrypt 口令、utopia_uuid 由库缺省生成），授若依「普通角色」
+     *  （{@link #COMMON_ROLE_ID}），memberships 落请求指定工作区的 admin/editor/viewer
+     *  角色——工作区层面的权限高低由成员角色决定，与系统管理建用户的现有做法一致。
+     *  校验 422：邮箱非空且 ≤50、显示名 1–30（nick_name varchar(30)）、口令 5–20
+     *  （与登录前置校验同一把尺）、role 三值、在职邮箱唯一；工作区不存在 404。 */
     @PreAuthorize("@ss.hasPermi('knowledge:settings:edit')")
     @PostMapping("/api/v1/admin/users")
     public JsonNode createUser(@RequestBody JsonNode body, HttpServletRequest request) {
@@ -140,8 +147,9 @@ public class AdminUsersController {
         String displayName = body.path("display_name").asText("").trim();
         String password = body.path("password").asText("");
         String role = body.path("role").asText("");
-        if (!AccountRules.isEmailValid(email) || email.length() > 50) {
-            throw AppException.invalid("bad_email", "Email must be a valid address of at most 50 characters");
+        // 邮箱在本接口是登录名，必填（AccountRules 的「填了才校验」口径对登录名不适用）
+        if (email.isEmpty() || !AccountRules.isEmailValid(email) || email.length() > 50) {
+            throw AppException.invalid("bad_email", "Email must be a non-empty address of at most 50 characters");
         }
         if (displayName.isEmpty() || displayName.codePointCount(0, displayName.length()) > 30) {
             throw AppException.invalid("bad_display_name", "Display name must be 1-30 characters");
@@ -155,10 +163,7 @@ public class AdminUsersController {
         if (adminWrites.activeUuidByUserName(email) != null) {
             throw AppException.invalid("email_taken", "Email already exists");
         }
-        UUID workspaceId = adminWrites.firstWorkspaceId();
-        if (workspaceId == null) {
-            throw AppException.conflict("Create a workspace before adding users");
-        }
+        UUID workspaceId = workspaceIdOf(body);
         tech.seexun.jknow.common.core.domain.entity.SysUser newUser =
                 new tech.seexun.jknow.common.core.domain.entity.SysUser();
         newUser.setUserName(email);
@@ -166,9 +171,9 @@ public class AdminUsersController {
         newUser.setEmail(email);
         newUser.setStatus("0");
         newUser.setPassword(tech.seexun.jknow.common.utils.SecurityUtils.encryptPassword(password));
-        if ("admin".equals(role)) {
-            newUser.setRoleIds(new Long[]{1L});
-        }
+        // 三种工作区角色都授若依「普通角色」（知识接口的 @ss.hasPermi 挂在若依角色上），
+        // 不授超管——工作区管理员只是 memberships.role=admin
+        newUser.setRoleIds(new Long[]{COMMON_ROLE_ID});
         userService.insertUser(newUser);
         UUID newUuid = adminWrites.activeUuidByUserName(email);
         membersWrite.upsertMembership(newUuid, workspaceId, role);
@@ -177,8 +182,24 @@ public class AdminUsersController {
         user.put("id", newUuid.toString());
         user.put("email", email);
         user.put("display_name", displayName);
-        user.put("is_admin", "admin".equals(role));
+        // 建出来的人只挂「普通角色」，不是系统管理员——is_admin 照实为 false
+        user.put("is_admin", false);
         return out;
+    }
+
+    /** 建号落点的工作区：请求体必填（成员表显示的是当前工作区，建完人刷的也是它）。 */
+    private UUID workspaceIdOf(JsonNode body) {
+        String raw = body.path("workspace_id").asText("");
+        UUID workspaceId;
+        try {
+            workspaceId = UUID.fromString(raw);
+        } catch (IllegalArgumentException e) {
+            throw AppException.invalid("bad_workspace", "workspace_id is required and must be a UUID");
+        }
+        if (!adminWrites.workspaceExists(workspaceId)) {
+            throw AppException.NOT_FOUND;
+        }
+        return workspaceId;
     }
 
     /** admin_routes.rs:157-175 deactivate_user：DELETE=断访问不是删行——状态位软口径
@@ -220,46 +241,70 @@ public class AdminUsersController {
         return out;
     }
 
-    /** admin_routes.rs:68-94 put_deployment：键全可省（界面一次送一件）。校验域对齐
-     *  迁移 CHECK：worker 1..256（store 侧 default 方法同判）、缺省并发 ≥1、本体语言
-     *  en/zh、模型限额 1..256（null=删限额行回缺省）。open_registration 不再收——
-     *  注册由若依参数 sys.account.registerUser 管。 */
+    /** admin_routes.rs:68-94 put_deployment：键全可省（界面一次送一件）。**先把请求体
+     *  里出现的键全部校验完，再统一落库**——边校验边写会在后面的键 422 时留下一截
+     *  更新。校验域对齐迁移 CHECK：worker 1..256（store 侧 default 方法同判）、缺省
+     *  并发 ≥1、本体语言 en/zh、模型限额 1..256（null=删限额行回缺省）。
+     *  open_registration 不再收——注册由若依参数 sys.account.registerUser 管。 */
     @PreAuthorize("@ss.hasPermi('knowledge:settings:edit')")
     @PutMapping("/api/v1/admin/deployment")
     public JsonNode putDeployment(@RequestBody JsonNode body, HttpServletRequest request) {
         requireAdmin(request);
+        // —— 校验轮：只读不写 ——
+        Integer worker = null;
+        Integer defaultConcurrency = null;
+        String ontologyLang = null;
+        String limitBaseUrl = null;
+        String limitModel = null;
+        Integer limitMax = null;
+        boolean hasModelLimit = false;
         if (body.has("worker_concurrency")) {
-            deploymentSettings.updateWorkerConcurrency(body.path("worker_concurrency").asInt());
+            worker = body.path("worker_concurrency").asInt();
+            if (worker < 1 || worker > 256) {
+                throw AppException.invalid("concurrency_range",
+                        "worker_concurrency must be between 1 and 256");
+            }
         }
         if (body.has("default_model_concurrency")) {
-            int concurrency = body.path("default_model_concurrency").asInt(-1);
-            if (concurrency < 1) {
+            defaultConcurrency = body.path("default_model_concurrency").asInt(-1);
+            if (defaultConcurrency < 1) {
                 throw AppException.invalid("concurrency_range",
                         "default_model_concurrency must be at least 1");
             }
-            adminWrites.updateDefaultModelConcurrency(concurrency);
         }
         if (body.has("default_ontology_lang")) {
-            String lang = body.path("default_ontology_lang").asText("");
-            if (!"en".equals(lang) && !"zh".equals(lang)) {
+            ontologyLang = body.path("default_ontology_lang").asText("");
+            if (!"en".equals(ontologyLang) && !"zh".equals(ontologyLang)) {
                 throw AppException.invalid("bad_ontology_lang", "default_ontology_lang must be en or zh");
             }
-            adminWrites.updateDefaultOntologyLang(lang);
         }
         if (body.has("model_limit")) {
             com.fasterxml.jackson.databind.JsonNode limit = body.path("model_limit");
-            String baseUrl = limit.path("base_url").asText("");
-            String model = limit.path("model").asText("");
-            if (baseUrl.isEmpty() || model.isEmpty()) {
+            limitBaseUrl = limit.path("base_url").asText("");
+            limitModel = limit.path("model").asText("");
+            if (limitBaseUrl.isEmpty() || limitModel.isEmpty()) {
                 throw AppException.invalid("bad_model_limit", "model_limit needs base_url and model");
             }
-            Integer maxConcurrent = limit.path("max_concurrent").isNumber()
+            limitMax = limit.path("max_concurrent").isNumber()
                     ? limit.path("max_concurrent").asInt() : null;
-            if (maxConcurrent != null && (maxConcurrent < 1 || maxConcurrent > 256)) {
+            if (limitMax != null && (limitMax < 1 || limitMax > 256)) {
                 throw AppException.invalid("concurrency_range",
                         "max_concurrent must be between 1 and 256");
             }
-            adminWrites.upsertModelLimit(baseUrl, model, maxConcurrent);
+            hasModelLimit = true;
+        }
+        // —— 写轮：全部键通过才到这里 ——
+        if (worker != null) {
+            deploymentSettings.updateWorkerConcurrency(worker);
+        }
+        if (defaultConcurrency != null) {
+            adminWrites.updateDefaultModelConcurrency(defaultConcurrency);
+        }
+        if (ontologyLang != null) {
+            adminWrites.updateDefaultOntologyLang(ontologyLang);
+        }
+        if (hasModelLimit) {
+            adminWrites.upsertModelLimit(limitBaseUrl, limitModel, limitMax);
         }
         ObjectNode out = mapper.createObjectNode();
         out.put("ok", true);

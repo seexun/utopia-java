@@ -209,4 +209,45 @@ public class AccountLifecycleTests extends ApiTestBase {
         assertEquals(200, resp.code(), "删除应成功，got: " + resp.raw());
         assertNull(sessionKey(extraUuid), "删除后在线会话应被踢掉");
     }
+
+    // ---- 个人中心改密：其它会话下线、当前会话存活（与管理员重置密码同口径）----
+
+    /** 该用户当前全部在线会话键。 */
+    private java.util.List<String> sessionKeys(UUID uuid) {
+        Long userId = sysUserId(uuid);
+        return redisCache.keys(CacheConstants.LOGIN_TOKEN_KEY + "*").stream()
+                .filter(key -> {
+                    LoginUser user = redisCache.getCacheObject(key);
+                    return user != null && userId.equals(user.getUserId());
+                })
+                .toList();
+    }
+
+    private Resp putWith(String uri, String json, String credential) throws Exception {
+        TestSecurityContextHolder.clearContext();
+        return performReq(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put(uri).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content(json).header("Authorization", credential));
+    }
+
+    @Test
+    void profileUpdatePwdKillsOtherSessionsButKeepsCurrent() throws Exception {
+        Long userId = sysUserId(userUuid);
+        // fixture 口令原为明文 test-fixture，铸成可校验的 bcrypt
+        jdbc.update("UPDATE sys_user SET password = ? WHERE user_id = ?",
+                tech.seexun.jknow.common.utils.SecurityUtils.encryptPassword("12345"), userId);
+        String jwtA = mintSession(userUuid);
+        String jwtB = mintSession(userUuid);
+        assertEquals(2, sessionKeys(userUuid).size(), "两端会话都应落 redis");
+
+        Resp change = putWith("/system/user/profile/updatePwd",
+                "{\"oldPassword\":\"12345\",\"newPassword\":\"abcde\"}", "Bearer " + jwtA);
+        assertEquals(200, change.code(), "改密应成功，got: " + change.raw());
+
+        // 其它端（B）下线：键没了、请求立即失效；当前端（A）存活：请求照常 200
+        assertEquals(1, sessionKeys(userUuid).size(), "只剩当前端的会话");
+        assertUnauthorized(getWith("/api/v1/me/tokens", "Bearer " + jwtB), "改密后其它端");
+        assertEquals(200, getWith("/api/v1/me/tokens", "Bearer " + jwtA).status(),
+                "改密的当前端应存活");
+    }
 }

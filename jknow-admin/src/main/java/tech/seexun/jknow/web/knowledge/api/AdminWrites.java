@@ -23,12 +23,6 @@ public class AdminWrites {
         this.jdbc = jdbc;
     }
 
-    /** 部署的主工作区（单租户语义下取最早建的；没有工作区时 null——建用户无工作区可落）。 */
-    public UUID firstWorkspaceId() {
-        return jdbc.query("SELECT id FROM workspaces ORDER BY created_at, id LIMIT 1",
-                rs -> rs.next() ? rs.getObject("id", UUID.class) : null);
-    }
-
     public boolean workspaceExists(UUID id) {
         Integer n = jdbc.queryForObject("SELECT count(*) FROM workspaces WHERE id = ?", Integer.class, id);
         return n != null && n > 0;

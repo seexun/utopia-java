@@ -129,8 +129,11 @@ public class SysProfileController extends BaseController
         newPassword = SecurityUtils.encryptPassword(newPassword);
         if (userService.resetUserPwd(userId, newPassword) > 0)
         {
-            // 更新缓存用户密码&密码最后更新时间；知识接口的身份缓存一并失效（C2，
-            // 当前会话靠上面的 setLoginUser 存活，其他端此后须重新登录）
+            // 密码变了，与「管理员重置密码」同口径：先踢掉该用户全部在线会话（其它端
+            // 下线），再把**当前**会话放回去——若依 token 只认 redis 缓存，不清的话旧
+            // 会话照旧有效；当前请求的 token uuid 随 setLoginUser 重建，本端不掉线。
+            // 知识接口的身份缓存一并失效（C2）。
+            tokenService.deleteLoginUserByUserId(userId);
             loginUser.getUser().setPwdUpdateDate(DateUtils.getNowDate());
             loginUser.getUser().setPassword(newPassword);
             tokenService.setLoginUser(loginUser);

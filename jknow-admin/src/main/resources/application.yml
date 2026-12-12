@@ -153,8 +153,8 @@ springdoc:
   group-configs:
     - group: 'default'
       display-name: 'jknow API'
-      paths-to-match: '/**'
-      packages-to-scan: tech.seexun.jknow.web
+      paths-to-match: '/api/v1/**'
+      packages-to-scan: tech.seexun.jknow.web.knowledge
 
 # 防盗链配置
 referer:
