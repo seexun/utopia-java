@@ -498,10 +498,12 @@ function rowSourceIcon(row: SourceDoc): Component | null {
     :status="scope.noAccess.value.status"
   />
   <div v-else class="knowledge-page flex h-full">
+    <!-- 左栏的「新建来源」是写动作：与页头的上传按钮同一道闸（非 viewer 才给）——
+         只读账号（演示访客）点了只会在提交时被拒，不如不给入口 -->
     <SourcesRail
       :kb-id="kbId"
       :active="selection"
-      :show-add="true"
+      :show-add="canWrite"
       @select="(sel: LibrarySelection) => (selection = sel)"
       @add="addingSource = true"
     />

@@ -7,6 +7,7 @@ import { defineComponent, h, nextTick } from "vue";
 import { createRouter, createMemoryHistory, type Router } from "vue-router";
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import ElementPlus from "element-plus";
+import { kbDetail } from "@/api/knowledge/kbs";
 import { queryClient } from "@/store/knowledge/query";
 import { store as globalPinia } from "@/store/knowledge";
 import Library from "@/views/jknow/knowledge/library/index.vue";
@@ -228,5 +229,31 @@ describe("Library 页数据层：服务端筛选与分页", () => {
     await flushPromises();
     await nextTick();
     expect(w.html()).toContain(S.library.dropsChip(3));
+  });
+});
+
+describe("Library 页权限闸：左栏「新建来源」是写动作", () => {
+  const newSourceButtons = (w: ReturnType<typeof mount>) =>
+    w.findAll("button").filter(b => b.text().includes(S.library.newSourceTitle));
+
+  it("owner：左栏给「新建来源」", async () => {
+    const w = await mountLibrary();
+    await flushPromises();
+    expect(newSourceButtons(w).length).toBe(1);
+  });
+
+  it("viewer：左栏不给「新建来源」，读面的入口照常", async () => {
+    vi.mocked(kbDetail).mockResolvedValue({ id: "kb1", my_role: "viewer" } as never);
+    try {
+      const w = await mountLibrary();
+      await flushPromises();
+      // 只读账号点「新建来源」只会在提交时被拒——写入口不露出来
+      expect(newSourceButtons(w).length).toBe(0);
+      expect(
+        w.findAll("button").some(b => b.text().includes(S.library.allDocs))
+      ).toBe(true);
+    } finally {
+      vi.mocked(kbDetail).mockResolvedValue({ id: "kb1", my_role: "owner" } as never);
+    }
   });
 });

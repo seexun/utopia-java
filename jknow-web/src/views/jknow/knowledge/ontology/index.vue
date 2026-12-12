@@ -471,7 +471,12 @@ function afterOntologyChange(created?: {
       <div
         class="mt-auto flex shrink-0 flex-col gap-0.5 border-t border-line pt-2"
       >
-        <RailItem :active="sel?.kind === 'import'" @click="sel = { kind: 'import' }">
+        <!-- 「导入」是写动作：与新建 / 编辑同一道闸（editor+ 才给），只读账号不给入口 -->
+        <RailItem
+          v-if="canEdit"
+          :active="sel?.kind === 'import'"
+          @click="sel = { kind: 'import' }"
+        >
           <template #icon>
             <Icon icon="lucide:upload" width="14" height="14" />
           </template>
