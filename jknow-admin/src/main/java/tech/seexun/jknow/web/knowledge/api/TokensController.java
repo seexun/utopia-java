@@ -72,11 +72,18 @@ public class TokensController {
         if (body.path("kb_ids").isArray() && body.path("kb_ids").size() > 0) {
             kbIds = new ArrayList<>();
             for (com.fasterxml.jackson.databind.JsonNode id : body.path("kb_ids")) {
-                kbIds.add(UUID.fromString(id.asText()));
+                kbIds.add(kbIdOf(id));
             }
         }
-        long expiresInDays = body.path("expires_in_days").asLong(0);
-        OffsetDateTime expiresAt = tokenExpiresAt(expiresInDays);
+        // 有效期必须是整数天（0 / 缺省 = 永不过期）：小数、字符串、超出 long 的数在这里 422，
+        // 别让 asLong 的缺省值把它悄悄变成「永不过期」
+        com.fasterxml.jackson.databind.JsonNode days = body.get("expires_in_days");
+        if (days != null && !days.isNull()
+                && (!days.isIntegralNumber() || !days.canConvertToLong())) {
+            throw AppException.invalid("bad_token_expiry",
+                    "expires_in_days must be a whole number of days");
+        }
+        OffsetDateTime expiresAt = tokenExpiresAt(days == null || days.isNull() ? 0 : days.asLong());
         PersonalTokenService.Issued issued = tokenService.issue(user, name, scope,
                 kbIds, expiresAt);
         audit.record(client(request), null, user.id(), "token.issued", "personal_token",
@@ -86,19 +93,29 @@ public class TokensController {
         return java.util.Map.of("token", issued.plain(), "info", issued.view());
     }
 
-    /** token_routes.rs:40-59 token_expires_at：0 = 永不过期；负数拒。 */
-    private static OffsetDateTime tokenExpiresAt(long expiresInDays) {
-        if (expiresInDays < 0) {
-            throw AppException.invalid("bad_token_expiry", "expires_in_days must be non-negative");
-        }
-        if (expiresInDays == 0) {
-            return null;
+    /** 限定库列表里的一项：必须是 UUID 字符串，否则 422（CH6：乱串此前落成 500）。 */
+    private static UUID kbIdOf(com.fasterxml.jackson.databind.JsonNode id) {
+        if (!id.isTextual()) {
+            throw AppException.invalid("bad_kb_ids", "kb_ids must be a list of knowledge base ids");
         }
         try {
-            return OffsetDateTime.now().plus(Duration.ofDays(expiresInDays));
-        } catch (Exception e) {
-            throw AppException.invalid("bad_token_expiry", "Token expiration date is out of range");
+            return UUID.fromString(id.asText());
+        } catch (IllegalArgumentException e) {
+            throw AppException.invalid("bad_kb_ids",
+                    "kb_ids contains an id that is not a UUID: " + id.asText());
         }
+    }
+
+    /** 有效期上限（天，100 年）：token_routes.rs 只拒负数，但再大的值 PostgreSQL 的 timestamptz 存不下。 */
+    static final long MAX_EXPIRES_IN_DAYS = 36_500L;
+
+    /** token_routes.rs:40-59 token_expires_at：0 = 永不过期；负数与超上限一律 422。 */
+    private static OffsetDateTime tokenExpiresAt(long expiresInDays) {
+        if (expiresInDays < 0 || expiresInDays > MAX_EXPIRES_IN_DAYS) {
+            throw AppException.invalid("bad_token_expiry",
+                    "expires_in_days must be between 0 and " + MAX_EXPIRES_IN_DAYS);
+        }
+        return expiresInDays == 0 ? null : OffsetDateTime.now().plus(Duration.ofDays(expiresInDays));
     }
 
     /** token_routes.rs:101-118 revoke：打戳不删行。 */

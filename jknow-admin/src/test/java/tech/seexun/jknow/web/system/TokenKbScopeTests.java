@@ -167,4 +167,42 @@ public class TokenKbScopeTests extends ApiTestBase {
         String body = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         assertTrue(body.contains("\"code\":401"), "got: " + body);
     }
+
+    // ---- CH6：发令牌的入参校验——kb_ids 里的乱串、越界 / 非整数的有效期 → 422（此前都是 500） ----
+
+    @Test
+    void issuingTokenRejectsBadKbIdsAndExpiry() throws Exception {
+        Resp badKb = post("/api/v1/me/tokens", userUuid,
+                "{\"name\":\"bad-kb-" + RUN + "\",\"scope\":\"read\",\"kb_ids\":[\"not-a-uuid\"]}");
+        assertEquals(422, badKb.status(), "kb_ids 非 UUID 应 422，got: " + badKb.raw());
+        assertEquals("bad_kb_ids", badKb.body().path("code").asText());
+        Resp nonTextKb = post("/api/v1/me/tokens", userUuid,
+                "{\"name\":\"bad-kb2-" + RUN + "\",\"scope\":\"read\",\"kb_ids\":[42]}");
+        assertEquals(422, nonTextKb.status(), "kb_ids 不是字符串应 422，got: " + nonTextKb.raw());
+
+        // 1e11 天：此前一路算到 INSERT 才被 PostgreSQL 的 timestamp 范围拒掉（500）
+        Resp tooLong = post("/api/v1/me/tokens", userUuid,
+                "{\"name\":\"too-long-" + RUN + "\",\"scope\":\"read\",\"expires_in_days\":100000000000}");
+        assertEquals(422, tooLong.status(), "有效期超上限应 422，got: " + tooLong.raw());
+        assertEquals("bad_token_expiry", tooLong.body().path("code").asText());
+        assertEquals(422, post("/api/v1/me/tokens", userUuid,
+                "{\"name\":\"frac-" + RUN + "\",\"scope\":\"read\",\"expires_in_days\":1.5}").status(),
+                "有效期不是整数天应 422");
+        assertEquals(422, post("/api/v1/me/tokens", userUuid,
+                "{\"name\":\"neg-" + RUN + "\",\"scope\":\"read\",\"expires_in_days\":-1}").status(),
+                "负数有效期应 422");
+
+        // 没发出一枚：令牌列表里没有上面这些名字
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM personal_tokens WHERE user_id = ? "
+                + "AND name IN (?, ?, ?, ?)", Integer.class, userUuid,
+                "bad-kb-" + RUN, "bad-kb2-" + RUN, "too-long-" + RUN, "frac-" + RUN).intValue());
+        // 合法的照常发得出：限定库 + 上限内的有效期
+        java.time.OffsetDateTime requestAt = java.time.OffsetDateTime.now();
+        Resp ok = post("/api/v1/me/tokens", userUuid, "{\"name\":\"fine-" + RUN + "\",\"scope\":\"read\","
+                + "\"kb_ids\":[\"" + kbInScope + "\"],\"expires_in_days\":36500}");
+        assertEquals(200, ok.status(), "合法请求应 200，got: " + ok.raw());
+        assertEquals(36500L, java.time.Duration.between(requestAt,
+                java.time.OffsetDateTime.parse(ok.body().path("info").path("expires_at").asText())).toDays(),
+                "有效期 = 现在 + 36500 天");
+    }
 }
