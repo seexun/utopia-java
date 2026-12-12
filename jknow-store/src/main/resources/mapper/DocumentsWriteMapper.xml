@@ -326,13 +326,26 @@
      WHERE id = #{id}
   </update>
 
-  <!-- documents.rs:1299-1304 逐字：独占 blob 判定（两 NOT EXISTS，一句话判完所有指纹，
-       必须站在版本行删掉之后的位置——#516）。 -->
+  <!-- documents.rs:1299-1304 逐字：独占 blob 判定（三个 NOT EXISTS，一句话判完所有指纹，
+       必须站在版本行删掉之后的位置——#516）。引用文档内容的共三张表：documents（墓碑行
+       仍算引用——还能恢复，真删 purge 把 purged_at 落下来才算放手）、document_versions、
+       ontology_imports（本体包原文与文档同一文件库）。 -->
   <select id="selectExclusiveBlobs" resultType="java.lang.String">
     SELECT s FROM unnest(#{shas,typeHandler=tech.seexun.jknow.store.typehandler.TextArrayTypeHandler}::text[]) WITH ORDINALITY AS u(s, n)
      WHERE NOT EXISTS (SELECT 1 FROM documents WHERE sha256 = s AND purged_at IS NULL)
        AND NOT EXISTS (SELECT 1 FROM document_versions WHERE sha256 = s)
+       AND NOT EXISTS (SELECT 1 FROM ontology_imports WHERE sha256 = s)
      ORDER BY n
+  </select>
+
+  <!-- 文件库（{data_dir}/files/{sha256}）当前的引用全集（13）：BlobGc 逐文件对这张表——
+       谁都不在表里的文件才可能被回收。与 selectExclusiveBlobs 同一套三表口径。 -->
+  <select id="selectReferencedBlobShas" resultType="java.lang.String">
+    SELECT sha256 FROM documents WHERE purged_at IS NULL
+    UNION
+    SELECT sha256 FROM document_versions
+    UNION
+    SELECT sha256 FROM ontology_imports
   </select>
 
   <!-- ============ 状态推进（documents.rs:774-813/886-898/1605-1616/1814-1824） ============ -->

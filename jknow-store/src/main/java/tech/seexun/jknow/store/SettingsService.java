@@ -26,7 +26,7 @@ public class SettingsService {
         this.box = box;
     }
 
-    /** 出库即开封（settings.rs:8-15 opened）：封印串解回明文；解不开按内部错误冒出。 */
+    /** 出库即开封（settings.rs:8-15 opened）：封印串解回明文；解不开按 409 secret_unopenable 冒出。 */
     private LlmSettingsRow opened(LlmSettingsRow row) {
         if (row == null) {
             return null;

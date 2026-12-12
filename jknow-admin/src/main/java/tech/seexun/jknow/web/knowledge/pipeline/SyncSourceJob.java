@@ -12,7 +12,9 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.common.jobs.JobFailures;
+import tech.seexun.jknow.store.secrets.SecretsBox;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
 import tech.seexun.jknow.web.knowledge.ingest.SourceIngestService;
 import tech.seexun.jknow.web.knowledge.ingest.WebdavConnector;
@@ -97,7 +99,19 @@ public class SyncSourceJob {
 
     /** ingest_sources.rs:67-145 逐字控制流（增量游标：custom/github/jira 取上次成功 run）。 */
     public void sync(UUID sourceId) throws Exception {
-        SourceRow source = sources.get(sourceId);
+        SourceRow source;
+        try {
+            source = sources.get(sourceId);
+        } catch (AppException e) {
+            if (!SecretsBox.UNOPENABLE_CODE.equals(e.code().orElse(null))) {
+                throw e;
+            }
+            // 凭据开封失败（例：值是用换掉的旧密钥封的）：同步做不成，可读原因要落到
+            // 来源状态条与告警中心（finishSync），别只躺在 jobs.last_error 里；任务本身
+            // 也按失败收场，界面上看到的是原因而不是 500
+            sources.finishSync(sourceId, JobFailures.chainText(e), 0);
+            throw e;
+        }
         String kind = source.kind();
         OffsetDateTime since = switch (kind) {
             case "custom", "github_issues", "jira_issues" ->

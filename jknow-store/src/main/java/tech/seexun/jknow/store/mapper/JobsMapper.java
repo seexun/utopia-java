@@ -72,4 +72,21 @@ public interface JobsMapper {
 
     /** jobs.rs:503-506 孤儿回收：启动时仍 running 的必是上次进程退出遗留，一律重排队。 */
     int recoverOrphans();
+
+    /** 真删文档时随行清任务（M18）：payload 对文档只有文本引用，外键级联够不着。 */
+    int deleteForDocument(@Param("documentId") UUID documentId);
+
+    /** 删来源时随行清任务（M18，同上）。 */
+    int deleteForSource(@Param("sourceId") UUID sourceId);
+
+    /**
+     * 删库时随行清任务（M18）：payload 直带 kb_id 的，加上顺着本库来源 / 文档解到的
+     * （sync_source 等任务的 payload 只有 source_id，没有库 id）。须在库级联删除
+     * <b>之前</b>调——子查询要靠还活着的 sources / documents 行解引用。
+     */
+    int deleteForKb(@Param("kbId") UUID kbId);
+
+    /** 保留期清扫（M18）：done 与 failed 各自超期的删掉；queued/running 永不清。 */
+    int purgeFinishedOlderThan(@Param("doneDays") int doneDays,
+                               @Param("failedDays") int failedDays);
 }

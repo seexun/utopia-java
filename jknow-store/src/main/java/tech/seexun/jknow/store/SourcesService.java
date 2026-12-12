@@ -53,10 +53,12 @@ public class SourcesService {
 
     private final SourcesMapper sources;
     private final SecretsBox box;
+    private final JobsService jobs;
 
-    public SourcesService(SourcesMapper sources, SecretsBox box) {
+    public SourcesService(SourcesMapper sources, SecretsBox box, JobsService jobs) {
         this.sources = sources;
         this.box = box;
+        this.jobs = jobs;
     }
 
     // ---- kind / config 判定 ----
@@ -102,6 +104,62 @@ public class SourcesService {
         return "rss".equals(kind) && "full_new_items".equals(rssContentMode(config));
     }
 
+    /**
+     * 建 / 改来源时按 kind 校验必填配置（10）：缺了在这里 422，别等 sync_source 任务
+     * 在运行期才失败（后端日志里的 "url source is missing config.urls" 一族）。必填键
+     * 与 SyncSourceJob 的运行期检查同一张表——加一种来源时两处一起改。
+     */
+    public static void validateKindConfig(String kind, JsonNode config) {
+        if (kind == null) {
+            return;
+        }
+        switch (kind) {
+            case "url" -> {
+                // 列表里要有至少一条非空 URL（同步时空列表同样拉不来任何东西）
+                if (!hasNonBlankTextItem(config, "urls")) {
+                    throw AppException.invalid("source_config_required",
+                            "url source needs config.urls (a list of page URLs)");
+                }
+            }
+            case "rss" -> requireText(kind, config, "feed_url");
+            case "custom" -> requireText(kind, config, "endpoint");
+            case "github_issues" -> requireText(kind, config, "repo");
+            case "jira_issues" -> {
+                requireText(kind, config, "base_url");
+                requireText(kind, config, "project");
+            }
+            case "s3", "azure_blob", "gcs" -> requireText(kind, config, "bucket");
+            case "notion" -> requireText(kind, config, "token");
+            case "webdav" -> requireText(kind, config, "base_url");
+            default -> {
+                // folder / api / statements / memory / upload：被动容器，没有必填配置
+            }
+        }
+    }
+
+    /** 必填的单值文本键：缺键 / 非串 / 全空白都算缺。 */
+    private static void requireText(String kind, JsonNode config, String key) {
+        JsonNode value = config == null ? null : config.get(key);
+        if (value == null || !value.isTextual() || value.asText().trim().isEmpty()) {
+            throw AppException.invalid("source_config_required",
+                    kind + " source needs config." + key);
+        }
+    }
+
+    /** 必填的列表键：数组里有至少一条非空白串才算有。 */
+    private static boolean hasNonBlankTextItem(JsonNode config, String key) {
+        JsonNode value = config == null ? null : config.get(key);
+        if (value == null || !value.isArray()) {
+            return false;
+        }
+        for (JsonNode item : value) {
+            if (item.isTextual() && !item.asText().isBlank()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---- 读 ----
 
     /** sources.rs:147-151 opened 逐字语义：config 凭据键 + ingest_token 出库即开封。 */
@@ -119,13 +177,26 @@ public class SourcesService {
                 row.createdAt());
     }
 
-    /** sources.rs:153-159 get。 */
+    /** sources.rs:153-159 get：出库即开封——密文打不开（如换过钥匙）按 409 secret_unopenable 上抛。 */
     public SourceRow get(UUID id) {
+        return opened(require(id));
+    }
+
+    /**
+     * 只取行不开封：存在性 / 归属 / kind 这类判定不需要密文，也正是不需要密文的操作
+     * （删除、改名、看运行历史……）在密文打不开时还能照常工作的前提。
+     */
+    public SourceRow require(UUID id) {
         SourceRow row = sources.selectById(id);
         if (row == null) {
             throw AppException.NOT_FOUND;
         }
-        return opened(row);
+        return row;
+    }
+
+    /** 推送密钥出库即开封（查看 / 推送鉴权比对用）；打不开按 409 secret_unopenable 上抛。 */
+    public String openIngestToken(SourceRow raw) {
+        return box.openOpt(raw.ingestToken());
     }
 
     /**
@@ -175,6 +246,8 @@ public class SourcesService {
             next = JSON.createObjectNode();
         }
         box.sealJsonKeys(next, SourceSecretKeys.array());
+        // 必填配置在入队之前就校验（10）：缺 urls/feed_url 的来源建出来就是定时失败
+        validateKindConfig(kind, next);
         boolean fullContent = rssFullContentEnabled(kind, next);
         SourceRow row = sources.insertSource(Uuids.nowV7(), kbId, kind, name.trim(), next, icon,
                 interval, cronNorm);
@@ -190,6 +263,8 @@ public class SourcesService {
      * 更新：schedule 字段出现即整体覆盖（cron 优先互斥同 create）；config 无论传没传都
      * 走「新值（已 keep_secrets 合并）或现值 → 封印幂等」；rss 全文模式从关到开或
      * feed_url 变了 → 代际自增重发现。现值行锁（FOR UPDATE）保证判定与写同一瞬间的库。
+     * 返回未开封的行：响应的 config 本来就要剔除凭据（路由层 mask），开封只会让
+     * 「保留库里打不开的旧值」这条正常路径凭空失败。
      */
     @Transactional
     public SourceRow update(UUID id, String name, JsonNode config, String icon,
@@ -217,6 +292,9 @@ public class SourcesService {
             }
         }
         box.sealJsonKeys(nextConfig, SourceSecretKeys.array());
+        // 生效后的配置按 kind 校验（10）：显式传 config 是整体替换（凭据键除外），
+        // 把 urls/feed_url 整个换没了同样该在这里 422
+        validateKindConfig(previous.kind(), nextConfig);
         boolean oldFull = rssFullContentEnabled(previous.kind(), previous.config());
         boolean newFull = rssFullContentEnabled(previous.kind(), nextConfig);
         boolean feedUrlChanged = "rss".equals(previous.kind()) && oldFull && newFull
@@ -226,7 +304,7 @@ public class SourcesService {
         if ((!oldFull && newFull) || feedUrlChanged) {
             sources.advanceRssGeneration(id);
         }
-        return opened(row);
+        return row;
     }
 
     /** sources.rs:236-242：feed_url 去空白，空串当没配。 */
@@ -240,11 +318,14 @@ public class SourcesService {
 
     // ---- delete / token（sources.rs:222-233/310-320） ----
 
-    /** sources.rs:311-320：文档保留（source_id 置 NULL）；0 行=NotFound。 */
+    /** sources.rs:311-320：文档保留（source_id 置 NULL）；0 行=NotFound。任务行随删（M18）。 */
+    @Transactional
     public void delete(UUID id) {
         if (sources.deleteSource(id) == 0) {
             throw AppException.NOT_FOUND;
         }
+        // 文档保留下来，但指着这个来源的任务（sync_source 等）没人再会跑成功——随删
+        jobs.deleteForSource(id);
     }
 
     /** sources.rs:223-233：设 api 来源的推送密钥（封印存库；明文只在响应里出一次）。 */
@@ -299,13 +380,13 @@ public class SourcesService {
     /**
      * 到期待同步的来源（sources.rs:324-352 逐字语义）：interval 型 SQL 里已判定；
      * cron 型这里求下一次触发时刻（基准=上次同步时刻，没同步过取创建时刻——错过的
-     * 触发点在下一轮扫描补上）。
+     * 触发点在下一轮扫描补上）。不开封：tick 只判「谁到期」，凭据开封留给同步任务
+     * 自己——一个密文打不开的来源不该让整轮扫描停摆。
      */
     public List<SourceRow> dueSources() {
         List<SourceRow> due = new ArrayList<>();
         OffsetDateTime now = OffsetDateTime.now();
-        for (SourceRow raw : sources.selectDueSources()) {
-            SourceRow row = opened(raw);
+        for (SourceRow row : sources.selectDueSources()) {
             if (row.syncCron() == null || cronDue(row, now)) {
                 due.add(row);
             }

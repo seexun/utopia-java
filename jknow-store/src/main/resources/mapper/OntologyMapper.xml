@@ -372,6 +372,16 @@
                        WHERE d.relation_type_id = r.id AND d.entity_type_id &lt;&gt; #{typeId})
   </delete>
 
+  <!-- 删除门口的两步：先探存在性（404），DELETE 里的 NOT builtin 只拦内置
+       （0 行 = builtin，409）——不然不存在的 id 也报「内置不可删」，两种 0 行混成一句 -->
+  <select id="entityTypeRowExists" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM entity_types WHERE id = #{id} AND kb_id = #{kbId})
+  </select>
+
+  <select id="relationTypeRowExists" resultType="boolean">
+    SELECT EXISTS (SELECT 1 FROM relation_types WHERE id = #{id} AND kb_id = #{kbId})
+  </select>
+
   <delete id="deleteEntityType">
     DELETE FROM entity_types WHERE id = #{id} AND kb_id = #{kbId} AND NOT builtin
   </delete>

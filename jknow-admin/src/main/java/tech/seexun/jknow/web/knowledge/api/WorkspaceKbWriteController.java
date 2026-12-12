@@ -19,6 +19,7 @@ import tech.seexun.jknow.web.knowledge.auth.AuditService;
 import tech.seexun.jknow.web.knowledge.auth.ClientContext;
 import tech.seexun.jknow.web.knowledge.auth.SessionFilter;
 import tech.seexun.jknow.web.knowledge.import_.ImportSupport;
+import tech.seexun.jknow.web.knowledge.import_.OntologyPacks;
 import tech.seexun.jknow.web.knowledge.rbac.KbAccess;
 import tech.seexun.jknow.web.knowledge.rbac.Role;
 import tech.seexun.jknow.web.knowledge.rbac.WorkspaceAccess;
@@ -55,6 +56,9 @@ import tech.seexun.jknow.store.entity.WorkspaceRow;
 @PreAuthorize("@ss.hasPermi('knowledge:workspace:list')")
 public class WorkspaceKbWriteController {
 
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(WorkspaceKbWriteController.class);
+
     private final WorkspaceAccess wsAccess;
     private final KbAccess kbAccess;
     private final WorkspaceKbWriteService store;
@@ -62,11 +66,13 @@ public class WorkspaceKbWriteController {
     private final AuditService audit;
     private final ObjectMapper mapper;
     private final ImportSupport imports;
+    private final tech.seexun.jknow.web.knowledge.ingest.BlobGc blobGc;
 
     public WorkspaceKbWriteController(WorkspaceAccess wsAccess, KbAccess kbAccess,
                                       WorkspaceKbWriteService store,
                                       JobsService jobs, AuditService audit, ObjectMapper mapper,
-                                      ImportSupport imports) {
+                                      ImportSupport imports,
+                                      tech.seexun.jknow.web.knowledge.ingest.BlobGc blobGc) {
         this.wsAccess = wsAccess;
         this.kbAccess = kbAccess;
         this.store = store;
@@ -74,6 +80,7 @@ public class WorkspaceKbWriteController {
         this.audit = audit;
         this.mapper = mapper;
         this.imports = imports;
+        this.blobGc = blobGc;
     }
 
     record OkResponse(boolean ok) {
@@ -162,10 +169,12 @@ public class WorkspaceKbWriteController {
         if (!user.isAdmin() && wsRole.rank() < Role.ADMIN.rank()) {
             throw AppException.FORBIDDEN;
         }
+        // 未知包在建库之前就 422（L7）：库建成之后才报「包不存在」，留下的是没人要的空库
+        List<OntologyPacks.Pack> packs = imports.resolve(packList(body.get("ontology_packs")));
         KbRow kb = store.createKb(workspaceId, name, kind, optText(body, "description"),
                 optText(body, "visibility"), user.id());
-        // 装包在库建成之后（Rust 同序）：未知包/装包失败不回滚已建的库
-        imports.installPacks(kb.id(), user.id(), packList(body.get("ontology_packs")));
+        // 装包在库建成之后（Rust 同序）：装包失败不回滚已建的库（本体是加法）
+        imports.installPacks(kb.id(), user.id(), packs);
         return kb;
     }
 
@@ -203,8 +212,8 @@ public class WorkspaceKbWriteController {
     // ---- PATCH /api/v1/kbs/{id}（kbs.rs:180-225 update：KB Admin，十字段可选） ----
 
     /**
-     * kbs.rs:30-58 UpdateKbReq：十字段全可选（serde 的 Option 隐式可省）。名字在这里
-     * <b>不校验长度</b>（Rust update 亦然——只有 workspaces 的 validate_name 管 1-64）；
+     * kbs.rs:30-58 UpdateKbReq：十字段全可选（serde 的 Option 隐式可省）。名字/描述/
+     * 推断间隔的合法性在 service 的 updateKb 里校验（与建库同一规则）；
      * data_conventions 清空送空串、null/缺键 = 不改（与 description 同一约定）。
      */
     @PreAuthorize("@ss.hasPermi('knowledge:workspace:edit')")
@@ -267,6 +276,13 @@ public class WorkspaceKbWriteController {
         // kb 先取回（删了就没名字可记——台账 detail 带库名）
         KbRow kb = kbAccess.requireKb(user, id, Role.ADMIN);
         store.deleteKb(id);
+        // 库的文档 / 版本 / 本体导入行随级联没了（13）：它们独占的原文文件即时回收——
+        // 回收失败只记日志，删除本身已经成功，文件留到定时那轮
+        try {
+            blobGc.sweepOnce();
+        } catch (Exception e) {
+            log.warn("kb={} 删除后的文件回收失败: {}", id, e.toString());
+        }
         // kb_id 置 null：库已级联删除，事件留在部署层（actor 与库名在 detail）
         audit.record(client(request), null, user.id(), "kb.deleted", "kb", id,
                 mapper.createObjectNode().put("name", kb.name()).toString());

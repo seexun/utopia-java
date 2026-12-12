@@ -31,15 +31,17 @@ public class WorkspaceKbWriteService {
     private final KbFamilyMapper kbFamily;
     private final KbMapper kbs;
     private final AccessMapper access;
+    private final JobsService jobs;
     private final TransactionTemplate tx;
 
     public WorkspaceKbWriteService(WorkspaceMapper workspaces, KbFamilyMapper kbFamily,
-                                   KbMapper kbs, AccessMapper access,
+                                   KbMapper kbs, AccessMapper access, JobsService jobs,
                                    PlatformTransactionManager txManager) {
         this.workspaces = workspaces;
         this.kbFamily = kbFamily;
         this.kbs = kbs;
         this.access = access;
+        this.jobs = jobs;
         this.tx = new TransactionTemplate(txManager);
     }
 
@@ -114,15 +116,32 @@ public class WorkspaceKbWriteService {
     // ---- kbs.rs:100-171 update ----
 
     /**
-     * 库设置更新（kbs.rs:100-171 逐分支）：bad_lang / visibility 枚举 / 默认库永远 open
-     * 三道校验在 UPDATE 之前；governance 从关到开的 governance_since 由 SQL 的 CASE 记。
-     * 无行=NotFound。
+     * 库设置更新（kbs.rs:100-171 逐分支）：名字（与建库同一 1-64 码点规则）/ 描述上限 /
+     * 推断间隔合法域 / bad_lang / visibility 枚举 / 默认库永远 open，各道校验都在
+     * UPDATE 之前——越界值在应用层 422，不落到数据库 CHECK 炸成 500；governance 从关到开
+     * 的 governance_since 由 SQL 的 CASE 记。无行=NotFound。
      */
     public KbRow updateKb(UUID id, String name, String description, String visibility,
                           Boolean autoExtendOntology, String ontologyLang,
                           Boolean materializeInferences, Integer inferenceIntervalMinutes,
                           Boolean autoTypeResolution, Boolean governance,
                           String dataConventions) {
+        // 名字与建库（validate_name）同一规则：去首尾空白后 1-64 字符，按码点数
+        if (name != null && (name.isEmpty() || name.codePoints().count() > 64)) {
+            throw AppException.invalid("bad_name", "Name must be 1-64 characters");
+        }
+        // 描述列是 TEXT 无界，给 2000 码点的口子（名称的 15 倍余，够放一段使用约定）
+        if (description != null && description.codePoints().count() > 2000) {
+            throw AppException.invalid("bad_description",
+                    "Description must be at most 2000 characters");
+        }
+        // 数据库 CHECK（knowledge_bases_inference_interval_minutes_check 5..10080）的
+        // 应用层镜像：越界回 422，而不是等 CHECK 炸 500
+        if (inferenceIntervalMinutes != null
+                && (inferenceIntervalMinutes < 5 || inferenceIntervalMinutes > 10080)) {
+            throw AppException.invalid("bad_inference_interval",
+                    "inference_interval_minutes must be between 5 and 10080");
+        }
         // 改语言不回头重写已有的类——这一列往后管的是新描述写成什么语言
         if (ontologyLang != null && !"en".equals(ontologyLang) && !"zh".equals(ontologyLang)) {
             throw AppException.invalid("bad_lang", "language must be en or zh");
@@ -155,6 +174,7 @@ public class WorkspaceKbWriteService {
     // ---- kbs.rs:201-217 delete ----
 
     /** kbs.rs:201-217：默认库不可删（API 强制 + DB CHECK 同一道语义）；无行=NotFound。 */
+    @org.springframework.transaction.annotation.Transactional
     public void deleteKb(UUID id) {
         KbRow current = kbs.selectById(id);
         if (current == null) {
@@ -164,6 +184,9 @@ public class WorkspaceKbWriteService {
             throw AppException.invalid("default_kb_undeletable",
                     "The default knowledge base cannot be deleted.");
         }
+        // 任务行随库走（M18）——必须在库级联删除之前：payload 只有文本引用，
+        // sync_source 等任务要顺着还活着的来源 / 文档行才解得到这个库
+        jobs.deleteForKb(id);
         if (kbFamily.deleteKb(id) == 0) {
             throw AppException.NOT_FOUND;
         }

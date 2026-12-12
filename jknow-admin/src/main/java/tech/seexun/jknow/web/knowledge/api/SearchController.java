@@ -102,6 +102,9 @@ public class SearchController {
     public record SearchResponse(List<ChunkView> results) {
     }
 
+    /** 检索词上限（码点）：超长查询会让 ES 的 bool 子句爆炸必然报错——在入口就挡（422）。 */
+    static final int MAX_QUERY_LENGTH = 512;
+
     // ---- POST /api/v1/kbs/{kbId}/search（search_routes.rs:25-41） ----
     // 语义是读：POST 只是查询体载体（源仓同形），挂 :edit 会让 knowledge:search:list
     // 变成死权限（本域唯一端点）；读取令牌的 scope 闸（filter 层 GET/HEAD 判定）另行兜底
@@ -112,6 +115,10 @@ public class SearchController {
         String q = req.q() == null ? "" : req.q().trim();
         if (q.isEmpty()) {
             throw AppException.invalid("empty_query", "Search query cannot be empty");
+        }
+        if (q.codePoints().count() > MAX_QUERY_LENGTH) {
+            throw AppException.invalid("query_too_long",
+                    "Search query must be at most " + MAX_QUERY_LENGTH + " characters");
         }
         KbRow kb = rbac.requireKb(user(request), kbId, Role.VIEWER);
         // usize 域：负值 serde 在反序列化层就拒（invalid value: integer `-1`, expected usize）；

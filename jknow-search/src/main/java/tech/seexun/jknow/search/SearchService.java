@@ -118,6 +118,13 @@ public class SearchService {
             }
             // 别让历史查询的限额吃掉更晚的命中（retrieval.rs:51-53）——边界过滤后才截断
             return chunks.size() > topK ? new ArrayList<>(chunks.subList(0, topK)) : chunks;
+        } catch (co.elastic.clients.elasticsearch._types.ElasticsearchException e) {
+            // ES 拒了查询本身（4xx：查询太复杂、语法不支持……）是调用方的错——422 带可读
+            // 原因；集群/索引侧的 5xx 是库的事，照旧 500
+            if (e.status() >= 400 && e.status() < 500) {
+                throw AppException.validation("BM25 检索失败: " + e.getMessage());
+            }
+            throw AppException.other("BM25 检索失败: " + e.getMessage(), e);
         } catch (IOException e) {
             throw AppException.other("BM25 检索失败: " + e.getMessage(), e);
         }

@@ -35,13 +35,12 @@ public class ImportSupport {
     }
 
     /**
-     * 逐包 {@code owl_import::apply}；packs&gt;1 时 relink 第二遍——包是挨个装的，
-     * 先装的看不见后装的类：W3C Org 的 headOf 要等 FOAF 的 Agent（#222）。只装一个
-     * 包时没有「别的包」。
+     * 把请求里的包 id 解析成包：未知的 422 unknown_pack。<b>在建库之前调</b>（L7）——
+     * 从前校验长在建库之后，422 回去的时候库已经建成了，留下一个没人要的空库。
      */
-    public void installPacks(UUID kbId, UUID actor, List<String> packIds) {
+    public List<Pack> resolve(List<String> packIds) {
         if (packIds == null || packIds.isEmpty()) {
-            return;
+            return List.of();
         }
         List<Pack> packs = new ArrayList<>(packIds.size());
         for (String id : packIds) {
@@ -50,6 +49,18 @@ public class ImportSupport {
                 throw AppException.invalid("unknown_pack", "未知的本体包：" + id);
             }
             packs.add(pack);
+        }
+        return packs;
+    }
+
+    /**
+     * 逐包 {@code owl_import::apply}（包已先经 {@link #resolve} 校验）；packs&gt;1 时
+     * relink 第二遍——包是挨个装的，先装的看不见后装的类：W3C Org 的 headOf 要等
+     * FOAF 的 Agent（#222）。只装一个包时没有「别的包」。
+     */
+    public void installPacks(UUID kbId, UUID actor, List<Pack> packs) {
+        if (packs == null || packs.isEmpty()) {
+            return;
         }
         for (Pack pack : packs) {
             try {

@@ -179,11 +179,16 @@
                         AND (m.reverted_at IS NULL OR m.reverted_at &gt; coalesce(#{asOf}, now())))
   </select>
 
-  <!-- overview 边总数（graph.rs:1324-1334：数的是画得出来的边，object_id 非空；回放时跟着记录轴走） -->
+  <!-- overview 边总数（graph.rs:1324-1334：数的是画得出来的边，object_id 非空；回放时跟着
+       记录轴走）。typed_statement 的排除与 selectEdgesAmong 同一个条件——推陈述落成的
+       「类型化陈述」不是图上的边，总数不把它数进来，不然 total_edges 永远比画出的多。 -->
 
   <select id="countOverviewEdges" resultType="_long">
     SELECT (SELECT count(*) FROM facts f
-             WHERE f.kb_id = #{kbId} AND f.invalidated_at IS NULL AND f.object_id IS NOT NULL)
+             WHERE f.kb_id = #{kbId} AND f.invalidated_at IS NULL AND f.object_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM typed_fact_sources src
+                                JOIN facts ty ON ty.id = src.fact_id
+                                WHERE src.statement_id = f.id AND ty.invalidated_at IS NULL))
          + (SELECT count(*) FROM derived_facts d
              WHERE d.kb_id = #{kbId} AND d.invalidated_at IS NULL AND d.object_id IS NOT NULL)
   </select>
@@ -193,7 +198,10 @@
              WHERE f.kb_id = #{kbId}
                AND f.recorded_at &lt;= coalesce(#{asOf}, now())
                AND (f.invalidated_at IS NULL OR f.invalidated_at &gt; coalesce(#{asOf}, now()))
-               AND f.object_id IS NOT NULL)
+               AND f.object_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM typed_fact_sources src
+                                JOIN facts ty ON ty.id = src.fact_id
+                                WHERE src.statement_id = f.id AND ty.invalidated_at IS NULL))
          + (SELECT count(*) FROM derived_facts d
              WHERE d.kb_id = #{kbId}
                AND d.derived_at &lt;= coalesce(#{asOf}, now())
@@ -808,7 +816,9 @@
 
   <!-- ==================== entity_detail 节点 / same_name_peers / paths（M3 任务 6） ==================== -->
 
-  <!-- graph.rs:1629-1643 entity_node（「现在」形态）。度数不算名字事实（0041）。 -->
+  <!-- graph.rs:1629-1643 entity_node（「现在」形态）。度数不算名字事实（0041）。
+       已合并进别的实体的旧 id 与 selectNodeById 同一过滤——读也当不存在（404），
+       不然 GET 回 200 空壳、PATCH 回 404，两个口径打架。 -->
   <select id="selectEntityNode" resultMap="graphNode">
     SELECT e.id, e.canonical_name AS name, t.key AS type_key,
            t.label AS type_label,
@@ -822,9 +832,12 @@
                               WHERE nr.id = f.predicate_id AND nr.builtin AND nr.key = 'known_as')) AS degree
       FROM entities e LEFT JOIN entity_types t ON t.id = e.type_id
      WHERE e.kb_id = #{kbId} AND e.id = #{entityId}
+       AND NOT EXISTS (SELECT 1 FROM entity_merges m
+                       WHERE m.source_id = e.id AND m.reverted_at IS NULL)
   </select>
 
-  <!-- 同上回放形态（as_of=$3：主宾 fact_owner_at + facts 双支）。 -->
+  <!-- 同上回放形态（as_of=$3：主宾 fact_owner_at + facts 双支）。merged 过滤跟着
+       记录轴走（selectNodesByIdsAsOf 同一条件）：合并发生之前回放，被并实体还在。 -->
   <select id="selectEntityNodeAsOf" resultMap="graphNode">
     SELECT e.id, e.canonical_name AS name, t.key AS type_key,
            t.label AS type_label,
@@ -841,6 +854,10 @@
                               WHERE nr.id = f.predicate_id AND nr.builtin AND nr.key = 'known_as')) AS degree
       FROM entities e LEFT JOIN entity_types t ON t.id = e.type_id
      WHERE e.kb_id = #{kbId} AND e.id = #{entityId}
+       AND NOT EXISTS (SELECT 1 FROM entity_merges m
+                       WHERE m.source_id = e.id
+                         AND m.created_at &lt;= coalesce(#{asOf}, now())
+                         AND (m.reverted_at IS NULL OR m.reverted_at &gt; coalesce(#{asOf}, now())))
   </select>
 
   <!-- graph.rs:1945-1961 same_name_peers：同名实体 top10 按度数（「现在」形态）。

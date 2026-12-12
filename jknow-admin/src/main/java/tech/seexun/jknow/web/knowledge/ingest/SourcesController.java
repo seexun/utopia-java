@@ -73,11 +73,13 @@ public class SourcesController {
     private final ChunkIndexer search;
     private final KbMapper kbs;
     private final ObjectMapper mapper;
+    private final BlobGc blobGc;
 
     public SourcesController(SourcesService sources, DocumentsWriteService documents,
                              SourceIngestService ingest, JobsService jobs, KbAccess rbac,
                              AuditService audit, AppEventBus events, ChunkIndexer search,
-                             KbMapper kbs, ObjectMapper mapper, ReasoningService reasoning) {
+                             KbMapper kbs, ObjectMapper mapper, ReasoningService reasoning,
+                             BlobGc blobGc) {
         this.sources = sources;
         this.reasoning = reasoning;
         this.documents = documents;
@@ -89,6 +91,7 @@ public class SourcesController {
         this.search = search;
         this.kbs = kbs;
         this.mapper = mapper;
+        this.blobGc = blobGc;
     }
 
     /** create/update 响应里的来源（models.rs:142-165 Source 的序列出面：无 ingest_token）。 */
@@ -214,6 +217,13 @@ public class SourcesController {
             throw AppException.invalid("memory_source_permanent", "The Memory source is permanent.");
         }
         sources.delete(sourceId);
+        // 文档随删除保留（source_id 置 NULL），多数文件仍被引用——GC 按引用全集判，
+        // 谁都不指的才收（13）。回收失败只记日志，删除本身已经成功
+        try {
+            blobGc.sweepOnce();
+        } catch (Exception e) {
+            log.warn("source={} 删除后的文件回收失败: {}", sourceId, e.toString());
+        }
         events.emitSource(kbId);
         audit.record(client(request), kbId, user.id(), "source.deleted", "source", sourceId, "{}");
         return new OkResponse(true);
@@ -310,7 +320,9 @@ public class SourcesController {
         if (!SourcesService.hasPushToken(source)) {
             throw AppException.NOT_FOUND;
         }
-        return new TokenResponse(source.ingestToken());
+        // 密钥明文只在此出：打不开（如值是用旧密钥封的）按 409 secret_unopenable 上抛，
+        // 提示去轮换令牌（rotate-token 不需要开封，是这条路上的自救出口）
+        return new TokenResponse(sources.openIngestToken(source));
     }
 
     // ---- POST .../rotate-token（sources_routes.rs:159-173：旧密钥立即失效） ----
@@ -335,10 +347,11 @@ public class SourcesController {
     /**
      * sources_routes.rs:50-60 source_in_kb：require_kb 只查人对库的权限；来源 id 是另一个
      * 维度——不比对的话，A 库的 Editor 拿着 B 库来源的 id 就能同步、清理、删除它。
-     * 不属于就当不存在（404）。
+     * 不属于就当不存在（404）。取行不开封：这里只做存在性 / 归属与 kind 判定，密文
+     * 打不开（如换过钥匙）不该拦住删除、改名、看运行历史这些不碰密文的操作。
      */
     private SourceRow sourceInKb(UUID kbId, UUID sourceId) {
-        SourceRow source = sources.get(sourceId);
+        SourceRow source = sources.require(sourceId);
         if (!source.kbId().equals(kbId)) {
             throw AppException.NOT_FOUND;
         }
@@ -355,7 +368,8 @@ public class SourcesController {
     /**
      * 更新时凭据的合并规则（sources_routes.rs:190-210 逐字）：新配置里<b>没有</b>这个键
      * 或值是空串 → 保留库里的原值（表单留空就是「别动」）；显式 {@code null} → 删掉；
-     * 其余照新值。existing 是 opened 后的明文。
+     * 其余照新值。existing 是未开封的行：保留下来的原值仍是密文，封印幂等会原样放行
+     * ——旧密钥封的值打不开也不影响改名字、换图标这类更新。
      */
     static void keepSecrets(ObjectNode next, JsonNode existing) {
         for (String key : SourceSecretKeys.KEYS) {

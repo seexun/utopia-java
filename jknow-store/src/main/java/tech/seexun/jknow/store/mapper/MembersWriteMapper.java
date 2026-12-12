@@ -26,4 +26,13 @@ public interface MembersWriteMapper {
 
     /** access.rs:167-177 remove_kb_member：0 行 = 不是成员 → NotFound。 */
     int deleteKbMember(@Param("kbId") UUID kbId, @Param("userId") UUID userId);
+
+    /** 目标用户是不是活跃的系统管理员（is_admin 口径见 AccountsMapper.xml 的列映射）。 */
+    boolean selectIsSysAdmin(@Param("userId") UUID userId);
+
+    /**
+     * 本库的有效 admin 数（kb_members 矩阵 admin + 活跃系统管理员，去重），排除目标
+     * 用户——「最后一个管理员」守卫的判定：为 0 就不许把目标降级 / 移出。
+     */
+    long countKbAdminsExcluding(@Param("kbId") UUID kbId, @Param("userId") UUID userId);
 }

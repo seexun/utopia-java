@@ -1251,10 +1251,21 @@ public class ResolutionService {
     /**
      * resolution.rs:2999-3018 {@code approve_refinement}（M5 任务 6 切流演练落位）：
      * 认可一个「粗类 → 细类」的配对——配对认可一次就不再问（跨轴分档的判据）。
-     * ON CONFLICT DO NOTHING：已认可过的幂等。
+     * 两端都得是本库的类：FK 会拦不存在的 id，但拦出来是 500——先探一次给 422。
+     * ON CONFLICT DO NOTHING：重复批准同一对幂等（不是冲突）。
      */
     public void approveRefinement(UUID kbId, UUID fromTypeId, UUID toTypeId, UUID by) {
-        new org.springframework.jdbc.core.JdbcTemplate(dataSource).update(
+        org.springframework.jdbc.core.JdbcTemplate jdbc =
+                new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+        Integer known = jdbc.queryForObject(
+                """
+                SELECT count(*) FROM entity_types
+                 WHERE kb_id = ? AND id IN (?, ?)
+                """, Integer.class, kbId, fromTypeId, toTypeId);
+        if (known == null || known != 2) {
+            throw AppException.invalid("unknown_entity_type", "No such entity type in this KB");
+        }
+        jdbc.update(
                 """
                 INSERT INTO type_refinement_pairs (kb_id, from_type_id, to_type_id, approved_by)
                  VALUES (?, ?, ?, ?)

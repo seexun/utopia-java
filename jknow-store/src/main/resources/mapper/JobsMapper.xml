@@ -178,4 +178,32 @@
     UPDATE jobs SET status = 'queued', locked_at = NULL, updated_at = now()
      WHERE status = 'running'
   </update>
+
+  <!-- ============ 随删除级联与保留期清扫（M18：任务表只增不删的一半） ============ -->
+
+  <!-- 真删文档 / 删来源：payload 对它们只有文本引用（无外键），级联不来，显式删。
+       queued/running 的也删——主体没了，重试只会以「不存在」失败。 -->
+  <delete id="deleteForDocument">
+    DELETE FROM jobs WHERE payload->>'document_id' = #{documentId}::text
+  </delete>
+
+  <delete id="deleteForSource">
+    DELETE FROM jobs WHERE payload->>'source_id' = #{sourceId}::text
+  </delete>
+
+  <!-- 删库：kb_id 直引的，加上顺着本库来源 / 文档解到的（sync_source 的 payload 只有
+       source_id，没有库 id）。须在库级联删除之前调——子查询靠还活着的行解引用。 -->
+  <delete id="deleteForKb">
+    DELETE FROM jobs j
+     WHERE j.payload->>'kb_id' = #{kbId}::text
+        OR j.payload->>'source_id' IN (SELECT s.id::text FROM sources s WHERE s.kb_id = #{kbId})
+        OR j.payload->>'document_id' IN (SELECT d.id::text FROM documents d WHERE d.kb_id = #{kbId})
+  </delete>
+
+  <!-- 保留期清扫：done 1 天、failed 7 天（天数由清扫组件给）；queued/running 永不清。 -->
+  <delete id="purgeFinishedOlderThan">
+    DELETE FROM jobs
+     WHERE (status = 'done' AND updated_at &lt; now() - make_interval(days =&gt; #{doneDays}))
+        OR (status = 'failed' AND updated_at &lt; now() - make_interval(days =&gt; #{failedDays}))
+  </delete>
 </mapper>

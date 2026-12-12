@@ -433,6 +433,10 @@ public class OntologyService {
      */
     public void deleteEntityType(UUID kbId, UUID id) {
         tx.executeWithoutResult(status -> {
+            // 不存在的类 404；DELETE 里的 NOT builtin 只拦内置（0 行 = builtin，409）
+            if (!ontology.entityTypeRowExists(kbId, id)) {
+                throw AppException.NOT_FOUND;
+            }
             if (ontology.countEntitiesOfType(id) > 0) {
                 throw AppException.conflict(
                         "Cannot delete: " + ontology.countEntitiesOfType(id)
@@ -464,6 +468,10 @@ public class OntologyService {
      */
     public void deleteRelationType(UUID kbId, UUID id) {
         tx.executeWithoutResult(status -> {
+            // 不存在的关系 404（理由同 deleteEntityType 的门口两步）
+            if (!ontology.relationTypeRowExists(kbId, id)) {
+                throw AppException.NOT_FOUND;
+            }
             long usage = ontology.countFactsOfPredicate(id);
             if (usage > 0) {
                 throw AppException.conflict("Cannot delete: " + usage + " facts use this relation");

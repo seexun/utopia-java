@@ -76,13 +76,16 @@
             #{createdBy})
   </insert>
 
-  <!-- competency_questions.rs:121-140 update 逐字：没给的不动；期望答案空串是清掉。 -->
+  <!-- competency_questions.rs:121-140 update 逐字：没给的不动；期望答案空串是清掉。
+       expectedAnswer 在 CASE 里的三处出现都要 CAST 成 text——裸占位符在 `WHEN ? IS NULL`
+       里没有可推断的类型，PG 直接报 could not determine data type（不存在的 id 也走
+       不到 404 那一步就先 500 了，O4）。 -->
   <update id="updateQuestion">
     UPDATE competency_questions
        SET question = COALESCE(#{question}, question),
-           expected_answer = CASE WHEN #{expectedAnswer} IS NULL THEN expected_answer
-                                  WHEN btrim(#{expectedAnswer}) = '' THEN NULL
-                                  ELSE btrim(#{expectedAnswer}) END,
+           expected_answer = CASE WHEN CAST(#{expectedAnswer} AS text) IS NULL THEN expected_answer
+                                  WHEN btrim(CAST(#{expectedAnswer} AS text)) = '' THEN NULL
+                                  ELSE btrim(CAST(#{expectedAnswer} AS text)) END,
            needs = COALESCE(#{needs}, needs),
            updated_at = now()
      WHERE id = #{id} AND kb_id = #{kbId}
