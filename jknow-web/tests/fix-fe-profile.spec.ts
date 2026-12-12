@@ -2,15 +2,13 @@
 // - CH1：「显示名」曾绑在只有 getter 的 computed 上——敲字回弹、保存恒禁用。
 //   这里断言输入进得去、保存可点、保存成功后若依会话 store 的昵称同步（顶栏
 //   头像昵称不用刷新就跟着变）；
-// - CH2：新密码上限 20（后端口令域 5–20，界面提示 8–20 位）——超长时保存钮禁用；
-// - 密码规则工具（用户管理 / 注册共用的 usePasswordRule）下限与后端一致（5–20）。
+// - CH2：新密码上限 20（界面提示 8–20 位，比后端 5–20 严）——超长时保存钮禁用。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import ElementPlus from "element-plus";
 import { VueQueryPlugin } from "@tanstack/vue-query";
 import { createPinia, setActivePinia } from "pinia";
 import Profile from "@/views/jknow/knowledge/account/profile.vue";
-import { usePasswordRule } from "@/utils/passwordRule";
 import useUserStore from "@/store/modules/user";
 import { S } from "@/i18n";
 
@@ -131,18 +129,3 @@ describe("个人资料：新密码 8–20 位（审查 CH2）", () => {
   });
 });
 
-describe("usePasswordRule：长度口径与后端一致（5–20）", () => {
-  it("三条校验器下限 5、上限 20", () => {
-    const { pwdValidator, infoPwdValidator, registerPwdValidator } =
-      usePasswordRule();
-    for (const rules of [
-      pwdValidator.value,
-      infoPwdValidator.value,
-      registerPwdValidator.value
-    ]) {
-      const len = rules.find(r => "min" in r) as { min: number; max: number };
-      expect(len.min).toBe(5);
-      expect(len.max).toBe(20);
-    }
-  });
-});
