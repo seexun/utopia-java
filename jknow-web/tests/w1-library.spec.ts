@@ -30,6 +30,11 @@ vi.mock("@/api/knowledge/sources", () => ({
   cleanupMissing: vi.fn(),
   reExtractSource: vi.fn()
 }));
+// 库详情：文库页现在按 scope 错误渲染「库不存在/无权访问」状态页（审查 L6）——
+// 不给一份好的详情，页面会停在状态页而不是表格
+vi.mock("@/api/knowledge/kbs", () => ({
+  kbDetail: vi.fn().mockResolvedValue({ id: "kb1", my_role: "owner" })
+}));
 
 function doc(over: Record<string, unknown> = {}) {
   return {

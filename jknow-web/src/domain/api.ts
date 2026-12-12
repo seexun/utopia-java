@@ -1931,6 +1931,25 @@ export const api = {
       };
     }>(`/api/v1/kbs/${kbId}/mappings${qs ? `?${qs}` : ""}`);
   },
+  /** 人从零写一条口径（mapping_routes.rs:244-334 create，#562）。九个键全发 */
+  createMapping: (
+    kbId: string,
+    body: {
+      concept: string;
+      kind: "metric" | "dimension";
+      source: string;
+      table_name: string;
+      expr: string;
+      sql: string;
+      unit: string;
+      summary: string;
+      derived: boolean;
+    },
+  ) =>
+    request<{ id: string; concept_id: string }>(`/api/v1/kbs/${kbId}/mappings`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   /** 改一条口径。改之前那一版自动进 revisions */
   reviseMapping: (
     kbId: string,
