@@ -148,6 +148,15 @@ describe("api client：响应拦截器的全局失败处置", () => {
     });
   });
 
+  it("5xx：ApiError.message 收口成统一话——不把服务端原文（Internal server error）透传给页面", async () => {
+    stubAdapter(() => ({
+      status: 500,
+      data: { error: "Internal server error" }
+    }));
+    await expect(http.request("/v1/admin/users", { method: "post" }))
+      .rejects.toMatchObject({ status: 500, message: S.err.server_internal });
+  });
+
   it("成功：2xx 直回解析后的响应体（snake_case 直用）", async () => {
     stubAdapter(url =>
       url.includes("/v1/auth/me")
