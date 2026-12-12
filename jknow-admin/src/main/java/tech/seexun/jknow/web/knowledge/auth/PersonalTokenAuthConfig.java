@@ -17,8 +17,9 @@ public class PersonalTokenAuthConfig {
 
     @Bean
     public PersonalTokenAuthFilter personalTokenAuthFilter(PersonalTokenService tokens,
-                                                            UtopiaUuidResolver resolver) {
-        return new PersonalTokenAuthFilter(tokens, resolver);
+                                                            UtopiaUuidResolver resolver,
+                                                            TokenKbScope kbScope) {
+        return new PersonalTokenAuthFilter(tokens, resolver, kbScope);
     }
 
     @Bean

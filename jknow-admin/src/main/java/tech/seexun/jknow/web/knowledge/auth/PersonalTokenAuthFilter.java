@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -52,10 +53,13 @@ public class PersonalTokenAuthFilter extends OncePerRequestFilter {
 
     private final PersonalTokenService tokens;
     private final UtopiaUuidResolver resolver;
+    private final TokenKbScope kbScope;
 
-    public PersonalTokenAuthFilter(PersonalTokenService tokens, UtopiaUuidResolver resolver) {
+    public PersonalTokenAuthFilter(PersonalTokenService tokens, UtopiaUuidResolver resolver,
+                                   TokenKbScope kbScope) {
         this.tokens = tokens;
         this.resolver = resolver;
+        this.kbScope = kbScope;
     }
 
     @Override
@@ -105,6 +109,14 @@ public class PersonalTokenAuthFilter extends OncePerRequestFilter {
             unauthorized(response);
             return;
         }
+        // 令牌「限定知识库」对 REST 也生效（CH3/H.2）：带库 id 的路径解析出库后用
+        // covers() 判（MCP 面同款判定）——限定过的令牌走 REST 够不着别的库。判定在
+        // 身份装配之前：403 不必等反查。/api/v1/me/** 等不涉库的路径解析为 null，照常放行。
+        UUID kbId = kbScope.kbIdOf(request);
+        if (kbId != null && !auth.covers(kbId)) {
+            forbidden(response);
+            return;
+        }
         SysUser sysUser = new SysUser();
         sysUser.setUserId(binding.userId());
         sysUser.setDeptId(binding.deptId());
@@ -117,6 +129,13 @@ public class PersonalTokenAuthFilter extends OncePerRequestFilter {
         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
         SecurityContextHolder.getContext().setAuthentication(authentication);
         chain.doFilter(request, response);
+    }
+
+    /** 403 形状（AppException.FORBIDDEN 同款，知识契约 403 体）。 */
+    private static void forbidden(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write("{\"error\":\"You don't have permission to do that\"}");
     }
 
     /** 401 形状对等（源 SessionFilter.unauthorized → auth_routes.rs 401 体逐字）。 */
