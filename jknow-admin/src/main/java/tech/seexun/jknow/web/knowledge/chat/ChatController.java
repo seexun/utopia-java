@@ -97,8 +97,10 @@ public class ChatController {
         public ChatReq deserialize(com.fasterxml.jackson.core.JsonParser p,
                 com.fasterxml.jackson.databind.DeserializationContext ctxt) throws IOException {
             JsonNode node = p.getCodec().readTree(p);
-            UUID conversationId = uuidOrNull(node.path("conversation_id"));
-            UUID retryMessageId = uuidOrNull(node.path("retry_message_id"));
+            // serde Uuid 的语义：串但解析不动是 invalid type 错（422），不是「当没给」——
+            // 静默吞掉会把一轮带错 id 的追问烧成一次真模型调用（CH5）
+            UUID conversationId = uuidOrReject(node.path("conversation_id"), p);
+            UUID retryMessageId = uuidOrReject(node.path("retry_message_id"), p);
             String message = null;
             if (node.hasNonNull("message")) {
                 message = node.get("message").asText();
@@ -106,14 +108,18 @@ public class ChatController {
             return new ChatReq(conversationId, message, retryMessageId);
         }
 
-        private static UUID uuidOrNull(JsonNode n) {
-            if (n == null || !n.isTextual()) {
+        /** 缺键/显式 null = 没给（serde default）；串但不是 UUID → serde 对等的类型错（422）。 */
+        private static UUID uuidOrReject(JsonNode n, com.fasterxml.jackson.core.JsonParser p)
+                throws IOException {
+            if (n == null || n.isNull() || !n.isTextual()) {
                 return null;
             }
             try {
                 return UUID.fromString(n.asText());
             } catch (IllegalArgumentException e) {
-                return null;
+                throw com.fasterxml.jackson.databind.exc.MismatchedInputException.from(p,
+                        ChatReq.class, "invalid type: string \"" + n.asText()
+                                + "\", expected a uuid");
             }
         }
     }

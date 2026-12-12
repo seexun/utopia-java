@@ -223,14 +223,14 @@ public class OntologyController {
                                                            HttpServletRequest request) {
         UserRow user = user(request);
         rbac.requireKb(user, kbId, Role.EDITOR);
-        UUID fromTypeId = UUID.fromString(body.path("from_type_id").asText());
-        UUID toTypeId = UUID.fromString(body.path("to_type_id").asText());
+        UUID fromTypeId = refinementTypeId(body, "from_type_id");
+        UUID toTypeId = refinementTypeId(body, "to_type_id");
         resolution.approveRefinement(kbId, fromTypeId, toTypeId, user.id());
+        // entity_ids 缺省空（只认可规则不动实体）；格式坏的条目按 serde 拒（invalid_uuid）
         java.util.List<tech.seexun.jknow.store.ResolutionService.EntityRetype> picks =
                 new java.util.ArrayList<>();
-        for (JsonNode id : body.path("entity_ids")) {
-            picks.add(new tech.seexun.jknow.store.ResolutionService.EntityRetype(
-                    UUID.fromString(id.asText()), toTypeId));
+        for (UUID id : uuidList(body.get("entity_ids"))) {
+            picks.add(new tech.seexun.jknow.store.ResolutionService.EntityRetype(id, toTypeId));
         }
         UUID batch = null;
         int moved = 0;
@@ -548,6 +548,19 @@ public class OntologyController {
             return null;
         }
         return n.isTextual() ? n.asText().trim() : null;
+    }
+
+    /** approve 配对的两端必须是合法 UUID：空 body / 缺键 / 非串 / 乱串 → 422，不再 500。 */
+    private static UUID refinementTypeId(JsonNode body, String field) {
+        JsonNode n = body.get(field);
+        if (n == null || !n.isTextual()) {
+            throw AppException.invalid("bad_type_id", "missing field `" + field + "`");
+        }
+        try {
+            return UUID.fromString(n.asText());
+        } catch (IllegalArgumentException e) {
+            throw AppException.invalid("bad_type_id", field + " is not a uuid");
+        }
     }
 
     private static UUID optUuid(JsonNode n) {

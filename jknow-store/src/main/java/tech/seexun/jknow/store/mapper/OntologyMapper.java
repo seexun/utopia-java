@@ -160,11 +160,17 @@ public interface OntologyMapper {
     /** ontology.rs:327-344 只剩这一个 domain 的属性随类一起走（属性必须挂在类上）。 */
     void deleteAttributesOnlyOnType(@Param("kbId") UUID kbId, @Param("typeId") UUID typeId);
 
+    /** 类在不在本库（删除的 404 与「builtin 拦」要分开：DELETE 的两种 0 行不是一件事）。 */
+    boolean entityTypeRowExists(@Param("kbId") UUID kbId, @Param("id") UUID id);
+
     /** ontology.rs:346-349 删类（builtin 拦）。 */
     int deleteEntityType(@Param("kbId") UUID kbId, @Param("id") UUID id);
 
     /** ontology.rs:826-828 还有事实用这条关系就不能删。 */
     long countFactsOfPredicate(@Param("predicateId") UUID predicateId);
+
+    /** 关系在不在本库（同 entityTypeRowExists：404 与「builtin 拦」分开）。 */
+    boolean relationTypeRowExists(@Param("kbId") UUID kbId, @Param("id") UUID id);
 
     /** ontology.rs:840-841 0070 外键是 DEFERRABLE SET NULL——提交才落地，先显式断链。 */
     void unlinkInverseOf(@Param("id") UUID id);
