@@ -31,28 +31,13 @@
         <el-input
           v-model="registerForm.confirmPassword"
           type="password"
-          size="large" 
+          size="large"
           auto-complete="off"
           placeholder="确认密码"
           @keyup.enter="handleRegister"
         >
           <template #prefix><svg-icon icon-class="password" class="el-input__icon input-icon" /></template>
         </el-input>
-      </el-form-item>
-      <el-form-item prop="code" v-if="captchaEnabled">
-        <el-input
-          size="large" 
-          v-model="registerForm.code"
-          auto-complete="off"
-          placeholder="验证码"
-          style="width: 63%"
-          @keyup.enter="handleRegister"
-        >
-          <template #prefix><svg-icon icon-class="validCode" class="el-input__icon input-icon" /></template>
-        </el-input>
-        <div class="register-code">
-          <img :src="codeUrl" @click="getCode" class="register-code-img"/>
-        </div>
       </el-form-item>
       <el-form-item style="width:100%;">
         <el-button
@@ -79,7 +64,7 @@
 
 <script setup lang="ts">
 import { ElMessageBox } from "element-plus"
-import { getCodeImg, register } from "@/api/login"
+import { register } from "@/api/login"
 import defaultSettings from '@/settings'
 import { usePasswordRule } from "@/utils/passwordRule"
 import type { RegisterForm } from '@/types/api/login'
@@ -90,12 +75,11 @@ const router = useRouter()
 const { proxy } = getCurrentInstance()
 const { registerPwdValidator } = usePasswordRule()
 
+// 注册不再要验证码（照 0f036fa 登录页那次的做法）：账号/密码/确认密码三格
 const registerForm = ref<RegisterForm>({
   username: "",
   password: "",
-  confirmPassword: "",
-  code: "",
-  uuid: ""
+  confirmPassword: ""
 })
 
 const equalToPassword = (rule: any, value: string, callback: (error?: Error) => void): void => {
@@ -115,13 +99,10 @@ const registerRules = {
   confirmPassword: [
     { required: true, trigger: "blur", message: "请再次输入您的密码" },
     { required: true, validator: equalToPassword, trigger: "blur" }
-  ],
-  code: [{ required: true, trigger: "change", message: "请输入验证码" }]
+  ]
 }
 
-const codeUrl = ref<string>("")
 const loading = ref<boolean>(false)
-const captchaEnabled = ref<boolean>(true)
 
 function handleRegister(): void {
   proxy.$refs.registerRef.validate((valid: boolean) => {
@@ -137,25 +118,10 @@ function handleRegister(): void {
         }).catch(() => {})
       }).catch(() => {
         loading.value = false
-        if (captchaEnabled) {
-          getCode()
-        }
       })
     }
   })
 }
-
-function getCode(): void {
-  getCodeImg().then(res => {
-    captchaEnabled.value = res.captchaEnabled === undefined ? true : res.captchaEnabled
-    if (captchaEnabled.value) {
-      codeUrl.value = "data:image/gif;base64," + res.img
-      registerForm.value.uuid = res.uuid
-    }
-  })
-}
-
-getCode()
 </script>
 
 <style lang='scss' scoped>
@@ -200,15 +166,6 @@ getCode()
   text-align: center;
   color: var(--color-ink-3);
 }
-.register-code {
-  width: 33%;
-  height: 40px;
-  float: right;
-  img {
-    cursor: pointer;
-    vertical-align: middle;
-  }
-}
 .el-register-footer {
   height: 40px;
   line-height: 40px;
@@ -220,10 +177,6 @@ getCode()
   font-family: Arial;
   font-size: 12px;
   letter-spacing: 1px;
-}
-.register-code-img {
-  height: 40px;
-  padding-left: 12px;
 }
 
 html.dark .register-form {

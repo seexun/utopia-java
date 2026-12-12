@@ -1,5 +1,5 @@
 import request from '@/utils/request'
-import type { SysRegister, LoginInfoResult, UserInfoResult, CaptchaInfoResult, AjaxResult } from '@/types'
+import type { SysRegister, LoginInfoResult, UserInfoResult, AjaxResult } from '@/types'
 
 // 登录方法
 export function login(username: string, password: string): Promise<LoginInfoResult> {
@@ -55,14 +55,3 @@ export function logout() {
   })
 }
 
-// 获取验证码
-export function getCodeImg(): Promise<CaptchaInfoResult> {
-  return request({
-    url: '/captchaImage',
-    headers: {
-      isToken: false
-    },
-    method: 'get',
-    timeout: 20000
-  })
-}

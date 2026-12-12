@@ -23,23 +23,11 @@ export interface UserInfoResult extends AjaxResult {
   isPasswordExpired?: boolean
 }
 
-/** 验证码响应 */
-export interface CaptchaInfoResult extends AjaxResult {
-  /** 验证码缓存key */
-  uuid: string;
-  /** 验证码图片Base64 */
-  img: string;
-  /** 验证码开关 */
-  captchaEnabled: boolean
-}
-
-/** 注册提交信息 */
+/** 注册提交信息（注册不再要验证码——照 0f036fa 登录页那次的做法） */
 export interface RegisterForm {
   username: string
   password: string
   confirmPassword: string
-  code: string
-  uuid: string
 }
 
 /** 登录提交信息 */

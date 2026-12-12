@@ -58,16 +58,12 @@ export interface SysUser extends BaseEntity {
   postIds?: number[];
 }
 
-/** 注册信息 */
+/** 注册信息（注册不再要验证码——照 0f036fa 登录页那次的做法） */
 export interface SysRegister {
   /** 用户账号 */
   userName?: string;
   /** 密码 */
   password?: string;
-  /** 验证码 */
-  code?: string;
-  /** 唯一标识 */
-  uuid?: string;
 }
 
 /** 用户详情查询响应 */
