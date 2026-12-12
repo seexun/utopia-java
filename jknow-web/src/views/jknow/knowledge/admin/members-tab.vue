@@ -179,7 +179,8 @@ const addable = computed(() =>
 );
 
 /* 代开账号弹窗的状态。长度口径与后端一致（审查 CH2 家族）：账号 ≤50、
- * 昵称 ≤30、口令 8–20（与个人中心密码卡同口径） */
+ * 昵称 ≤30、口令 8–20（与个人中心密码卡同口径）。workspaceId 没解析出来
+ * 之前不能建——请求体要带 workspace_id，后端缺它直接 422 */
 const nuEmail = ref("");
 const nuName = ref("");
 const nuPassword = ref("");
@@ -187,6 +188,7 @@ const nuRole = ref("editor");
 const nuError = ref<string | null>(null);
 const nuValid = computed(
   () =>
+    !!workspaceId.value &&
     nuEmail.value.includes("@") &&
     nuName.value.trim() &&
     nuPassword.value.length >= 8 &&
@@ -201,7 +203,8 @@ async function createUser() {
       email: nuEmail.value.trim(),
       display_name: nuName.value.trim(),
       password: nuPassword.value,
-      role: nuRole.value
+      role: nuRole.value,
+      workspace_id: workspaceId.value!
     });
     nuEmail.value = "";
     nuName.value = "";
@@ -238,6 +241,7 @@ function resetQuery() {
         <el-button
           v-if="me.data.value?.is_admin"
           type="primary"
+          :disabled="!workspaceId"
           @click="creating = true"
         >
           <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />

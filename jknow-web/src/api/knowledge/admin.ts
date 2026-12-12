@@ -48,6 +48,8 @@ export const adminCreateUser = (body: {
   display_name: string;
   password: string;
   role: string;
+  /** 新成员落进哪个工作区（后端按它加成员；缺 / 不是 UUID → 422，不存在 → 404） */
+  workspace_id: string;
 }) =>
   http.request<{ user: User }>("/v1/admin/users", {
     method: "post",
