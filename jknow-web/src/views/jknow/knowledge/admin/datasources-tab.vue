@@ -174,28 +174,30 @@ const grantable = computed(() =>
         datasources.vue 里，经 openCreate() 开这一层的登记弹窗 -->
     <div class="pagecont-bottom">
       <el-table v-loading="list.isLoading.value" :data="paged" row-key="id">
+        <!-- 列宽按 1366 宽（表格可用 1062px）收：六列最小宽度合计 950，不出横向滚动条、
+             「操作」列不被裁；更宽的屏上余量给名称与连接两列 -->
         <el-table-column
           :label="S.settings.datasources.name"
-          min-width="220"
+          min-width="200"
           show-overflow-tooltip
         >
           <template #default="{ row }">{{ row.name }}</template>
         </el-table-column>
-        <el-table-column :label="S.settings.datasources.engine" width="140">
+        <el-table-column :label="S.settings.datasources.engine" width="110">
           <template #default="{ row }">
             <span class="text-sub text-ink-2">{{ row.engine }}</span>
           </template>
         </el-table-column>
         <el-table-column
           :label="S.settings.datasources.colConn"
-          min-width="320"
+          min-width="240"
           show-overflow-tooltip
         >
           <template #default="{ row }">
             <span class="font-mono text-sub text-ink-2">{{ row.summary }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="S.settings.datasources.grants" width="140">
+        <el-table-column :label="S.settings.datasources.grants" width="120">
           <template #default="{ row }">
             <!-- 表里那一格：授权给了谁。点它展开授权面板——**没授权要看得见**，
                 那条源谁也挂不上，而这是它唯一说得出口的地方 -->
@@ -211,7 +213,7 @@ const grantable = computed(() =>
         <el-table-column
           :label="S.settings.datasources.colStatus"
           align="center"
-          width="130"
+          width="110"
         >
           <template #default="{ row }">
             <span
@@ -234,7 +236,7 @@ const grantable = computed(() =>
             </span>
           </template>
         </el-table-column>
-        <el-table-column :label="S.ui.actions" align="center" width="180">
+        <el-table-column :label="S.ui.actions" align="center" width="170">
           <template #default="{ row }">
             <el-button
               link

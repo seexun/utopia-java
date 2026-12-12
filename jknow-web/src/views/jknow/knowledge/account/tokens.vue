@@ -185,9 +185,11 @@ const snippetCandidates = computed(() => {
           row-key="id"
           :row-class-name="rowClass"
         >
+          <!-- 列宽按 1366 宽（表格可用 1062px）收：七列最小宽度合计 940，不出横向滚动条、
+               「操作」列不被裁；更宽的屏上余量给名字与知识库两列 -->
           <el-table-column
             :label="S.account.tokenName"
-            min-width="280"
+            min-width="200"
             show-overflow-tooltip
           >
             <template #default="{ row }">
@@ -202,7 +204,7 @@ const snippetCandidates = computed(() => {
               </code>
             </template>
           </el-table-column>
-          <el-table-column :label="S.account.tokenScope" align="center" width="110">
+          <el-table-column :label="S.account.tokenScope" align="center" width="90">
             <template #default="{ row }">
               <span
                 class="badge-soft"
@@ -212,7 +214,7 @@ const snippetCandidates = computed(() => {
               </span>
             </template>
           </el-table-column>
-          <el-table-column :label="S.account.tokenKbs" min-width="140">
+          <el-table-column :label="S.account.tokenKbs" min-width="150">
             <template #default="{ row }">
               <!-- 悬停看是哪几个库 -->
               <span
@@ -228,20 +230,20 @@ const snippetCandidates = computed(() => {
               </span>
             </template>
           </el-table-column>
-          <el-table-column :label="S.account.colLastUsed" align="center" width="130">
+          <el-table-column :label="S.account.colLastUsed" align="center" width="110">
             <template #default="{ row }">
               {{ row.last_used_at ? ymd(row.last_used_at) : S.account.neverUsed }}
             </template>
           </el-table-column>
-          <el-table-column :label="S.account.tokenExpires" align="center" width="130">
+          <el-table-column :label="S.account.tokenExpires" align="center" width="110">
             <template #default="{ row }">
               {{ row.expires_at ? ymd(row.expires_at) : S.account.noExpiry }}
             </template>
           </el-table-column>
-          <el-table-column :label="S.account.colCreated" align="center" width="130">
+          <el-table-column :label="S.account.colCreated" align="center" width="110">
             <template #default="{ row }">{{ ymd(row.created_at) }}</template>
           </el-table-column>
-          <el-table-column :label="S.ui.actions" align="center" width="180">
+          <el-table-column :label="S.ui.actions" align="center" width="170">
             <template #default="{ row }">
               <span v-if="row.revoked_at" class="badge-soft badge-soft-danger">
                 {{ S.account.revokedOn(ymd(row.revoked_at)) }}
