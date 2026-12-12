@@ -51,6 +51,8 @@ import { useKbScope } from "@/composables/useKbScope";
 import { useKbContext } from "@/composables/useKbContext";
 import { useSyncExternal } from "@/composables/useSyncExternal";
 import { DangerConfirm } from "@/components/knowledge/dialog";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { UIconButton, URow, cn, REVEAL } from "@/components/knowledge/kit";
 import PageHeader from "@/components/PageHeader/index.vue";
 import { UTurn } from "./turn";
@@ -620,34 +622,10 @@ const composerSendDisabled = computed(
 
 <template>
   <div class="knowledge-page utopia-page-scope h-full">
-    <div
+    <kb-scope-status
       v-if="scope.noAccess.value"
-      class="utopia-page-scope grid h-full place-items-center px-6"
-    >
-      <div class="max-w-sm text-center">
-        <h2 class="text-xl text-ink">
-          {{
-            scope.noAccess.value.status === 404
-              ? S.kbScope.missingTitle
-              : S.kbScope.deniedTitle
-          }}
-        </h2>
-        <p class="mt-2 text-body/relaxed text-ink-2">
-          {{
-            scope.noAccess.value.status === 404
-              ? S.kbScope.missingBody
-              : S.kbScope.deniedBody
-          }}
-        </p>
-        <el-button
-          class="mt-4"
-          size="default"
-          @click="router.push('/account/kbs')"
-        >
-          {{ S.kbScope.myKbs }}
-        </el-button>
-      </div>
-    </div>
+      :status="scope.noAccess.value.status"
+    />
     <div v-else class="utopia-page-scope flex h-full flex-col">
       <!-- 页头（reskin-b3 六要素之一）：标题=对话、副题=库名；本页唯一主行动是
            左栏的「新对话」，页头不放 extra（检索/图谱页同口径） -->

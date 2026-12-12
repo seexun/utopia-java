@@ -16,6 +16,8 @@ import { fmtTime } from "@/domain/time";
 import { originHint, originLabel } from "@/domain/origin";
 import { SourcesRail } from "@/components/knowledge/sources-rail";
 import { useKbScope } from "@/composables/useKbScope";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { UPager } from "@/components/knowledge/kit";
 /* 引文高亮切段（reskin-b4 归一）+ PageHeader（reskin-b1 自 gvdata 迁入） */
 import { highlightSegments } from "@/utils/highlightSegments";
@@ -115,7 +117,11 @@ const docDate = computed(() =>
 </script>
 
 <template>
-  <div class="knowledge-page flex h-full">
+  <kb-scope-status
+    v-if="scope.noAccess.value"
+    :status="scope.noAccess.value.status"
+  />
+  <div v-else class="knowledge-page flex h-full">
     <!-- 来源栏常驻：当前文档所属文件夹高亮，点其他文件夹跳回 Library 对应视图 -->
     <SourcesRail
       v-if="doc"

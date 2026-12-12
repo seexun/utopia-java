@@ -48,13 +48,35 @@ watch(
   },
   { immediate: true }
 );
+
+function reload() {
+  window.location.reload();
+}
 </script>
 
+<!-- 解析落定但无库可去（不是任何工作区成员 / 工作区里没有库且无权自建）时给
+     引导卡而不是永远「加载中」（审查 L6 的观察项；文案与 kb-entry 的 8s 引导卡
+     同一套——那边等 8 秒才说，这里列表落定就该说）。两个分支下组件根都必须是
+     单个真实元素：模板里不放根级注释（dev 模式注释是真实节点，会把根变
+     Fragment 卡住 AppMain 的 Transition，kb-entry 根注释的同一条教训） -->
 <template>
+  <div v-if="settled && !kb" class="grid h-full place-items-center px-6">
+    <div class="max-w-sm text-center">
+      <h2 class="text-xl text-ink">
+        {{ S.kbEntry.guideTitle }}
+      </h2>
+      <p class="mt-2 text-sm leading-relaxed text-ink-2">
+        {{ S.kbEntry.guideBody }}
+      </p>
+      <el-button class="mt-4" size="default" @click="reload">
+        {{ S.kbEntry.retry }}
+      </el-button>
+    </div>
+  </div>
   <!-- 兜底等待页：壳在、内容空（与旧仓 KbRedirect 同宿主同观感——一行「加载中」）。
        **根必须是带内容盒的真实元素**：主区 Transition(mode=out-in) 的离场
        要靠 transitionend/时长超时收尾，空 div 会把离场卡在半途。 -->
-  <div class="grid h-full place-items-center px-6">
+  <div v-else class="grid h-full place-items-center px-6">
     <p class="text-sm" style="color: var(--color-ink-3)">{{ S.nav.loading }}</p>
   </div>
 </template>

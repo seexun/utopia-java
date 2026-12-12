@@ -32,6 +32,8 @@ import { me as meApi } from "@/api/knowledge/auth";
 import { S, lang } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { useKbScope } from "@/composables/useKbScope";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { useKbRole } from "@/composables/useKbRole";
 import { USegmented } from "@/components/knowledge/kit";
 /* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
@@ -318,7 +320,11 @@ const hasMounted = computed(() => mountedList.value.length > 0);
 </script>
 
 <template>
-  <div class="knowledge-page h-full overflow-y-auto overscroll-contain">
+  <kb-scope-status
+    v-if="scope.noAccess.value"
+    :status="scope.noAccess.value.status"
+  />
+  <div v-else class="knowledge-page h-full overflow-y-auto overscroll-contain">
     <!-- 整页单列滚动根（检索 / 审查同款）；kb 页在若依 Layout 的 AppMain 内渲染（h-full 即
          内容窗口高）。注意：本注释必须留在根 div 内——dev 模式根级注释是真实节点，会让
          组件根变 Fragment，AppMain 的 <Transition mode="out-in"> 离场卡死后吞掉 enter，

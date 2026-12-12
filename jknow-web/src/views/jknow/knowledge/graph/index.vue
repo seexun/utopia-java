@@ -47,6 +47,8 @@ import { highlightSegments } from "@/utils/highlightSegments";
 import { zhEdge } from "./predicate-zh";
 import { useKbContextHook } from "@/store/knowledge/modules/kb";
 import { useKbScope } from "@/composables/useKbScope";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import useSettingsStore from "@/store/modules/settings";
 import {
   EDGE,
@@ -1382,7 +1384,11 @@ const statsText = computed(() => {
 </script>
 
 <template>
-  <div class="knowledge-page flex h-full gap-[15px]">
+  <kb-scope-status
+    v-if="scope.noAccess.value"
+    :status="scope.noAccess.value.status"
+  />
+  <div v-else class="knowledge-page flex h-full gap-[15px]">
     <!-- 工作区左右两栏 + 左栏 gvdata 同款面板语言（2026-11-26 用户拍板）：
          面板头(border-b) → 灰底搜索 → 竖条分组（实体/关系）→ 沉底统计条(border-t)；
          贴缘折叠小胶囊（left-pane-toggle 同款，收起后栏宽 16px、画布吃满）。

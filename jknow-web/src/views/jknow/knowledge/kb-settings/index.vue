@@ -34,6 +34,8 @@ import { LANG_NAMES } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { localDateTime } from "@/domain/ui";
 import { useKbScope } from "@/composables/useKbScope";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { useKbRole } from "@/composables/useKbRole";
 import { DangerConfirm } from "@/components/knowledge/dialog";
 
@@ -343,7 +345,11 @@ function resetAuditQuery() {
 </script>
 
 <template>
-  <div class="knowledge-page h-full overflow-y-auto overscroll-contain">
+  <kb-scope-status
+    v-if="scope.noAccess.value"
+    :status="scope.noAccess.value.status"
+  />
+  <div v-else class="knowledge-page h-full overflow-y-auto overscroll-contain">
     <!-- 2026-12-11 布局重排（用户走查：与整体风格不搭）：两栏——左=分节导航卡，
          右=选中节（审查页同构）；整页单列滚动（检索/文库/审查同款根）。section ref
          仍是分节的唯一事实源——四节内容、成员/台账查询的 enabled 闸、弹窗接线
