@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
@@ -204,8 +205,8 @@ public class WorkspaceKbController {
         long effLimit = limit == null ? 50 : Math.max(1, Math.min(200, limit));
         long effOffset = offset == null ? 0 : Math.max(0, offset);
         String actionPrefix = action == null || action.trim().isEmpty() ? null : action.trim();
-        OffsetDateTime sinceAt = parseDay(since);
-        OffsetDateTime untilAt = parseDay(until);
+        OffsetDateTime sinceAt = parseDay(since, false);
+        OffsetDateTime untilAt = parseDay(until, true);
         List<AuditEventView> events = audit.selectKbAuditEvents(id, actionPrefix, actor,
                 sinceAt, untilAt, effLimit, effOffset);
         long total = audit.countKbAuditEvents(id, actionPrefix, actor, sinceAt, untilAt);
@@ -276,16 +277,22 @@ public class WorkspaceKbController {
     }
 
     /**
-     * kbs.rs:342-352 parse_day：按天给（YYYY-MM-DD→当日 00:00 UTC）或 RFC3339 都收；
+     * parse_day（kbs.rs:342-352 口径，C3 勘误）：YYYY-MM-DD 解析为<b>部署本地时区</b>
+     * （JVM 默认 zone——界面发的是用户的本地日期，「当天」得跟着用户的日历走，按 UTC
+     * 日界切会把东八区的白天切给前一天）；止日再 +1 天——台账 SQL 用半开区间
+     * {@code created_at >= since AND created_at < until}，止日要含整天就得让 until
+     * 指到次日的 00:00。RFC3339 是完整时刻，原样换算成同一瞬间比较，不加一天。
      * 空白当没给；两者都不是 → 422 bad_date "expected YYYY-MM-DD or RFC3339"。
      */
-    private static OffsetDateTime parseDay(String raw) {
+    private static OffsetDateTime parseDay(String raw, boolean until) {
         if (raw == null || raw.trim().isEmpty()) {
             return null;
         }
         String s = raw.trim();
         try {
-            return LocalDate.parse(s).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
+            OffsetDateTime start = LocalDate.parse(s).atStartOfDay(ZoneId.systemDefault())
+                    .toOffsetDateTime();
+            return until ? start.plusDays(1) : start;
         } catch (Exception ignored) {
             // 落 RFC3339 分支
         }

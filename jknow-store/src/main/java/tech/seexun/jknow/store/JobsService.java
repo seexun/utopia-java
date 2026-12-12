@@ -165,6 +165,28 @@ public class JobsService {
         jobs.markDone(id);
     }
 
+    // ---- 随删除级联与保留期清扫（M18） ----
+
+    /** 真删文档时随行清任务：主体没了，任务行留着只会养出一个「失败 52 条」的面板。 */
+    public void deleteForDocument(UUID documentId) {
+        jobs.deleteForDocument(documentId);
+    }
+
+    /** 删来源时随行清任务（同上）。 */
+    public void deleteForSource(UUID sourceId) {
+        jobs.deleteForSource(sourceId);
+    }
+
+    /** 删库时随行清任务（直带 kb_id 的 + 顺着来源 / 文档解到的）。 */
+    public void deleteForKb(UUID kbId) {
+        jobs.deleteForKb(kbId);
+    }
+
+    /** 保留期清扫：done 1 天、failed 7 天（天数由清扫组件给）。返回删掉的行数。 */
+    public int purgeFinishedOlderThan(int doneDays, int failedDays) {
+        return jobs.purgeFinishedOlderThan(doneDays, failedDays);
+    }
+
     /**
      * 失败写回（jobs.rs:419-489 mark_failed 三分支）。err 的 last_error 文本 =
      * 错误链逐层 {@code ": "} 连接（Rust {@code format!("{err:#}")} 同构）。

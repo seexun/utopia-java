@@ -31,4 +31,29 @@
   <delete id="deleteKbMember">
     DELETE FROM kb_members WHERE kb_id = #{kbId} AND user_id = #{userId}
   </delete>
+
+  <!-- 目标用户是不是活跃的系统管理员——is_admin 口径与 AccountsMapper.xml 的列映射
+       同一（user_id=1 或授超级管理员角色 sys_role.role_id=1），且在职（del_flag='0'
+       AND status='0'，与 selectActiveUser 同一道门）。 -->
+  <select id="selectIsSysAdmin" resultType="boolean">
+    SELECT EXISTS (
+      SELECT 1 FROM sys_user su
+       WHERE su.utopia_uuid = #{userId} AND su.del_flag = '0' AND su.status = '0'
+         AND (su.user_id = 1 OR EXISTS (SELECT 1 FROM sys_user_role ur
+              WHERE ur.user_id = su.user_id AND ur.role_id = 1))
+    )
+  </select>
+
+  <!-- 本库的有效 admin 数（矩阵 admin + 活跃系统管理员，按人去重），排除目标用户。
+       KbAccess.kbRole 的判定链在此反着数：系统管理员隐式 Owner 全算，矩阵 admin
+       只算在职的——「最后一个管理员」守卫既不误拦（还有系统管理员能管时不拦），
+       也不漏（谁都管不了了才拦）。 -->
+  <select id="countKbAdminsExcluding" resultType="_long">
+    SELECT count(*) FROM sys_user su
+     WHERE su.del_flag = '0' AND su.status = '0' AND su.utopia_uuid &lt;&gt; #{userId}
+       AND (su.user_id = 1 OR EXISTS (SELECT 1 FROM sys_user_role ur
+            WHERE ur.user_id = su.user_id AND ur.role_id = 1)
+            OR EXISTS (SELECT 1 FROM kb_members km
+            WHERE km.kb_id = #{kbId} AND km.user_id = su.utopia_uuid AND km.role = 'admin'))
+  </select>
 </mapper>

@@ -236,6 +236,9 @@ public class DocumentsWriteService {
         long chunks = documents.deleteChunks(id);
         documents.deleteVersions(id);
         documents.markPurged(id);
+        // 任务行随真删走（M18）：payload 对文档只是文本引用，外键级联够不着；
+        // 留着只会养出「失败 52 条」的面板
+        jobs.deleteForDocument(id);
         // 必须站在版本行删掉之后判独占（#516）——旧版本不再算引用，独占的才收得回来
         List<String> blobs = documents.selectExclusiveBlobs(shas);
         return new PurgeReport(blobs, chunks);
