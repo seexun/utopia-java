@@ -59,12 +59,14 @@ public class AsyncFactory
                 String browser = UserAgentUtils.getBrowser(userAgent);
                 // 封装对象
                 SysLogininfor logininfor = new SysLogininfor();
-                logininfor.setUserName(username);
-                logininfor.setIpaddr(ip);
-                logininfor.setLoginLocation(address);
-                logininfor.setBrowser(browser);
-                logininfor.setOs(os);
-                logininfor.setMsg(message);
+                // 按列宽截断（M7）：用户名超 50 字符的失败登录此前整条丢——varchar(50)
+                // 报 value too long，审计面上恰恰是这种请求最需要留痕
+                logininfor.setUserName(substringToColumnWidth(username, 50));
+                logininfor.setIpaddr(substringToColumnWidth(ip, 128));
+                logininfor.setLoginLocation(substringToColumnWidth(address, 255));
+                logininfor.setBrowser(substringToColumnWidth(browser, 50));
+                logininfor.setOs(substringToColumnWidth(os, 50));
+                logininfor.setMsg(substringToColumnWidth(message, 255));
                 // 日志状态
                 if (StringUtils.equalsAny(status, Constants.LOGIN_SUCCESS, Constants.LOGOUT, Constants.REGISTER))
                 {
@@ -78,6 +80,19 @@ public class AsyncFactory
                 SpringUtils.getBean(ISysLogininforService.class).insertLogininfor(logininfor);
             }
         };
+    }
+
+    /**
+     * 按 varchar 列宽截断（PG varchar(n) 按字符计）：登录日志是审计面，恰恰是
+     * 超长输入（80 字符用户名爆破）最需要留痕的请求，不能因为超长整条丢。
+     */
+    private static String substringToColumnWidth(String text, int columnLength)
+    {
+        if (text == null || text.length() <= columnLength)
+        {
+            return text;
+        }
+        return text.substring(0, columnLength);
     }
 
     /**

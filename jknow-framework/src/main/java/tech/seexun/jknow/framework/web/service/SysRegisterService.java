@@ -2,26 +2,22 @@ package tech.seexun.jknow.framework.web.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import tech.seexun.jknow.common.constant.CacheConstants;
 import tech.seexun.jknow.common.constant.Constants;
 import tech.seexun.jknow.common.constant.UserConstants;
 import tech.seexun.jknow.common.core.domain.entity.SysUser;
-import tech.seexun.jknow.common.core.domain.model.RegisterBody;
-import tech.seexun.jknow.common.core.redis.RedisCache;
-import tech.seexun.jknow.common.exception.user.CaptchaException;
-import tech.seexun.jknow.common.exception.user.CaptchaExpireException;
+import tech.seexun.jknow.common.core.domain.model.LoginBody;
 import tech.seexun.jknow.common.utils.DateUtils;
 import tech.seexun.jknow.common.utils.MessageUtils;
 import tech.seexun.jknow.common.utils.SecurityUtils;
 import tech.seexun.jknow.common.utils.StringUtils;
 import tech.seexun.jknow.framework.manager.AsyncManager;
 import tech.seexun.jknow.framework.manager.factory.AsyncFactory;
-import tech.seexun.jknow.system.service.ISysConfigService;
 import tech.seexun.jknow.system.service.ISysUserService;
 
 /**
- * 注册校验方法
- * 
+ * 注册校验方法（验证码随登录一起去掉，0f036fa 同口径；开关只在
+ * SysRegisterController 的 sys.account.registerUser 参数一处）
+ *
  * @author jknow
  */
 @Component
@@ -30,27 +26,14 @@ public class SysRegisterService
     @Autowired
     private ISysUserService userService;
 
-    @Autowired
-    private ISysConfigService configService;
-
-    @Autowired
-    private RedisCache redisCache;
-
     /**
      * 注册
      */
-    public String register(RegisterBody registerBody)
+    public String register(LoginBody registerBody)
     {
         String msg = "", username = registerBody.getUsername(), password = registerBody.getPassword();
         SysUser sysUser = new SysUser();
         sysUser.setUserName(username);
-
-        // 验证码开关
-        boolean captchaEnabled = configService.selectCaptchaEnabled();
-        if (captchaEnabled)
-        {
-            validateCaptcha(username, registerBody.getCode(), registerBody.getUuid());
-        }
 
         if (StringUtils.isEmpty(username))
         {
@@ -90,28 +73,5 @@ public class SysRegisterService
             }
         }
         return msg;
-    }
-
-    /**
-     * 校验验证码
-     * 
-     * @param username 用户名
-     * @param code 验证码
-     * @param uuid 唯一标识
-     * @return 结果
-     */
-    public void validateCaptcha(String username, String code, String uuid)
-    {
-        String verifyKey = CacheConstants.CAPTCHA_CODE_KEY + StringUtils.nvl(uuid, "");
-        String captcha = redisCache.getCacheObject(verifyKey);
-        redisCache.deleteObject(verifyKey);
-        if (captcha == null)
-        {
-            throw new CaptchaExpireException();
-        }
-        if (!code.equalsIgnoreCase(captcha))
-        {
-            throw new CaptchaException();
-        }
     }
 }

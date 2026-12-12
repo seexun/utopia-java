@@ -39,10 +39,14 @@ spring:
             testWhileIdle: true
             testOnBorrow: false
             testOnReturn: false
-            webStatFilter: 
-                enabled: true
+            # 监控/统计默认关（M9/M12）：Druid 控制台是独立登录页 + 常见弱口令，
+            # StatFilter 对 PG 专有语法每次执行都打 mergeSql ERROR。要看监控用
+            # JKNOW_DRUID_CONSOLE_ENABLED=true 开——stat/statViewServlet/webStatFilter
+            # 跟着同一个开关走，开着才有数据可看
+            webStatFilter:
+                enabled: ${JKNOW_DRUID_CONSOLE_ENABLED:false}
             statViewServlet:
-                enabled: true
+                enabled: ${JKNOW_DRUID_CONSOLE_ENABLED:false}
                 # 设置白名单，不填则允许所有访问
                 allow:
                 url-pattern: /druid/*
@@ -51,7 +55,7 @@ spring:
                 login-password: 123456
             filter:
                 stat:
-                    enabled: true
+                    enabled: ${JKNOW_DRUID_CONSOLE_ENABLED:false}
                     # 慢SQL记录
                     log-slow-sql: true
                     slow-sql-millis: 1000

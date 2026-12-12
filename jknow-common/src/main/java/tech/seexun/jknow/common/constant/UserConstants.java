@@ -68,10 +68,11 @@ public class UserConstants
     public final static boolean NOT_UNIQUE = false;
 
     /**
-     * 用户名长度限制
+     * 用户名长度限制（上限与 sys_user.user_name 列宽 V0112 后同宽：建账号把 email 当
+     * 登录名，邮箱超 20 字符很常见——列宽=校验宽，别再「建得出来登不进去」）
      */
     public static final int USERNAME_MIN_LENGTH = 2;
-    public static final int USERNAME_MAX_LENGTH = 20;
+    public static final int USERNAME_MAX_LENGTH = 50;
 
     /**
      * 密码长度限制

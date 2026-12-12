@@ -10,8 +10,6 @@ jknow:
   profile: D:/jknow/uploadPath
   # 获取ip地址开关
   addressEnabled: false
-  # 验证码类型 math 数字计算 char 字符验证
-  captchaType: math
   # —— 以下业务键自 utopia-server application.yml 的 utopia: 段并入（P1 任务 5：
   #    env 变量 UTOPIA_* → JKNOW_*，默认值原样；health.version 取 jknow 当前版本 1.0.0）——
   health:
@@ -142,19 +140,21 @@ pagehelper:
   supportMethodsArguments: true
   params: count=countSql
 
-# Springdoc配置
+# Springdoc配置：接口文档默认关（M11/M9：文档面与演示残留不该裸奔在生产端口上），
+# 需要时 JKNOW_API_DOCS_ENABLED=true 打开
 springdoc:
   api-docs:
     path: /v3/api-docs
+    enabled: ${JKNOW_API_DOCS_ENABLED:false}
   swagger-ui:
-    enabled: true
+    enabled: ${JKNOW_API_DOCS_ENABLED:false}
     path: /swagger-ui.html
     tags-sorter: alpha
   group-configs:
     - group: 'default'
-      display-name: '测试模块'
+      display-name: 'jknow API'
       paths-to-match: '/**'
-      packages-to-scan: tech.seexun.jknow.web.controller.tool
+      packages-to-scan: tech.seexun.jknow.web
 
 # 防盗链配置
 referer:

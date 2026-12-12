@@ -78,24 +78,8 @@ public class SysConfigServiceImpl implements ISysConfigService
     }
 
     /**
-     * 获取验证码开关
-     * 
-     * @return true开启，false关闭
-     */
-    @Override
-    public boolean selectCaptchaEnabled()
-    {
-        String captchaEnabled = selectConfigByKey("sys.account.captchaEnabled");
-        if (StringUtils.isEmpty(captchaEnabled))
-        {
-            return true;
-        }
-        return Convert.toBool(captchaEnabled);
-    }
-
-    /**
      * 查询参数配置列表
-     * 
+     *
      * @param config 参数配置信息
      * @return 参数配置集合
      */
@@ -132,6 +116,12 @@ public class SysConfigServiceImpl implements ISysConfigService
     public int updateConfig(SysConfig config)
     {
         SysConfig temp = configMapper.selectConfigById(config.getConfigId());
+        // 内置参数（configType=Y）的类型不许改——否则先改成 N 就能绕过「内置参数不能删除」
+        if (StringUtils.equals(UserConstants.YES, temp.getConfigType())
+                && !StringUtils.equals(temp.getConfigType(), config.getConfigType()))
+        {
+            throw new ServiceException(String.format("内置参数【%1$s】不允许修改参数类型", temp.getConfigKey()));
+        }
         if (!StringUtils.equals(temp.getConfigKey(), config.getConfigKey()))
         {
             redisCache.deleteObject(getCacheKey(temp.getConfigKey()));

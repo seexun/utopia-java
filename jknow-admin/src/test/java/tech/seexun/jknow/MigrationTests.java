@@ -47,8 +47,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
-     *  + V0109 + V0110 */
-    private static final int MIGRATION_COUNT = 111;
+     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 */
+    private static final int MIGRATION_COUNT = 116;
 
     /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
      *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——
@@ -61,8 +61,9 @@ class MigrationTests {
 
     /** V0000 种子 85 行 + V0100 新增 25 行 + V0103 净变动 -1（删 11：官网 1 + 旧目录/C 8 + 工作空间 F 2；
      *  增 10：新 M 3 + 新 C 7——2120 图谱为保留 UPDATE 不计新增）+ V0105 补回 2（工作空间
-     *  perms 载体 F）+ V0109 部署级配置页 4（2300-2303，不在知识区间内）= 115 */
-    private static final int MENU_COUNT = 115;
+     *  perms 载体 F）+ V0109 部署级配置页 4（2300-2303，不在知识区间内）+ V0111 通用上传
+     *  权限位载体 F（2310，也不在知识区间内）= 116 */
+    private static final int MENU_COUNT = 116;
 
     /** V0100 F 按钮 16 项 perms 原集合；V0103 曾删除工作空间 2 行（workspace:list/edit），
      *  V0105 补回为 perms 载体行（@PreAuthorize 面仍引用）——区间 16 行 F 应逐项取自此集合 */
@@ -260,22 +261,26 @@ class MigrationTests {
                 "select count(*) from sys_role_menu where role_id = 2"),
                 "role 2 关联总数应为 111（V0000 基线 85 系统菜单 + V0105 知识区间 27 = 112，"
                         + "V0106 孤儿行通用清去 V0103 删菜单遗留的 (2,4) 若依官网关联 = 111）");
-        // —— V0106 演示访客只读角色断言群（安全核心：demo 侧栏只见三分组）——
+        // —— V0106 演示访客只读角色断言群（安全核心：demo 侧栏只见三分组；V0113 起真只读）——
         assertEquals("demo", queryInt2Str(
                 "select role_key from sys_role where role_id = 3"),
                 "role 3 应存在且 role_key=demo（演示访客只读角色）");
         assertEquals(1, queryInt(
                 "select count(*) from sys_role where role_id = 3 and status = '0' and del_flag = '0'"),
                 "role 3 应为正常启用状态（status='0'、del_flag='0'）");
-        assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
+        assertEquals(20, queryInt(
                 "select count(*) from sys_role_menu where role_id = 3 and menu_id between 2100 and 2299"),
-                "role 3 应持有知识区间全量 27 行授权（与 V0105 的 role 2 同口径——三分组 M + 8 C + 16 F，"
-                        + "图谱/检索/对话全链鉴权面放行）");
+                "role 3 应持有知识区间 20 行授权（V0106 全量 27 行，V0113 收回 7 个非对话的"
+                        + " :edit 按钮行——真只读，图谱/检索/对话全链读面放行）");
         assertEquals(0, queryInt(
-                "select count(*) from sys_menu m where m.menu_id between 2100 and 2299"
-                        + " and not exists (select 1 from sys_role_menu rm"
-                        + " where rm.role_id = 3 and rm.menu_id = m.menu_id)"),
-                "知识区间不应存在 role 3 未授权的菜单（逐行双向钉死，防部分授权断链）");
+                "select count(*) from sys_role_menu rm join sys_menu m on m.menu_id = rm.menu_id"
+                        + " where rm.role_id = 3 and m.perms like 'knowledge:%:edit'"
+                        + " and m.perms <> 'knowledge:chat:edit'"),
+                "role 3 的 :edit 权限位应只剩 knowledge:chat:edit（V0113：demo 不能建库/写图谱/改设置）");
+        assertEquals(1, queryInt(
+                "select count(*) from sys_role_menu rm join sys_menu m on m.menu_id = rm.menu_id"
+                        + " where rm.role_id = 3 and m.perms = 'knowledge:chat:edit'"),
+                "knowledge:chat:edit 必须保留——viewer 以只读模式对话要这个权限位（V0113）");
         assertEquals(0, queryInt(
                 "select count(*) from sys_role_menu where role_id = 3 and menu_id < 2100"),
                 "role 3 系统菜单授权必须为 0（安全核心断言——demo 登录侧栏不得见系统管理/监控/工具）");

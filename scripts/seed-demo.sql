@@ -127,28 +127,30 @@ VALUES
      '2026-11-08T09:00:00+08:00', '2026-11-08T09:00:00+08:00');
 
 -- 成员两行：主角 admin（源「演示用户」行）+ 演示访客（源「默认管理员」行）；
--- added_by 均记 admin（源两行的 added_by 都是演示用户）
+-- added_by 均记 admin（源两行的 added_by 都是演示用户）；
+--   演示访客是只读角色（V0113：role 3 只留 knowledge:chat:edit），库成员给 viewer
 INSERT INTO kb_members (kb_id, user_id, role, created_at, added_by) VALUES
     ('0190d3e0-0000-7d5a-8000-000000000001',
      (SELECT utopia_uuid FROM sys_user WHERE user_id = 1), 'admin',
      '2026-11-08T09:00:01+08:00',
      (SELECT utopia_uuid FROM sys_user WHERE user_id = 1)),
     ('0190d3e0-0000-7d5a-8000-000000000001',
-     (SELECT utopia_uuid FROM sys_user WHERE user_id = 9999), 'admin',
+     (SELECT utopia_uuid FROM sys_user WHERE user_id = 9999), 'viewer',
      '2026-11-08T09:00:02+08:00',
      (SELECT utopia_uuid FROM sys_user WHERE user_id = 1));
 
 -- 演示工作区成员资格（工作区可见性按 memberships 判定）：
 --   admin 行为本脚本新增（源靠库里 demo 用户的既有 membership，jknow 空库没有）；
---   访客行接棒源的 f001 行。工作区每轮先删后建，ON CONFLICT 仅兜底。
+--   访客行接棒源的 f001 行，角色 viewer（与只读演示角色一致，V0113）。
+-- 工作区每轮先删后建，ON CONFLICT 仅兜底。
 INSERT INTO memberships (user_id, workspace_id, role, created_at) VALUES
     ((SELECT utopia_uuid FROM sys_user WHERE user_id = 1),
      '0190d3e0-0000-7d5a-8000-0000000000f5', 'admin',
      '2026-11-08T09:00:02+08:00'),
     ((SELECT utopia_uuid FROM sys_user WHERE user_id = 9999),
-     '0190d3e0-0000-7d5a-8000-0000000000f5', 'admin',
+     '0190d3e0-0000-7d5a-8000-0000000000f5', 'viewer',
      '2026-11-08T09:00:03+08:00')
-ON CONFLICT (user_id, workspace_id) DO UPDATE SET role = 'admin';
+ON CONFLICT (user_id, workspace_id) DO UPDATE SET role = 'viewer';
 
 -- ----------------------------------------------------------------------------
 -- 3. 本体：7 个类（4 实体类 + 城市 + 2 口径类）+ 8 条关系 + known_as 内建
