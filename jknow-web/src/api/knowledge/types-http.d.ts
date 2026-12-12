@@ -97,7 +97,4 @@ export interface PureHttpRequestConfig extends AxiosRequestConfig {
   beforeResponseCallback?: (response: PureHttpResponse) => void;
   /** 该请求的 401 不触发全局跳转（守卫的会话探测用自己的失败处置） */
   skipGlobal401?: boolean;
-  /** 该请求的 403/422/5xx 不弹全局错误提示——调用方自己消化拒绝
-   *  （告警铃的标已读：只读演示账号点了被拒，界面安静） */
-  quiet?: boolean;
 }

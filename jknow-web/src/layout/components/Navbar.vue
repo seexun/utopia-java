@@ -30,9 +30,15 @@
         </el-tooltip>
 
         <!-- 知识域告警铃（跨库未读角标 + 分组已读），在公告铃左边：
-             公告是若依的「通知公告」，这颗是摄入/模型/同步的故障告警 -->
+             公告是若依的「通知公告」，这颗是摄入/模型/同步的故障告警。
+             列表/未读数要 knowledge:settings:list——没有知识区角色的账号
+             （自助注册、纯若依侧）整颗不显示，不吃 403 的全局提示 -->
         <el-tooltip content="告警" effect="dark" placement="bottom">
-          <div id="alert-bell" class="right-menu-item hover-effect alert-bell-item">
+          <div
+            id="alert-bell"
+            v-hasPermi="['knowledge:settings:list']"
+            class="right-menu-item hover-effect alert-bell-item"
+          >
             <alert-bell />
           </div>
         </el-tooltip>

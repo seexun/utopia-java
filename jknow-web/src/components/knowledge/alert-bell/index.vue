@@ -18,6 +18,9 @@ import { S } from "@/i18n";
 // 旧仓 AlertBell 的 toast 走消息总线（domain/toast.ts 是纯单例无 UI 宿主——
 // React 的 ToastHost 未迁）；壳层用 Element Plus 的 message 收口
 import { message } from "@/utils/message";
+// 标已读的权限位（与后端 alerts 路由同源）：行内标已读用脚本判断，
+// 「全部已读」用 v-hasPermi（同一权限串）
+import { checkPermi } from "@/utils/permission";
 import BellIcon from "~icons/lucide/bell";
 
 const PAGE = 8;
@@ -96,6 +99,11 @@ const unread = useQuery({
 });
 const unreadCount = computed(() => unread.data.value?.unread ?? 0);
 
+// 标已读是写动作（knowledge:settings:edit）：只读账号看的是纯只读的列表——
+// 行不给标已读，「全部已读」整个不渲染（模板里 v-hasPermi 同一门）。
+// 有权限位才发请求，失败照常走全局提示，不吞
+const canMarkRead = checkPermi(["knowledge:settings:edit"]);
+
 const read = useMutation({
   mutationFn: (g: AlertGroup) =>
     alertReadGroup({
@@ -105,16 +113,11 @@ const read = useMutation({
       to: g.latest_at
     }),
   onSuccess: () =>
-    queryClient.invalidateQueries({ queryKey: ["alerts"] }),
-  // 被拒（403——只读账号没有 settings:edit）就安静放下：行保持未读，不弹错。
-  // 对看的人这颗铃铛是纯只读的；请求带 quiet，全局提示也已豁免
-  onError: () => {}
+    queryClient.invalidateQueries({ queryKey: ["alerts"] })
 });
 const readAll = useMutation({
   mutationFn: () => alertsReadAll(),
-  onSuccess: () => queryClient.invalidateQueries({ queryKey: ["alerts"] }),
-  // 同 read：只读账号点「全部已读」被拒，安静放下
-  onError: () => {}
+  onSuccess: () => queryClient.invalidateQueries({ queryKey: ["alerts"] })
 });
 // 时间窗从这组最早那次故障起——之前失败的不是这次的事（旧仓注释原话）
 const requeue = useMutation({
@@ -215,8 +218,8 @@ function localDateTime(iso: string): string {
           tabindex="0"
           class="alert-row"
           :style="g.unread === 0 ? 'opacity: 0.65' : ''"
-          @click="g.unread > 0 && read.mutate(g)"
-          @keydown.enter="g.unread > 0 && read.mutate(g)"
+          @click="g.unread > 0 && canMarkRead && read.mutate(g)"
+          @keydown.enter="g.unread > 0 && canMarkRead && read.mutate(g)"
         >
           <div class="min-w-0">
             <div class="flex items-center gap-2">
@@ -300,9 +303,11 @@ function localDateTime(iso: string): string {
       style="border-color: var(--color-border)"
     >
       <!-- underline 用新 API（'always'|'hover'|'never'）：布尔值在 EP 3.0 移除
-           （遗留 5-③ EP deprecation 消音，告警铃底栏「全部已读」） -->
+           （遗留 5-③ EP deprecation 消音，告警铃底栏「全部已读」）。
+           标已读是写动作：没有 knowledge:settings:edit 的账号这一整个不渲染 -->
       <el-link
         v-if="groups.some(g => g.unread > 0)"
+        v-hasPermi="['knowledge:settings:edit']"
         type="primary"
         underline="never"
         @click="readAll.mutate()"

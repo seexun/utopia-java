@@ -25,21 +25,20 @@ const PWD_RULES: Record<string, { pattern: RegExp; message: string }> = {
 }
 
 export function usePasswordRule() {
-  // 长度口径与后端一致：登录 / 改密都只认 5–20 位（审查 CH2：界面曾放 6–20，
-  // 24 位能改成功却再也登不进）
+  // 默认密码校验
   const pwdValidator = computed(() => {
     const rule = PWD_RULES[pwdChrType.value] || PWD_RULES['0']
     return [
       { required: true, message: '密码不能为空', trigger: 'blur' },
-      { min: 5, max: 20, message: '密码长度必须介于 5 和 20 之间', trigger: 'blur' },
+      { min: 6, max: 20, message: '密码长度必须介于 6 和 20 之间', trigger: 'blur' },
       { pattern: rule.pattern, message: rule.message, trigger: 'blur' }
     ]
   })
   // 校验prompt的inputValidator函数
   const pwdPromptValidator = (value: string) => {
     const rule = PWD_RULES['0']
-    if (!value || value.length < 5 || value.length > 20) {
-      return '密码长度必须介于 5 和 20 之间'
+    if (!value || value.length < 6 || value.length > 20) {
+      return '密码长度必须介于 6 和 20 之间'
     }
     if (!rule.pattern.test(value)) {
       return rule.message
@@ -50,7 +49,7 @@ export function usePasswordRule() {
     const rule = PWD_RULES[pwdChrType.value] || PWD_RULES['0']
     return [
       { required: true, message: '新密码不能为空', trigger: 'blur' },
-      { min: 5, max: 20, message: '新密码长度必须介于 5 和 20 之间', trigger: 'blur' },
+      { min: 6, max: 20, message: '新密码长度必须介于 6 和 20 之间', trigger: 'blur' },
       { pattern: rule.pattern, message: rule.message, trigger: 'blur' }
     ]
   })
@@ -59,7 +58,7 @@ export function usePasswordRule() {
     const rule = PWD_RULES['0']
     return [
       { required: true, message: '请输入您的密码', trigger: 'blur' },
-      { min: 5, max: 20, message: '用户密码长度必须介于 5 和 20 之间', trigger: 'blur' },
+      { min: 6, max: 20, message: '用户密码长度必须介于 6 和 20 之间', trigger: 'blur' },
       { pattern: rule.pattern, message: rule.message, trigger: 'blur' }
     ]
   })
