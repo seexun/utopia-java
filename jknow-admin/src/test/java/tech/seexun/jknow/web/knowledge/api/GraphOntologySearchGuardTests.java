@@ -136,6 +136,53 @@ class GraphOntologySearchGuardTests extends ApiTestBase {
         }
     }
 
+    // ---- O6（续）：open 的「派生矛盾」在图上画成一条幽灵边，总数也要数它 ----
+
+    @Test
+    void overviewEdgeCountIncludesOpenDerivedContradictions() throws Exception {
+        UUID type = insertEntityType("party");
+        UUID a = Uuids.nowV7();
+        UUID b = Uuids.nowV7();
+        jdbc.update("INSERT INTO entities (id, kb_id, type_id, canonical_name, created_at) "
+                + "VALUES (?, ?, ?, ?, now())", a, kbId, type, "丙");
+        jdbc.update("INSERT INTO entities (id, kb_id, type_id, canonical_name, created_at) "
+                + "VALUES (?, ?, ?, ?, now())", b, kbId, type, "丁");
+        UUID rel = Uuids.nowV7();
+        jdbc.update("INSERT INTO relation_types (id, kb_id, key, label) VALUES (?, ?, 'holds', 'Holds')",
+                rel, kbId);
+        UUID left = Uuids.nowV7();
+        UUID right = Uuids.nowV7();
+        jdbc.update("INSERT INTO facts (id, kb_id, subject_id, predicate_id, object_id, confidence, "
+                + "recorded_at) VALUES (?, ?, ?, ?, ?, 1.0, now())", left, kbId, a, rel, b);
+        jdbc.update("INSERT INTO facts (id, kb_id, subject_id, predicate_id, object_id, confidence, "
+                + "recorded_at) VALUES (?, ?, ?, ?, ?, 1.0, now())", right, kbId, b, rel, a);
+        UUID violation = Uuids.nowV7();
+        jdbc.update("INSERT INTO axiom_violations (id, kb_id, kind, left_fact, right_fact, detail) "
+                        + "VALUES (?, ?, 'derived_contradiction', ?, ?, "
+                        + "CAST(? AS jsonb))",
+                violation, kbId, left, right,
+                "{\"subject_id\":\"" + a + "\",\"object_id\":\"" + b + "\",\"predicate\":\"holds\","
+                        + "\"rule\":\"asymmetric\",\"valid_from\":null,\"valid_to\":null}");
+        try {
+            Resp overview = get("/api/v1/kbs/" + kbId + "/graph/overview", userId);
+            assertEquals(200, overview.status(), overview.raw());
+            boolean drawn = false;
+            for (com.fasterxml.jackson.databind.JsonNode edge : overview.body().path("edges")) {
+                drawn |= violation.toString().equals(edge.path("id").asText());
+            }
+            assertTrue(drawn, "open 的派生矛盾应画成一条边");
+            assertEquals(overview.body().path("edges").size(),
+                    overview.body().path("total_edges").asLong(),
+                    "总数与画出来的边数一致（修复前总数比画出的少 1：漏数了派生矛盾）");
+        } finally {
+            jdbc.update("DELETE FROM axiom_violations WHERE id = ?", violation);
+            jdbc.update("DELETE FROM facts WHERE id IN (?, ?)", left, right);
+            jdbc.update("DELETE FROM entities WHERE id IN (?, ?)", a, b);
+            jdbc.update("DELETE FROM relation_types WHERE id = ?", rel);
+            jdbc.update("DELETE FROM entity_types WHERE id = ?", type);
+        }
+    }
+
     // ---- O3：approve 的门口 ----
 
     @Test

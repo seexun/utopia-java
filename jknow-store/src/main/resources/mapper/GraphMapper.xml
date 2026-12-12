@@ -180,8 +180,12 @@
   </select>
 
   <!-- overview 边总数（graph.rs:1324-1334：数的是画得出来的边，object_id 非空；回放时跟着
-       记录轴走）。typed_statement 的排除与 selectEdgesAmong 同一个条件——推陈述落成的
-       「类型化陈述」不是图上的边，总数不把它数进来，不然 total_edges 永远比画出的多。 -->
+       记录轴走）。与 selectEdgesAmong 的三段一一对应，条件同款——总数和画出来的边数
+       对不上，图上就有对不齐的账：
+       ① 断言段：typed_statement 的排除（推陈述落成的「类型化陈述」不是图上的边）；
+       ② 派生段：同 selectEdgesAmong 一样内连 relation_types / rules；
+       ③ 幽灵段：open 的「派生矛盾」（axiom_violations kind='derived_contradiction'）
+       画成一条 blocked 的边，此前总数漏了这一段，有派生矛盾的库总数会比画出的少。 -->
 
   <select id="countOverviewEdges" resultType="_long">
     SELECT (SELECT count(*) FROM facts f
@@ -190,7 +194,11 @@
                                 JOIN facts ty ON ty.id = src.fact_id
                                 WHERE src.statement_id = f.id AND ty.invalidated_at IS NULL))
          + (SELECT count(*) FROM derived_facts d
+                JOIN relation_types r ON r.id = d.predicate_id
+                JOIN rules ru ON ru.id = d.rule_id
              WHERE d.kb_id = #{kbId} AND d.invalidated_at IS NULL AND d.object_id IS NOT NULL)
+         + (SELECT count(*) FROM axiom_violations v
+             WHERE v.kb_id = #{kbId} AND v.kind = 'derived_contradiction' AND v.status = 'open')
   </select>
 
   <select id="countOverviewEdgesAsOf" resultType="_long">
@@ -203,10 +211,16 @@
                                 JOIN facts ty ON ty.id = src.fact_id
                                 WHERE src.statement_id = f.id AND ty.invalidated_at IS NULL))
          + (SELECT count(*) FROM derived_facts d
+                JOIN relation_types r ON r.id = d.predicate_id
+                JOIN rules ru ON ru.id = d.rule_id
              WHERE d.kb_id = #{kbId}
                AND d.derived_at &lt;= coalesce(#{asOf}, now())
                AND (d.invalidated_at IS NULL OR d.invalidated_at &gt; coalesce(#{asOf}, now()))
                AND d.object_id IS NOT NULL)
+         + (SELECT count(*) FROM axiom_violations v
+             WHERE v.kb_id = #{kbId} AND v.kind = 'derived_contradiction'
+               AND v.detected_at &lt;= coalesce(#{asOf}, now())
+               AND (v.status = 'open' OR v.decided_at &gt; coalesce(#{asOf}, now())))
   </select>
 
   <!-- ==================================================================== -->
