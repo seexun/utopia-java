@@ -7,13 +7,16 @@
      reskin-b1 模板层重造（script 逻辑零动，仅 import + 纯展示 computed）：
      PageHeader + 统计卡条 + 搜索行/表格一体卡（el-table，形态来自 theme.scss
      全局 .el-table 规则）+ 空库虚线拖放卡；行内容自旧壳 write.tsx 行组件逐格
-     迁入模板，交互接线（mutation/弹窗）全部原样。 -->
+     迁入模板，交互接线（mutation/弹窗）全部原样。
+     2026-12-12 列表骨架对齐示例系统（与若依原生列表页、个人中心五页同款）：搜索卡
+     （.pagecont-top：名称 / 抽取状态 + 搜索 / 重置）与表格卡（.pagecont-bottom：工具行
+     + el-table + 分页条）分成两张卡，定高撑满、表体在卡内滚（.list-page，见 theme.scss）；
+     已删除视图并入同一个表格卡（手写的 DeletedTable 退役）；行尾两个图标动作列并成一列
+     文字链接「操作」。交互接线（mutation / 弹窗 / 拖放上传）不变。 -->
 <script setup lang="ts">
 import { ref, computed, watch, h, type Component } from "vue";
 import { useRoute, RouterLink } from "vue-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
-import SearchIcon from "~icons/lucide/search";
-import XIcon from "~icons/lucide/x";
 import HistoryIcon from "~icons/lucide/history";
 import RefreshCwIcon from "~icons/lucide/refresh-cw";
 import UploadIcon from "~icons/lucide/upload";
@@ -63,8 +66,9 @@ import {
 } from "@/components/knowledge/sources-rail";
 import { RunsPanel } from "./runs-panel";
 /* reskin-b2 拆解收敛：write.tsx 已退役（reskin-b1 起行内容逐格迁入 el-table
-   列模板，行组件死导出随之消亡）；仍在用的已删视图与两张详情窗独立成文件 */
-import { DeletedTable } from "./DeletedTable";
+   列模板，行组件死导出随之消亡）；仍在用的两张详情窗独立成文件。
+   已删视图原是一张手写表格（DeletedTable.tsx）——2026-12-12 随列表骨架并进
+   文档表同一个表格卡里的 el-table，那个文件随之退役 */
 import { DropsModal, ErrorModal } from "./modals";
 /* 新建来源弹窗（W3 走查收口补迁）：W1 曾记「新建来源弹窗族留任务 6」，
    任务 6 漏交——对照帧里旧栏的「新建来源」行在新栏缺席，十三种拉取/推送来源
@@ -73,11 +77,14 @@ import { SourceModal, SourceTokenModal } from "./source-modal";
 /* 来源设置弹窗（遗留 3 收口）：改名/图标（custom）/摄取配置/日程 + danger zone
    删除——已建来源不再需要走 API 手改。 */
 import { SourceEditModal } from "./source-edit-modal";
-import { UPager, LinkButton, UIconButton } from "@/components/knowledge/kit";
+import { LinkButton } from "@/components/knowledge/kit";
 /* PageHeader（T1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
 import PageHeader from "@/components/PageHeader/index.vue";
+import { localDateTime } from "@/domain/ui";
 
-const PAGE_SIZE = 15;
+/* 分页条是列表页骨架自带的那一条：服务端分页，页长跟着分页条走（10 / 20 / 30 / 50）。
+   page 仍是 0 基（算 offset 用），pageNo 是给分页条的 1 基页码 */
+const pageSize = ref(10);
 /** 只有手动语义的目的地可上传：All/Uploads/folder。拉取型来源（url/rss/api/custom）
  *  由同步填充，手动塞文件会在下次同步时变成"来源里不存在"的孤儿 */
 const ACCEPT =
@@ -151,6 +158,16 @@ watch(selection, () => {
   showHistory.value = false;
 });
 watch([filter, graphFilter], () => (page.value = 0));
+const pageNo = computed({
+  get: () => page.value + 1,
+  set: (v: number) => (page.value = v - 1)
+});
+/** 搜索卡「重置」（若依列表页同款）：清两个筛子、回第一页 */
+function resetQuery() {
+  filter.value = "";
+  graphFilter.value = "";
+  page.value = 0;
+}
 
 const docs = useQuery({
   queryKey: computed(() => [
@@ -159,7 +176,8 @@ const docs = useQuery({
     selection.value,
     filter.value,
     graphFilter.value,
-    page.value
+    page.value,
+    pageSize.value
   ]),
   queryFn: () =>
     documents(kbId.value, {
@@ -172,8 +190,8 @@ const docs = useQuery({
       state: selection.value === "deleted" ? "deleted" : undefined,
       q: filter.value.trim() || undefined,
       graph: graphFilter.value || undefined,
-      limit: PAGE_SIZE,
-      offset: page.value * PAGE_SIZE
+      limit: pageSize.value,
+      offset: page.value * pageSize.value
     }),
   // 翻页时别把上一页闪成空白（旧仓 placeholderData 同语义）
   placeholderData: (prev: unknown) => prev as never
@@ -366,6 +384,18 @@ const canUpload = computed(
       selectedSource.value?.kind === "folder")
 );
 const hasDocs = computed(() => pagedDocs.value.length > 0);
+/** 表格卡工具行的两个动作。重试**只在真有失败时出现**——没有失败的库不该看到一个
+ *  点了什么都不会发生的按钮；重建是清算语义，仅库管理员、放在全部文档视图 */
+const showRetry = computed(
+  () => (docs.data.value?.failed ?? 0) > 0 && canUpload.value
+);
+const showRebuild = computed(
+  () => selection.value === "all" && isKbAdmin.value
+);
+/** 已删除视图里「恢复 / 清除」的联动禁用 */
+const tombBusy = computed(
+  () => restore.isPending.value || purge.isPending.value
+);
 
 /** 同一语汇：拉取型与推送型都是「同步」状态行 */
 function isSyncingSource(s: SourceView): boolean {
@@ -470,10 +500,13 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       @add="addingSource = true"
     />
 
-    <!-- 文档区（视图切换时滚动条出没不再引起水平抖动）；它同时是拖放区——
-         真反馈是 dragging 时的 highlight，常态下指针经过亮一下边框 -->
+    <!-- 文档区：只留左缘 16px 与来源栏隔开，上 / 右 / 下贴内容区——页头顶边、两张卡的
+         右缘与底边和其它列表页同一条线（原先四周各多留 16px，还给滚动条预留了 6px
+         gutter，表格卡比别的页短一截、窄一截）。列表在卡内滚，这一层常态下不出滚动条，
+         所以不再需要 gutter（只有上面的统计卡 / 状态条把高度吃紧时才整页滚）。
+         它同时是拖放区——真反馈是 dragging 时的 highlight，常态下指针经过亮一下边框 -->
     <div
-      class="min-w-0 flex-1 overflow-y-auto overscroll-contain py-4 pl-4 [scrollbar-gutter:stable]"
+      class="min-w-0 flex-1 overflow-y-auto overscroll-contain pl-4"
       @dragover.prevent="canUpload && (dragging = true)"
       @dragleave="dragging = false"
       @drop="onDrop"
@@ -769,293 +802,347 @@ function rowSourceIcon(row: SourceDoc): Component | null {
           :source-id="selectedSource.id"
         />
         <template v-else>
-          <!-- 表格卡（styleGuide 范式：搜索行 + 表格 + 分页一体）；它同时是
-               拖放落点的视觉反馈——dragging 时主色描边+光晕，拖放事件仍挂在
-               外层文档区容器上（上传交互零动） -->
-          <div
-            class="card lib-table-card flex min-h-[260px] flex-1 flex-col"
-            :class="dragging ? 'is-dragging' : ''"
-          >
-            <!-- 搜索行：名称过滤 / 抽取状态筛 / 一键重试 / 全库重建 -->
-            <div class="lib-search-bar">
-              <div class="relative min-w-0 flex-1">
-                <SearchIcon
-                  class="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-2"
-                  width="13"
-                  height="13"
-                />
-                <el-input
-                  v-model="filter"
-                  class="library-filter"
-                  :placeholder="S.library.filterPlaceholder"
-                  @keydown.escape="filter = ''"
-                />
-                <button
-                  v-if="filter"
-                  type="button"
-                  class="absolute right-2 top-1/2 z-10 -translate-y-1/2 text-ink-2 hover:text-ink"
-                  :title="S.library.close"
-                  @click="filter = ''"
-                >
-                  <XIcon width="12" height="12" />
-                </button>
-              </div>
-              <!-- 按抽取状态筛。选项写死成那五个：一组固定的管道状态 -->
-              <el-select
-                v-if="selection !== 'deleted'"
-                v-model="graphFilter"
-                class="lib-graph-filter"
-                :placeholder="S.library.anyStatus"
-              >
-                <el-option value="" :label="S.library.anyStatus" />
-                <el-option value="failed" :label="S.library.statusFailed" />
-                <el-option value="done" :label="S.library.statusDone" />
-                <el-option value="queued" :label="S.library.statusQueued" />
-                <el-option
-                  value="extracting"
-                  :label="S.library.statusExtracting"
-                />
-                <el-option value="none" :label="S.library.statusNone" />
-              </el-select>
-              <!-- 一键重试。**只在真有失败时出现**——没有失败的库不该看到一个
-                  点了什么都不会发生的按钮。数字写在按钮上，点之前就知道会动几篇 -->
-              <el-button
-                v-if="(docs.data.value?.failed ?? 0) > 0 && canUpload"
-                :disabled="retryFailed.isPending.value"
-                @click="retryFailed.mutate()"
-              >
-                <RefreshCwIcon width="14" height="14" class="mr-1" />
-                {{ S.library.retryFailed(docs.data.value!.failed) }}
-              </el-button>
-              <!-- 全库重建：清算语义，仅 KB admin；放在 All documents 视图。
-                  **按钮本身是普通色**：它只是打开确认框，危险色留给确认框里那个
-                  真正动手的按钮——工具栏上常驻一块红，看久了就不红了 -->
-              <el-button
-                v-if="selection === 'all' && isKbAdmin"
-                @click="rebuilding = true"
-              >
-                <RefreshCwIcon width="14" height="14" class="mr-1" />
-                {{ S.library.rebuild }}
-              </el-button>
-            </div>
-
-            <!-- 表格区：吃掉卡片剩余的高度，行多了在表体内滚（示例系统的单滚动模型——
-                 只有内容区一条滚动条，表格是其中的弹性滚动区，卡片底边与分页条始终在屏内） -->
-            <div class="flex min-h-0 flex-1 flex-col">
-              <div v-if="selection === 'deleted'" class="min-h-0 flex-1 overflow-auto">
-                <DeletedTable
-                  :docs="pagedDocs"
-                  :source-name="deletedSourceName"
-                  :can-purge="isKbAdmin"
-                  :busy="restore.isPending.value || purge.isPending.value"
-                  @restore="(id: string) => restore.mutate(id)"
-                  @purge="(d: Doc) => (purging = d)"
-                />
-              </div>
-
-              <!-- 文档表（reskin-b1 六要素之四：el-table 形态来自 theme.scss
-                   全局 .el-table 规则；table-style-optimized.scss 留仓零改写，
-                   待真实消费点（终审收口：原页内装配系空转，已移除））。列集与原表一一对应不增删：文件/[来源]/
-                   状态/图谱/文本块/大小/动作两列；行内容=旧壳 write.tsx 行组件逐格迁入模板，
-                   删除/重跑解析/重抽/失败原文/丢弃详情的接线全部原样 -->
-              <el-table
-                v-else-if="hasDocs"
-                :data="pagedDocs"
-                row-key="id"
-                class="lib-docs-table min-h-0 flex-1"
-                height="100%"
-              >
-                <el-table-column :label="S.library.colFile" min-width="200">
-                  <template #default="{ row }">
-                    <RouterLink
-                      :to="`/kb/${row.kb_id}/doc/${row.id}`"
-                      class="link-inline lib-doc-name"
-                      :title="row.filename"
+          <!-- 搜索卡 + 表格卡（示例系统的列表骨架，与若依列表页 / 个人中心五页同款）。
+               外面再包一层带下限的弹性层：上面的统计卡 / 状态条 / 进度条把高度吃紧时，
+               列表区至少留 260px，再多就整页滚（.list-page 自己是 min-height:0） -->
+          <div class="flex min-h-[260px] flex-1 flex-col">
+            <div class="list-page">
+              <!-- 搜索卡：名称 / 抽取状态。筛选即时生效（都进查询键），「搜索」点了等于
+                   再筛一次，「重置」清两个筛子 -->
+              <div class="pagecont-top">
+                <el-form :inline="true" label-width="68px" @submit.prevent>
+                  <el-form-item :label="S.library.colFile">
+                    <el-input
+                      v-model="filter"
+                      :placeholder="S.library.filterPlaceholder"
+                      clearable
+                      style="width: 240px"
+                    />
+                  </el-form-item>
+                  <!-- 按抽取状态筛。**空 = 不筛**——五篇失败混在二十七篇里，从前只能
+                       一页页看。选项写死成那五个：一组固定的管道状态 -->
+                  <el-form-item
+                    v-if="selection !== 'deleted'"
+                    :label="S.library.extractStatus"
+                  >
+                    <el-select
+                      v-model="graphFilter"
+                      style="width: 240px"
+                      :placeholder="S.library.anyStatus"
                     >
-                      {{ row.filename }}
-                    </RouterLink>
-                  </template>
-                </el-table-column>
-                <el-table-column
-                  v-if="selection === 'all'"
-                  :label="S.library.colSource"
-                  width="150"
-                >
-                  <template #default="{ row }">
-                    <span class="flex items-center gap-2 text-sub text-ink-2">
-                      <component
-                        :is="rowSourceIcon(row)"
-                        :width="12"
-                        :height="12"
-                        class="shrink-0"
+                      <el-option value="" :label="S.library.anyStatus" />
+                      <el-option value="failed" :label="S.library.statusFailed" />
+                      <el-option value="done" :label="S.library.statusDone" />
+                      <el-option value="queued" :label="S.library.statusQueued" />
+                      <el-option
+                        value="extracting"
+                        :label="S.library.statusExtracting"
                       />
-                      <span class="max-w-28 truncate">
-                        {{ docSource(row)?.name ?? S.library.uploads }}
-                      </span>
-                    </span>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="S.library.colStatus" width="130">
-                  <template #default="{ row }">
-                    <button
-                      v-if="row.status === 'failed' && row.error"
-                      type="button"
-                      class="badge-soft badge-soft-danger"
-                      @click="
-                        errorView = {
-                          file: row.filename,
-                          kind: S.library.errorParse,
-                          text: row.error
-                        }
-                      "
-                    >
-                      <CircleAlertIcon class="shrink-0" width="12" height="12" />
-                      {{ statusText(row) }}
-                    </button>
-                    <span
-                      v-else
-                      class="badge-soft"
-                      :class="
-                        row.status === 'failed'
-                          ? 'badge-soft-danger'
-                          : 'badge-soft-info'
-                      "
-                    >{{ statusText(row) }}</span>
-                    <span
-                      v-if="row.missing_since"
-                      class="ml-2 text-sub text-ink-2"
-                      :title="row.missing_since.slice(0, 16).replace('T', ' ')"
-                    >
-                      {{ S.library.notInSource }}
-                    </span>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="S.library.colGraph" width="150">
-                  <template #default="{ row }">
-                    <button
-                      v-if="row.graph_status === 'failed' && row.graph_error"
-                      type="button"
-                      class="badge-soft badge-soft-danger"
-                      @click="
-                        errorView = {
-                          file: row.filename,
-                          kind: S.library.errorGraph,
-                          text: row.graph_error
-                        }
-                      "
-                    >
-                      <CircleAlertIcon class="shrink-0" width="12" height="12" />
-                      {{ graphText(row) }}
-                    </button>
-                    <span
-                      v-else
-                      class="badge-soft"
-                      :class="
-                        row.graph_status === 'failed'
-                          ? 'badge-soft-danger'
-                          : 'badge-soft-info'
-                      "
-                    >{{ graphText(row) }}</span>
-                    <!-- 抽出来却没落地的事实。不给警示色：漏掉的事实不是故障，是窄本体
-                        本来就会做的事。它只是个值得点开看看的数 -->
-                    <LinkButton
-                      v-if="dropTotal(row.id) > 0"
-                      underline
-                      class="ml-2 text-ink-2"
-                      @click="
-                        dropsByDoc.get(row.id) &&
-                          (dropsView = {
-                            file: row.filename,
-                            rows: dropsByDoc.get(row.id)!
-                          })
-                      "
-                    >
-                      {{ S.library.dropsChip(dropTotal(row.id)) }}
-                    </LinkButton>
-                  </template>
-                </el-table-column>
-                <el-table-column
-                  :label="S.library.colChunks"
-                  width="90"
-                  align="center"
-                >
-                  <template #default="{ row }">
-                    <span class="text-ink-2">{{ row.chunk_count || "—" }}</span>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="S.library.colSize" width="90">
-                  <template #default="{ row }">
-                    <span class="text-ink-2">{{ formatSize(row.size_bytes) }}</span>
-                  </template>
-                </el-table-column>
-                <!-- 动作两列都不带表头：列名说的是「这一格是什么」，
-                    而这两格是「能做什么」，标题是多出来的一行噪声。
-                    这一格至多一个动作：重跑解析要 status=failed，重抽要
-                    status=ready，两者互斥——一个图标，不是三种字 -->
-                <el-table-column width="56" align="center">
-                  <template #default="{ row }">
-                    <UIconButton
-                      v-if="row.status === 'failed'"
-                      :label="S.library.reprocess"
-                      :disabled="rowBusy"
-                      @click="reprocess.mutate(row.id)"
-                    >
-                      <RefreshCwIcon width="12" height="12" />
-                    </UIconButton>
-                    <UIconButton
-                      v-else-if="
-                        row.status === 'ready' &&
-                          ['none', 'failed', 'done'].includes(row.graph_status)
-                      "
-                      :label="
-                        row.graph_status === 'done'
-                          ? S.library.reExtract
-                          : S.library.extract
-                      "
-                      :disabled="rowBusy"
-                      @click="extract.mutate(row.id)"
-                    >
-                      <RefreshCwIcon width="12" height="12" />
-                    </UIconButton>
-                  </template>
-                </el-table-column>
-                <!-- done 也可重抽：本体（描述/新类）调整后强制全量重抽正是常规操作 -->
-                <el-table-column width="70" align="right">
-                  <template #default="{ row }">
-                    <LinkButton
-                      v-if="canWrite"
-                      tone="danger"
-                      :disabled="rowBusy"
-                      @click="remove.mutate(row.id)"
-                    >
-                      {{ S.library.delete }}
-                    </LinkButton>
-                  </template>
-                </el-table-column>
-              </el-table>
+                      <el-option value="none" :label="S.library.statusNone" />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item>
+                    <el-button type="primary" icon="Search" @click="page = 0">
+                      {{ S.ui.search }}
+                    </el-button>
+                    <el-button icon="Refresh" @click="resetQuery">
+                      {{ S.ui.reset }}
+                    </el-button>
+                  </el-form-item>
+                </el-form>
+              </div>
 
-              <!-- 空态：筛空与库空是两句话；可上传的空库升为虚线拖放卡
-                  （六要素之五：--color-border 虚线、拖入态由表格卡的
-                  is-dragging 主色光晕反馈，dropHint/formats 文案原样） -->
-              <div v-else-if="hasQuery" class="lib-empty lib-fill">
-                {{ S.library.filterNoMatch }}
-              </div>
-              <div v-else-if="canUpload" class="lib-dropzone lib-fill">
-                <UploadIcon width="22" height="22" class="lib-dropzone-icon" />
-                <p class="lib-dropzone-line">{{ S.library.dropHint }}</p>
-                <p class="lib-dropzone-formats">{{ S.library.formats }}</p>
-              </div>
-              <div v-else class="lib-empty lib-fill">
-                {{ S.library.emptyPull }}
+              <!-- 表格卡：它同时是拖放落点的视觉反馈——dragging 时主色描边+光晕，拖放
+                   事件仍挂在外层文档区容器上（上传交互零动） -->
+              <div
+                class="pagecont-bottom lib-table-card"
+                :class="dragging ? 'is-dragging' : ''"
+              >
+                <!-- 工具行：一键重试 + 全库重建。重试**只在真有失败时出现**——没有失败的
+                     库不该看到一个点了什么都不会发生的按钮，数字写在按钮上，点之前就知道
+                     会动几篇。重建是清算语义，仅库管理员；**按钮本身是普通色**：它只是
+                     打开确认框，危险色留给确认框里那个真正动手的按钮。两个都没有时整行
+                     不出现 -->
+                <div
+                  v-if="showRetry || showRebuild"
+                  class="mb8 flex flex-wrap items-center gap-2"
+                >
+                  <el-button
+                    v-if="showRetry"
+                    :disabled="retryFailed.isPending.value"
+                    @click="retryFailed.mutate()"
+                  >
+                    <RefreshCwIcon width="14" height="14" class="mr-1" />
+                    {{ S.library.retryFailed(docs.data.value!.failed) }}
+                  </el-button>
+                  <el-button v-if="showRebuild" @click="rebuilding = true">
+                    <RefreshCwIcon width="14" height="14" class="mr-1" />
+                    {{ S.library.rebuild }}
+                  </el-button>
+                </div>
+
+                <!-- 已删除视图（#268）：墓碑在这里等着被恢复或清除。清除只有库管理员能按 -->
+                <el-table
+                  v-if="selection === 'deleted'"
+                  :data="pagedDocs"
+                  row-key="id"
+                >
+                  <el-table-column
+                    :label="S.library.colFile"
+                    min-width="280"
+                    show-overflow-tooltip
+                  >
+                    <template #default="{ row }">
+                      <span class="text-ink-2">{{ row.filename }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column
+                    :label="S.library.colSource"
+                    min-width="160"
+                    show-overflow-tooltip
+                  >
+                    <template #default="{ row }">
+                      <span class="text-ink-2">{{ deletedSourceName(row) }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column
+                    :label="S.library.colDeleted"
+                    width="180"
+                    align="center"
+                  >
+                    <template #default="{ row }">
+                      <span class="tabular-nums text-ink-2">
+                        {{ row.deleted_at ? localDateTime(row.deleted_at) : "" }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="S.ui.actions" align="center" width="160">
+                    <template #default="{ row }">
+                      <el-button
+                        link
+                        type="primary"
+                        :disabled="tombBusy"
+                        @click="restore.mutate(row.id)"
+                      >
+                        {{ S.library.restore }}
+                      </el-button>
+                      <el-button
+                        v-if="isKbAdmin"
+                        link
+                        type="danger"
+                        :disabled="tombBusy"
+                        @click="purging = row"
+                      >
+                        {{ S.library.purge }}
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                  <template #empty>{{ S.library.deletedEmpty }}</template>
+                </el-table>
+
+                <!-- 文档表：列集与原表一一对应不增删：文件 / [来源] / 状态 / 图谱 / 文本块 /
+                     大小 / 操作；行内容=旧壳 write.tsx 行组件逐格迁入模板，删除/重跑解析/
+                     重抽/失败原文/丢弃详情的接线全部原样 -->
+                <el-table v-else-if="hasDocs" :data="pagedDocs" row-key="id">
+                  <!-- 左栏来源栏占掉 256px，1366 宽下表格只剩 822px，七列放不下一行：操作列
+                       固定在右端（若依宽表同款），文件名等前面几列横向滚，「操作」始终在眼前 -->
+                  <el-table-column
+                    :label="S.library.colFile"
+                    min-width="240"
+                    show-overflow-tooltip
+                  >
+                    <template #default="{ row }">
+                      <RouterLink
+                        :to="`/kb/${row.kb_id}/doc/${row.id}`"
+                        class="link-inline"
+                      >
+                        {{ row.filename }}
+                      </RouterLink>
+                    </template>
+                  </el-table-column>
+                  <el-table-column
+                    v-if="selection === 'all'"
+                    :label="S.library.colSource"
+                    width="140"
+                    show-overflow-tooltip
+                  >
+                    <template #default="{ row }">
+                      <span class="flex items-center gap-2 text-sub text-ink-2">
+                        <component
+                          :is="rowSourceIcon(row)"
+                          :width="12"
+                          :height="12"
+                          class="shrink-0"
+                        />
+                        <span class="truncate">
+                          {{ docSource(row)?.name ?? S.library.uploads }}
+                        </span>
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="S.library.colStatus" width="140">
+                    <template #default="{ row }">
+                      <button
+                        v-if="row.status === 'failed' && row.error"
+                        type="button"
+                        class="badge-soft badge-soft-danger"
+                        @click="
+                          errorView = {
+                            file: row.filename,
+                            kind: S.library.errorParse,
+                            text: row.error
+                          }
+                        "
+                      >
+                        <CircleAlertIcon class="shrink-0" width="12" height="12" />
+                        {{ statusText(row) }}
+                      </button>
+                      <span
+                        v-else
+                        class="badge-soft"
+                        :class="
+                          row.status === 'failed'
+                            ? 'badge-soft-danger'
+                            : 'badge-soft-info'
+                        "
+                      >{{ statusText(row) }}</span>
+                      <span
+                        v-if="row.missing_since"
+                        class="ml-2 text-sub text-ink-2"
+                        :title="row.missing_since.slice(0, 16).replace('T', ' ')"
+                      >
+                        {{ S.library.notInSource }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="S.library.colGraph" width="180">
+                    <template #default="{ row }">
+                      <button
+                        v-if="row.graph_status === 'failed' && row.graph_error"
+                        type="button"
+                        class="badge-soft badge-soft-danger"
+                        @click="
+                          errorView = {
+                            file: row.filename,
+                            kind: S.library.errorGraph,
+                            text: row.graph_error
+                          }
+                        "
+                      >
+                        <CircleAlertIcon class="shrink-0" width="12" height="12" />
+                        {{ graphText(row) }}
+                      </button>
+                      <span
+                        v-else
+                        class="badge-soft"
+                        :class="
+                          row.graph_status === 'failed'
+                            ? 'badge-soft-danger'
+                            : 'badge-soft-info'
+                        "
+                      >{{ graphText(row) }}</span>
+                      <!-- 抽出来却没落地的事实。不给警示色：漏掉的事实不是故障，是窄本体
+                           本来就会做的事。它只是个值得点开看看的数 -->
+                      <LinkButton
+                        v-if="dropTotal(row.id) > 0"
+                        underline
+                        class="ml-2 text-ink-2"
+                        @click="
+                          dropsByDoc.get(row.id) &&
+                            (dropsView = {
+                              file: row.filename,
+                              rows: dropsByDoc.get(row.id)!
+                            })
+                        "
+                      >
+                        {{ S.library.dropsChip(dropTotal(row.id)) }}
+                      </LinkButton>
+                    </template>
+                  </el-table-column>
+                  <el-table-column
+                    :label="S.library.colChunks"
+                    width="90"
+                    align="center"
+                  >
+                    <template #default="{ row }">
+                      <span class="text-ink-2">{{ row.chunk_count || "—" }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column
+                    :label="S.library.colSize"
+                    width="90"
+                    align="center"
+                  >
+                    <template #default="{ row }">
+                      <span class="text-ink-2">{{ formatSize(row.size_bytes) }}</span>
+                    </template>
+                  </el-table-column>
+                  <!-- 操作列（若依同款：文字链接 + 「操作」表头）。这一格至多一个「再来一次」：
+                       重跑解析要 status=failed，重抽要 status=ready，两者互斥 -->
+                  <el-table-column
+                    :label="S.ui.actions"
+                    align="center"
+                    width="170"
+                    fixed="right"
+                  >
+                    <template #default="{ row }">
+                      <el-button
+                        v-if="row.status === 'failed'"
+                        link
+                        type="primary"
+                        :disabled="rowBusy"
+                        @click="reprocess.mutate(row.id)"
+                      >
+                        {{ S.library.reprocess }}
+                      </el-button>
+                      <!-- done 也可重抽：本体（描述/新类）调整后强制全量重抽正是常规操作 -->
+                      <el-button
+                        v-else-if="
+                          row.status === 'ready' &&
+                            ['none', 'failed', 'done'].includes(row.graph_status)
+                        "
+                        link
+                        type="primary"
+                        :disabled="rowBusy"
+                        @click="extract.mutate(row.id)"
+                      >
+                        {{ row.graph_status === 'done' ? S.library.reExtract : S.library.extract }}
+                      </el-button>
+                      <el-button
+                        v-if="canWrite"
+                        link
+                        type="danger"
+                        :disabled="rowBusy"
+                        @click="remove.mutate(row.id)"
+                      >
+                        {{ S.library.delete }}
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                </el-table>
+
+                <!-- 空态：筛空与库空是两句话；可上传的空库升为虚线拖放卡
+                     （--color-border 虚线、拖入态由表格卡的 is-dragging 主色光晕反馈） -->
+                <div v-else-if="hasQuery" class="lib-empty lib-fill">
+                  {{ S.library.filterNoMatch }}
+                </div>
+                <div v-else-if="canUpload" class="lib-dropzone lib-fill">
+                  <UploadIcon width="22" height="22" class="lib-dropzone-icon" />
+                  <p class="lib-dropzone-line">{{ S.library.dropHint }}</p>
+                  <p class="lib-dropzone-formats">{{ S.library.formats }}</p>
+                </div>
+                <div v-else class="lib-empty lib-fill">
+                  {{ S.library.emptyPull }}
+                </div>
+
+                <pagination
+                  v-show="totalDocs > 0"
+                  :total="totalDocs"
+                  v-model:page="pageNo"
+                  v-model:limit="pageSize"
+                />
               </div>
             </div>
-
-            <UPager
-              :total="totalDocs"
-              :page-size="PAGE_SIZE"
-              :page="page"
-              @page="(p: number) => (page = p)"
-            />
           </div>
         </template>
       </div>
@@ -1163,12 +1250,8 @@ function rowSourceIcon(row: SourceDoc): Component | null {
 <style scoped lang="scss">
 /* 重造层（reskin-b1）：只引令牌（--color-* / --radius-* / --shadow-* /
    --transition-base），禁硬编码色值；卡容器/徽章/表格基础形态来自全局
-   .card / .badge-soft / .el-table（theme.scss） */
-
-/* el-input 内嵌放大镜：让开左缘（与旧仓 w-52 pl-[34px] 同布局） */
-.library-filter :deep(.el-input__wrapper) {
-  padding-left: 34px;
-}
+   .card / .badge-soft / .el-table（theme.scss）。搜索卡 / 表格卡的外观与撑满链在
+   theme.scss 的 .list-page，这里不重复 */
 
 /* ===== 统计卡条（styleGuide StatCard 形态同构；3 卡满轨 3 列，窄屏降
    2 列——断点对齐全局 .stat-grid 的 ≤1200px 语义；观感取舍：不收空位）===== */
@@ -1230,34 +1313,8 @@ function rowSourceIcon(row: SourceDoc): Component | null {
   color: var(--color-ink-3);
 }
 
-/* ===== 搜索行（原模板内联 13rem/11rem 宽度移入）===== */
-.lib-search-bar {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 16px;
-
-  .library-filter {
-    width: 13rem;
-  }
-
-  .lib-graph-filter {
-    width: 11rem;
-  }
-}
-
 /* ===== 表格卡 ===== */
 .lib-table-card {
-  /* 文件名链接：列宽内省略（title 提示全称，语义与原 td truncate 同） */
-  .lib-doc-name {
-    display: inline-block;
-    max-width: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    vertical-align: bottom;
-  }
-
   /* 拖放落点反馈：主色描边 + 光晕（旧 .highlight 硬编码 rgba 的令牌化替代，
      拖放事件与 dragging 态接线零动） */
   &.is-dragging {

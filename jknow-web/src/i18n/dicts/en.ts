@@ -581,6 +581,7 @@ export const en = {
     filterPlaceholder: "Filter by name",
     filterNoMatch: "No documents match your filter.",
     anyStatus: "Any extraction state",
+    extractStatus: "Extraction state",
     statusFailed: "Failed",
     statusDone: "Extracted",
     statusQueued: "Queued",
@@ -1992,6 +1993,7 @@ export const en = {
     filterConfirmed: "Confirmed",
     filterRejected: "Rejected",
     searchPlaceholder: "Search concept, source or table…",
+    keyword: "Keyword",
     total: (n: number) => `${n} total`,
     range: (from: number, to: number, total: number) =>
       `${from}–${to} of ${total}`,
@@ -2008,9 +2010,7 @@ export const en = {
     colStatus: "Status",
     derivedBadge: "Derived",
     noDefinition: "(empty)",
-    /* v2 (standard admin list layout): search form + text-link action column */
-    query: "Search",
-    reset: "Reset",
+    /* action column (RuoYi style: “Actions” header, text links in a row) */
     colActions: "Actions",
     approve: "Confirm",
     reject: "Reject",
@@ -2596,8 +2596,6 @@ export const en = {
     auditAllActions: "All actions",
     auditSince: "From this date",
     auditUntil: "Up to this date",
-    auditClear: "Clear filters",
-    auditTotal: (n: number) => `${n} events`,
     auditColTime: "Time",
     auditColActor: "Operator",
     auditColAction: "Action",

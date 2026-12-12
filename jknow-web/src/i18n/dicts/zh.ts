@@ -514,6 +514,7 @@ export const zh: Strings = {
     filterPlaceholder: "按名称筛选",
     filterNoMatch: "没有文档匹配当前筛选。",
     anyStatus: "全部抽取状态",
+    extractStatus: "抽取状态",
     statusFailed: "失败",
     statusDone: "已抽取",
     statusQueued: "排队中",
@@ -1727,6 +1728,7 @@ export const zh: Strings = {
     filterConfirmed: "已确认",
     filterRejected: "已拒绝",
     searchPlaceholder: "搜概念、数据源或表名…",
+    keyword: "关键词",
     total: (n: number) => `共 ${n} 条`,
     range: (from: number, to: number, total: number) =>
       `第 ${from}–${to} 条，共 ${total} 条`,
@@ -1742,10 +1744,7 @@ export const zh: Strings = {
     colStatus: "状态",
     derivedBadge: "派生",
     noDefinition: "（未填）",
-    /* 二版（国内 B 端标准列表页）：搜索表单 + 文字链接操作列 */
-    /* 二版（国内 B 端标准列表页）：搜索表单 + 文字链接操作列 */
-    query: "查询",
-    reset: "重置",
+    /* 操作列（若依同款：带「操作」表头、文字链接一排横排） */
     colActions: "操作",
     approve: "确认",
     reject: "拒绝",
@@ -2251,8 +2250,6 @@ export const zh: Strings = {
     auditAllActions: "全部动作",
     auditSince: "起始日期",
     auditUntil: "截止日期",
-    auditClear: "清除筛选",
-    auditTotal: (n: number) => `共 ${n} 条`,
     auditColTime: "时间",
     auditColActor: "操作人",
     auditColAction: "动作",

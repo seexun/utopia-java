@@ -11,6 +11,7 @@ import { queryClient } from "@/store/knowledge/query";
 import { store as globalPinia } from "@/store/knowledge";
 import KbSettings from "@/views/jknow/knowledge/kb-settings/index.vue";
 import Mappings from "@/views/jknow/knowledge/mappings/index.vue";
+import Pagination from "@/components/Pagination/index.vue";
 import { parentOptions } from "@/views/jknow/knowledge/ontology/dialogs";
 import type { EntityTypeView } from "@/api/knowledge/types";
 import { S } from "@/i18n";
@@ -134,7 +135,9 @@ async function mountAt(
   await router.isReady();
   mounted = mount(component as never, {
     global: {
-      plugins: [ElementPlus, globalPinia, router, [VueQueryPlugin, { queryClient }]]
+      plugins: [ElementPlus, globalPinia, router, [VueQueryPlugin, { queryClient }]],
+      // 分页条 <pagination> 在 main.ts 里全局注册（与若依列表页同一个组件），这里照注册
+      components: { Pagination }
     },
     attachTo: el!
   });
@@ -185,9 +188,16 @@ afterEach(() => {
 });
 
 async function clickExact(w: ReturnType<typeof mount>, text: string) {
+  // 表格列里的 el-button 会多渲染一份在 el-table 的 .hidden-columns 里（不可见、拿不到行
+  // 数据）——那一份不是给人点的，跳过
   const btn = w
     .findAll("button")
-    .find(b => b.text().trim() === text && !b.attributes("disabled"));
+    .find(
+      b =>
+        b.text().trim() === text &&
+        !b.attributes("disabled") &&
+        !b.element.closest(".hidden-columns")
+    );
   expect(btn, `button「${text}」不存在或被禁用`).toBeTruthy();
   await btn!.trigger("click");
   await flushPromises();

@@ -4,15 +4,16 @@
      数据源：挂载/同步表结构/卸载 + 探索触发（#503）。Viewer 能看——
      问数的答案直接由口径决定，看得见答案却看不见口径等于要人信一个不给看的算法；
      写动作（拍板/编辑/挂载/探索）canManage 显隐，403 兜底在 client 层。
-     final-sprint T2 模板层重造（script 逻辑零动，仅 import 换装 + 纯展示 computed）：
-     左栏 rail 退役，定义/数据源升页头 segmented（本体页图/表同款）；状态筛升
-     页下 UPill 过滤条（审查页 queue-pill 同款，计数徽章 badge-soft）；映射表落
-     el-table 卡（文库范式：搜索行+表格一体；列集以原行实况不增删——概念/数据源/
-     怎么算/状态+动作；行内展开的编辑表单与改版史落「怎么算」列）。 -->
+     2026-12-12 列表骨架对齐示例系统（与若依原生列表页、个人中心五页同款）：页头
+     （说明句作副题，口径 / 数据源两档在动作区）+ 搜索卡（.pagecont-top）+ 表格卡
+     （.pagecont-bottom：el-table + 分页条），定高撑满、表体在卡内滚（.list-page，见
+     theme.scss）。原先是整页收进一张卡、搜索行与表格同卡、没有分页条；那时「已拒绝」
+     档因模板 v-if 链接错，表格整个不渲染，这次一并改正。列集不增删——选择列 / 概念 /
+     数据源 / 怎么算 / 状态 / 操作；行内展开的编辑表单与改版史仍落「怎么算」列。 -->
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { Icon } from "@iconify/vue/dist/offline";
 import {
   mappings as mappingsApi,
@@ -26,15 +27,20 @@ import {
   exploreMappings
 } from "@/api/knowledge/mappings";
 import { decideMapping } from "@/api/knowledge/review";
-import type { ConceptMapping, DataSourceView } from "@/api/knowledge/types";
+import type { ConceptMapping } from "@/api/knowledge/types";
 import { me as meApi } from "@/api/knowledge/auth";
-import { S } from "@/i18n";
+import { S, lang } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { useKbScope } from "@/composables/useKbScope";
 import { useKbRole } from "@/composables/useKbRole";
-import { USegmented, UPager, UChip, Loading } from "@/components/knowledge/kit";
+import { USegmented } from "@/components/knowledge/kit";
+/* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
+import PageHeader from "@/components/PageHeader/index.vue";
 
-const PAGE = 25;
+/* 状态列 / 操作列的宽度随界面语言走：英文词条更长（Confirmed 徽标；Confirm / Reject /
+   Edit / Revision history 四个链接），按中文定的列宽放不下会折行。切语言是整页重载
+   （i18n 的 setLang），所以读模块常量就够 */
+const IS_EN = lang === "en";
 
 type Tab = "definitions" | "sources";
 type StatusFilter = "all" | "proposed" | "confirmed" | "rejected";
@@ -63,6 +69,13 @@ function resetSearch() {
   q.value = "";
   page.value = 0;
 }
+/* 分页条是列表页骨架自带的那一条：服务端分页，页长跟着分页条走（10 / 20 / 30 / 50）。
+   page 仍是 0 基（算 offset 用），pageNo 是给分页条的 1 基页码 */
+const pageSize = ref(10);
+const pageNo = computed({
+  get: () => page.value + 1,
+  set: (v: number) => (page.value = v - 1)
+});
 
 const data = useQuery({
   queryKey: computed(() => [
@@ -70,16 +83,21 @@ const data = useQuery({
     kbId.value,
     status.value,
     q.value,
-    page.value
+    page.value,
+    pageSize.value
   ]),
   queryFn: () =>
     mappingsApi(kbId.value, {
       status: status.value === "all" ? undefined : status.value,
       q: q.value || undefined,
-      limit: PAGE,
-      offset: page.value * PAGE
+      limit: pageSize.value,
+      offset: page.value * pageSize.value
     }),
-  enabled: computed(() => !!kbId.value)
+  enabled: computed(() => !!kbId.value),
+  // 翻页 / 改筛选时先留着上一份结果（文库 / 活动台账同款）。不只是为了不闪空白：
+  // 分页条的总数取自这一份结果，换成 undefined 的一瞬总数是 0，分页条会把页码拽回
+  // 第 1 页——实测翻到第 2 页立刻弹回
+  placeholderData: (prev: unknown) => prev as never
 });
 
 const refresh = () =>
@@ -102,6 +120,20 @@ async function decideBatch(ids: string[], decision: MappingDecision) {
 }
 
 const counts = computed(() => data.data.value?.counts);
+/** 最近一轮探索的账（#503）：单看列表答不了「漏了多少」——十二条提议对着八十列的
+ *  宽表与刚好覆盖完一个小库长得一样。表格卡工具行右侧的一行小字 */
+const runNote = computed(() => {
+  const run = data.data.value?.last_run;
+  return run
+    ? S.mapping.lastRun({
+        tables: run.tables_scanned,
+        columns: run.columns_scanned,
+        returned: run.returned,
+        accepted: run.accepted,
+        truncated: run.schema_truncated
+      })
+    : null;
+});
 const selectable = computed(
   () =>
     data.data.value?.items.filter(
@@ -287,22 +319,19 @@ const hasMounted = computed(() => mountedList.value.length > 0);
 
 <template>
   <div class="knowledge-page h-full overflow-y-auto overscroll-contain">
-    <!-- final-sprint T2：整页单列滚动（审查/检索同款根）；kb 页在若依 Layout 的
-         AppMain 内渲染（h-full 即内容窗口高，与批次 1-4 七页同根）。注意：
-         本注释必须留在根 div 内——dev 模式根级注释是真实节点，会让组件根变
-         Fragment，AppMain 的 <Transition mode="out-in"> 离场卡死后吞掉 enter，
+    <!-- 整页单列滚动根（检索 / 审查同款）；kb 页在若依 Layout 的 AppMain 内渲染（h-full 即
+         内容窗口高）。注意：本注释必须留在根 div 内——dev 模式根级注释是真实节点，会让
+         组件根变 Fragment，AppMain 的 <Transition mode="out-in"> 离场卡死后吞掉 enter，
          渲染空白主区。 -->
-    <div class="flex min-h-full flex-col">
-      <!-- 整页收进一张卡（重排批 2026-11-27 治"难看"走查）：原裸 PageHeader +
-           三行灰字 + 无卡表格，与图谱/审查"白卡 + 卡片头"的壳脱节。
-           卡头=标题 + kb chip + 口径/数据源两档，与本体页图/表同位 -->
-      <!-- 整页收进一张卡：卡头=标题 + 口径/数据源两档，与本体页图/表同位。
-           库名 chip 已撤——左下角库切换器常驻显示当前库名（用户走查） -->
-      <div class="card flex flex-1 flex-col">
-        <div class="flex items-center gap-2 border-b border-line pb-2.5">
-          <h1 class="text-page leading-[1.3] font-extrabold text-ink">{{ S.mapping.title }}</h1>
+    <div class="flex h-full min-h-0 flex-col">
+      <!-- 页头：说明句作副题（随所选档换），口径 / 数据源两档在动作区。库名不在页头
+           重复——左下角库切换器常驻显示当前库名 -->
+      <PageHeader
+        :title="S.mapping.title"
+        :subtitle="tab === 'definitions' ? S.mapping.hint : S.mapping.sourcesHint"
+      >
+        <template #extra>
           <USegmented
-            class="ml-auto"
             :value="tab"
             :options="[
               { value: 'definitions', label: S.mapping.tabDefinitions },
@@ -310,191 +339,91 @@ const hasMounted = computed(() => mountedList.value.length > 0);
             ]"
             @change="(v: string) => (tab = v as Tab)"
           />
+        </template>
+      </PageHeader>
+
+      <!-- ======== 口径：搜索卡 + 表格卡 ======== -->
+      <div v-if="tab === 'definitions'" class="list-page">
+        <!-- 搜索卡：状态 + 关键词。筛选即时生效（都进查询键），「搜索」点了等于再查一次，
+             「重置」回到全部 / 无关键词 / 第一页 -->
+        <div class="pagecont-top">
+          <el-form :inline="true" label-width="68px" @submit.prevent>
+            <el-form-item :label="S.mapping.colStatus">
+              <el-select v-model="status" style="width: 240px" @change="page = 0">
+                <el-option
+                  v-for="f in FILTERS"
+                  :key="f.key"
+                  :label="f.n != null && f.n > 0 ? f.label + ' (' + f.n + ')' : f.label"
+                  :value="f.key"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="S.mapping.keyword">
+              <el-input
+                v-model="q"
+                :placeholder="S.mapping.searchPlaceholder"
+                clearable
+                style="width: 240px"
+                @input="page = 0"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" icon="Search" @click="page = 0">
+                {{ S.ui.search }}
+              </el-button>
+              <el-button icon="Refresh" @click="resetSearch">
+                {{ S.ui.reset }}
+              </el-button>
+            </el-form-item>
+          </el-form>
         </div>
 
-        <!-- 说明句收进卡身首行（原页头下方的裸段落） -->
-        <p class="pt-3 text-sub text-ink-2">{{ S.mapping.hint }}</p>
-
-      <!-- ======== 数据源 ======== -->
-      <div v-if="tab === 'sources'" class="space-y-4 pt-4">
-        <p class="text-sub text-ink-2">{{ S.mapping.sourcesHint }}</p>
-        <div
-          class="divide-y divide-line rounded-card border border-line bg-card"
-        >
+        <!-- 表格卡。工具行放三样东西：勾选后的批量动作、最近一轮探索的账（#503）、
+             「已拒绝」档的说明——一样都没有时整行不出现，表格紧贴卡顶 -->
+        <div class="pagecont-bottom">
           <div
-            v-for="d in mountedList"
-            :key="d.id"
-            class="flex items-center gap-3 px-4 py-3"
+            v-if="(selectedIds.length > 0 && canManage) || runNote || status === 'rejected'"
+            class="mb8 flex flex-wrap items-center gap-2"
           >
-            <div class="min-w-0 flex-1">
-              <div class="text-body text-ink">{{ d.name }}</div>
-              <div class="truncate tabular-nums text-sub text-ink-2">
-                {{ d.summary }}
-              </div>
-            </div>
-            <template v-if="canManage">
-              <el-button type="primary" link @click="sync(d.id)">{{
-                S.mapping.syncSchema
-              }}</el-button>
+            <template v-if="selectedIds.length > 0 && canManage">
+              <span class="text-sub text-ink-2">
+                {{ S.mapping.selected(selectedIds.length) }}
+              </span>
+              <el-button @click="decideBatch(selectedIds, 'confirmed')">
+                {{ S.mapping.approve }}
+              </el-button>
               <el-button
-                link
                 type="danger"
-                @click="unmount(d.id)"
+                plain
+                @click="decideBatch(selectedIds, 'rejected')"
               >
-                {{ S.mapping.unmount }}
+                {{ S.mapping.reject }}
               </el-button>
             </template>
-          </div>
-          <p v-if="!hasMounted" class="px-4 py-6 text-body text-ink-2">
-            {{ S.mapping.sourcesEmpty }}
-          </p>
-        </div>
-        <div
-          v-if="canManage && mountable.length > 0"
-          class="flex items-center gap-2"
-        >
-          <el-select
-            v-model="mountPick"
-            filterable
-            class="flex-1"
-            :placeholder="S.mapping.mount + '…'"
-          >
-            <el-option
-              v-for="d in mountable"
-              :key="d.id"
-              :value="d.id"
-              :label="d.name"
+            <span
+              v-if="runNote || status === 'rejected'"
+              class="ml-auto flex min-w-0 flex-col items-end text-sub text-ink-2"
             >
-              <span class="flex flex-col">
-                <span>{{ d.name }}</span>
-                <span class="text-aux text-ink-2">{{ d.summary }}</span>
-              </span>
-            </el-option>
-          </el-select>
-          <el-button
-            type="primary"
-            class="shrink-0"
-            :disabled="!mountPick"
-            @click="mount(mountPick)"
-          >
-            {{ S.mapping.mount }}
-          </el-button>
-        </div>
-        <!-- 注册新连接是部署级动作：管理员直达入口，其他人指路找管理员 -->
-        <el-button
-          v-if="me.data.value?.is_admin"
-          class="-ml-2"
-          @click="router.push('/config/datasources')"
-        >
-          <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
-          {{ S.mapping.newConn }}
-        </el-button>
-        <p
-          v-else-if="
-            mountable.length === 0 && available.data.value && !hasMounted
-          "
-          class="text-sub text-ink-2"
-        >
-          {{ S.mapping.sourcesNoneAvailable }}
-        </p>
-        <div
-          v-if="hasMounted && canManage"
-          class="flex items-center gap-3 rounded-card border border-line bg-card px-4 py-3"
-        >
-          <p class="flex-1 text-sub text-ink-2">{{ S.mapping.exploreHint }}</p>
-          <el-button :disabled="exploring" @click="explore()">
-            {{ S.mapping.explore }}
-          </el-button>
-        </div>
-        <p v-if="notice" class="text-sub text-success">{{ notice }}</p>
-        <p v-if="warning" class="text-sub text-warning">{{ warning }}</p>
-      </div>
-
-      <!-- ======== 定义 ======== -->
-      <!-- 国内 B 端标准列表页（二版 2026-11-27，照若依原生列表：搜索栏一行 +
-           通栏表格 + 蓝色文字链接操作列）。一版的"SQL 代码块 + 展开收起 + ⋯ 下拉"
-           把 SQL 当主角、每格视觉重量都不同，被走查否掉——表格是用来扫读的，
-           SQL 只是普通一列，所有操作直接可见 -->
-      <div v-else>
-        <!-- 搜索栏（若依列表页同款 el-form inline）：状态 + 关键词 + 查询/重置 -->
-        <el-form :inline="true" class="map-search-form" @submit.prevent>
-          <el-form-item :label="S.mapping.colStatus">
-            <el-select v-model="status" class="map-w-36" @change="page = 0">
-              <el-option
-                v-for="f in FILTERS"
-                :key="f.key"
-                :label="f.n != null && f.n > 0 ? f.label + ' (' + f.n + ')' : f.label"
-                :value="f.key"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item>
-            <el-input
-              v-model="q"
-              class="map-w-64"
-              :placeholder="S.mapping.searchPlaceholder"
-              clearable
-              @input="page = 0"
-            />
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="page = 0">{{
-              S.mapping.query
-            }}</el-button>
-            <el-button @click="resetSearch">{{
-              S.mapping.reset
-            }}</el-button>
-          </el-form-item>
-        </el-form>
-
-        <!-- 工具行：左侧批量动作（有选中才出现），与表格隔一条线 -->
-        <div
-          class="map-toolbar"
-          :class="{ 'map-toolbar--empty': !(selectedIds.length > 0 && canManage) }"
-        >
-          <template v-if="selectedIds.length > 0 && canManage">
-            <span class="text-sub text-ink-2">
-              {{ S.mapping.selected(selectedIds.length) }}
+              <span v-if="runNote">{{ runNote }}</span>
+              <span v-if="status === 'rejected'">{{ S.mapping.rejectedHint }}</span>
             </span>
-            <el-button @click="decideBatch(selectedIds, 'confirmed')">
-              {{ S.mapping.approve }}
-            </el-button>
-            <el-button
-              type="danger"
-              plain
-              @click="decideBatch(selectedIds, 'rejected')"
-            >
-              {{ S.mapping.reject }}
-            </el-button>
-          </template>
-        </div>
+          </div>
 
-        <Loading v-if="data.isLoading.value" />
-        <!-- 最近一轮探索的账（#503）：单看列表答不了「漏了多少」 -->
-        <p v-else-if="data.data.value?.last_run" class="map-run-note">
-          {{
-            S.mapping.lastRun({
-              tables: data.data.value.last_run.tables_scanned,
-              columns: data.data.value.last_run.columns_scanned,
-              returned: data.data.value.last_run.returned,
-              accepted: data.data.value.last_run.accepted,
-              truncated: data.data.value.last_run.schema_truncated
-            })
-          }}
-        </p>
-        <p v-if="status === 'rejected'" class="map-run-note">
-          {{ S.mapping.rejectedHint }}
-        </p>
-
-        <!-- 通栏表格：表头浅灰、行高一致；操作列蓝色文字链接（若依同款） -->
-        <div v-else class="map-table-card">
           <el-table
+            v-loading="data.isLoading.value"
             :data="data.data.value?.items ?? []"
             row-key="id"
-            class="map-defs-table"
           >
-            <!-- 选择列（若依同款首列）：表头全选/半选，仅待审批行可勾 -->
-            <el-table-column width="48" align="center">
+            <!-- 选择列（若依同款首列）：表头全选/半选，仅待审批行可勾。
+                 el-table-column--selection 是 Element Plus 给内置选择列的类名——它只认这个
+                 类名把勾选框高度压回行高；不带的话勾选框是 32px，表头被撑到 49、带勾的行
+                 也比别的行高一截（若依选择列是 40 / 等高） -->
+            <el-table-column
+              width="48"
+              align="center"
+              class-name="el-table-column--selection"
+              label-class-name="el-table-column--selection"
+            >
               <template #header>
                 <el-checkbox
                   v-if="selectable.length > 0 && canManage"
@@ -525,9 +454,9 @@ const hasMounted = computed(() => mountedList.value.length > 0);
                 />
               </template>
             </el-table-column>
-            <el-table-column :label="S.mapping.colConcept" min-width="220">
+            <el-table-column :label="S.mapping.colConcept" min-width="180">
               <template #default="{ row: m }">
-                <!-- 概念名=蓝色可点（若依列表"名称即入口"惯例）：点开行内编辑 -->
+                <!-- 概念名=蓝色可点（若依列表「名称即入口」惯例）：点开行内编辑 -->
                 <span class="map-link" @click="openEdit(m)">{{
                   m.concept_name
                 }}</span>
@@ -539,13 +468,13 @@ const hasMounted = computed(() => mountedList.value.length > 0);
             </el-table-column>
             <el-table-column
               :label="S.mapping.colSource"
-              min-width="120"
+              min-width="100"
               prop="source"
             />
-            <el-table-column :label="S.mapping.colDefinition" min-width="360">
+            <el-table-column :label="S.mapping.colDefinition" min-width="240">
               <template #default="{ row: m }">
                 <!-- SQL 是普通一列：等宽、单行省略、悬停看全文（title）——
-                     不再做代码块/展开收起，行高才一致 -->
+                     不做代码块底色，行与行之间才齐 -->
                 <div class="map-sql" :title="howComputed(m) ?? ''">
                   {{ howComputed(m) ?? S.mapping.noDefinition }}
                 </div>
@@ -629,7 +558,7 @@ const hasMounted = computed(() => mountedList.value.length > 0);
                   </div>
                 </div>
 
-                <!-- 改版史：留痕表是「上季度这个数是怎么算的」的兑现处 -->
+                <!-- 改版史：留痕表是「上季度这个数怎么算的」的兑现处 -->
                 <div
                   v-if="historyId === m.id"
                   class="mt-3 space-y-2 border-t border-line pt-3"
@@ -675,61 +604,73 @@ const hasMounted = computed(() => mountedList.value.length > 0);
                 </div>
               </template>
             </el-table-column>
-            <el-table-column :label="S.mapping.colStatus" width="96" align="center">
+            <el-table-column
+              :label="S.mapping.colStatus"
+              :width="IS_EN ? 120 : 100"
+              align="center"
+            >
               <template #default="{ row: m }">
-                <UChip
-                  :tone="
+                <span
+                  class="badge-soft"
+                  :class="
                     m.status === 'confirmed'
-                      ? 'success'
+                      ? 'badge-soft-success'
                       : m.status === 'proposed'
-                        ? 'warn'
-                        : 'neutral'
+                        ? 'badge-soft-warning'
+                        : ''
                   "
                 >
                   {{ statusLabel(m.status) }}
-                </UChip>
+                </span>
               </template>
             </el-table-column>
-            <!-- 操作列（若依同款）：蓝色文字链接一排横排，带「操作」表头、居中。
-                 全部直接可见——二版撤掉一版的实心按钮 + ⋯ 下拉（国内列表页的
-                 惯例是操作一眼看全，不藏）。待审批行：确认 / 拒绝 / 编辑 / 改版历史 -->
-            <el-table-column :label="S.mapping.colActions" width="230" align="center">
+            <!-- 操作列（若依同款）：文字链接一排横排、带「操作」表头、居中——国内的列表页
+                 惯例是操作一眼看全，不藏。待审批行：确认 / 拒绝 / 编辑 / 改版历史
+                 （四个链接一行放得下：中文 260、英文 320）。
+                 固定在右端（若依宽表同款）：再窄的屏上中间几列横向滚，「操作」始终在眼前。
+                 其余几列的最小宽度按 1366 宽（表格可用 1062px）收过：中文合计 928、英文 1008 -->
+            <el-table-column
+              :label="S.mapping.colActions"
+              :width="IS_EN ? 320 : 260"
+              align="center"
+              fixed="right"
+            >
               <template #default="{ row: m }">
-                <div v-if="canManage" class="flex items-center justify-center gap-4">
+                <template v-if="canManage">
                   <template v-if="m.status === 'proposed'">
-                    <button
-                      type="button"
-                      class="map-act"
+                    <el-button
+                      link
+                      type="primary"
                       :disabled="deciding.has(m.id) || picked.has(m.id)"
                       @click="decideOne(m, 'confirmed')"
                     >
                       {{ S.mapping.approve }}
-                    </button>
-                    <button
-                      type="button"
-                      class="map-act map-act--danger"
+                    </el-button>
+                    <el-button
+                      link
+                      type="danger"
                       :disabled="deciding.has(m.id) || picked.has(m.id)"
                       @click="decideOne(m, 'rejected')"
                     >
                       {{ S.mapping.reject }}
-                    </button>
+                    </el-button>
                   </template>
-                  <button
-                    type="button"
-                    class="map-act"
+                  <el-button
+                    link
+                    type="primary"
                     :disabled="editingId === m.id"
                     @click="openEdit(m)"
                   >
                     {{ S.mapping.edit }}
-                  </button>
-                  <button
-                    type="button"
-                    class="map-act"
+                  </el-button>
+                  <el-button
+                    link
+                    type="primary"
                     @click="historyId = historyId === m.id ? null : m.id"
                   >
                     {{ S.mapping.history }}
-                  </button>
-                </div>
+                  </el-button>
+                </template>
               </template>
             </el-table-column>
             <template #empty>
@@ -740,63 +681,139 @@ const hasMounted = computed(() => mountedList.value.length > 0);
               </div>
             </template>
           </el-table>
-          <UPager
+          <pagination
             :total="data.data.value?.total ?? 0"
-            :page-size="PAGE"
-            :page="page"
-            @page="(p: number) => (page = p)"
+            v-model:page="pageNo"
+            v-model:limit="pageSize"
           />
         </div>
       </div>
+
+      <!-- ======== 数据源：挂载 / 刷新结构 / 卸载 / 探查 ======== -->
+      <div v-else class="list-page gap-4">
+        <!-- 探查映射：挂了数据源才有的事，说明与动作在一起 -->
+        <div
+          v-if="hasMounted && canManage"
+          class="flex items-center gap-3 rounded-card border border-line bg-card px-4 py-3"
+        >
+          <p class="flex-1 text-sub text-ink-2">{{ S.mapping.exploreHint }}</p>
+          <el-button :disabled="exploring" @click="explore()">
+            {{ S.mapping.explore }}
+          </el-button>
+        </div>
+        <!-- 挂载 / 刷新结构 / 探查的回执（成了一件事报一件，见 script 的 notice / warning） -->
+        <p v-if="notice || warning" class="text-sub leading-normal">
+          <span v-if="notice" class="text-success">{{ notice }}</span>
+          <span v-if="warning" class="text-warning">{{ warning }}</span>
+        </p>
+
+        <!-- 表格卡（没有筛选条件，所以没有搜索卡）。工具行：挂载（挑一个已登记的连接）
+             + 登记新连接（部署级动作，管理员直达） -->
+        <div class="pagecont-bottom">
+          <div
+            v-if="(canManage && mountable.length > 0) || me.data.value?.is_admin"
+            class="mb8 flex flex-wrap items-center gap-2"
+          >
+            <template v-if="canManage && mountable.length > 0">
+              <el-select
+                v-model="mountPick"
+                filterable
+                style="width: 240px"
+                :placeholder="S.mapping.mount + '…'"
+              >
+                <el-option
+                  v-for="d in mountable"
+                  :key="d.id"
+                  :value="d.id"
+                  :label="d.name"
+                >
+                  <span class="flex flex-col">
+                    <span>{{ d.name }}</span>
+                    <span class="text-aux text-ink-2">{{ d.summary }}</span>
+                  </span>
+                </el-option>
+              </el-select>
+              <el-button
+                type="primary"
+                :disabled="!mountPick"
+                @click="mount(mountPick)"
+              >
+                {{ S.mapping.mount }}
+              </el-button>
+            </template>
+            <el-button
+              v-if="me.data.value?.is_admin"
+              @click="router.push('/config/datasources')"
+            >
+              <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
+              {{ S.mapping.newConn }}
+            </el-button>
+          </div>
+          <el-table
+            v-loading="mounted.isLoading.value"
+            :data="mountedList"
+            row-key="id"
+          >
+            <el-table-column
+              :label="S.settings.datasources.name"
+              prop="name"
+              min-width="220"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              :label="S.settings.datasources.engine"
+              prop="engine"
+              width="140"
+            >
+              <template #default="{ row }">
+                <span class="text-sub text-ink-2">{{ row.engine }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column
+              :label="S.settings.datasources.colConn"
+              prop="summary"
+              min-width="320"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <span class="font-mono text-sub text-ink-2">{{ row.summary }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="canManage"
+              :label="S.ui.actions"
+              align="center"
+              width="180"
+            >
+              <template #default="{ row }">
+                <el-button link type="primary" @click="sync(row.id)">
+                  {{ S.mapping.syncSchema }}
+                </el-button>
+                <el-button link type="danger" @click="unmount(row.id)">
+                  {{ S.mapping.unmount }}
+                </el-button>
+              </template>
+            </el-table-column>
+            <!-- 一条都没登记时告诉读者为什么是空的、该找谁（登记连接是部署级动作） -->
+            <template #empty>
+              {{
+                mountable.length === 0 &&
+                available.data.value &&
+                !me.data.value?.is_admin
+                  ? S.mapping.sourcesNoneAvailable
+                  : S.mapping.sourcesEmpty
+              }}
+            </template>
+          </el-table>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <style scoped lang="scss">
-/* ---------- 国内 B 端标准列表页（二版 2026-11-27，照若依原生列表）---------- */
-
-/* 搜索栏：el-form inline 一行排开；与下方表格隔 12px */
-.map-search-form {
-  margin-top: 16px;
-  margin-bottom: 4px;
-}
-.map-w-36 { width: 9rem; }
-.map-w-64 { width: 16rem; }
-
-/* 工具行：有批量动作时占一行并压底边线；没有时收成 0 高，不留空隙 */
-.map-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 4px 0;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--color-border);
-}
-.map-toolbar--empty {
-  min-height: 0;
-  padding: 0;
-  margin-bottom: 8px;
-  border-bottom: 0;
-}
-
-/* 账目说明 / 已拒绝提示：表格上方一行小字 */
-.map-run-note {
-  margin-bottom: 8px;
-  color: var(--color-ink-2);
-  font-size: 13px;
-  line-height: 20px;
-}
-
-/* 表格：表头走全局 ruoyi.scss 皮（var(--color-fill)），此处只管字号与行高 */
-:deep(.map-defs-table) {
-  font-size: 13px;
-}
-:deep(.map-defs-table td.el-table__cell) {
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
+/* 表格本身的皮（表头、行高、分隔线）走全局 .el-table 规则，与若依列表页、个人中心五页
+   同一副；这里只管这一页表格里独有的几种文字 */
 
 /* 概念名=蓝色可点（若依列表「名称即入口」惯例） */
 .map-link {
@@ -835,32 +852,5 @@ const hasMounted = computed(() => mountedList.value.length > 0);
   color: var(--color-ink-2);
   font-size: 12px;
   line-height: 18px;
-}
-
-/* 操作列：蓝色文字链接（若依同款）；拒绝走危险色。禁用降透明度 */
-.map-act {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-link);
-  font-size: 13px;
-  line-height: 20px;
-  cursor: pointer;
-}
-.map-act--danger {
-  /* 白卡上的小字用深字档（主色档对白 4.32:1 不达 theme.scss ≥4.5:1 契约，
-     与 danger plain 按钮同分档逻辑）；悬停回主色档作瞬态反馈 */
-  color: var(--color-danger-text);
-
-  &:hover:not(:disabled) {
-    color: var(--color-danger);
-  }
-}
-.map-act:hover:not(:disabled) {
-  text-decoration: underline;
-}
-.map-act:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
 }
 </style>

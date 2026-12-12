@@ -8,7 +8,10 @@
      2026-12-11 布局重排（用户走查：与整体风格不搭）：reskin-b4 的「居中限宽单列 +
      页头下 el-tabs」改成审查页同构的两栏——左栏分节导航卡、右栏选中节；成员 /
      活动两节照数据映射页的标准列表（搜索栏一行 + 通栏表格 + 文字链接操作列）。
-     script 只动 import 与一个纯展示 helper（actorName），四节接线不变。 -->
+     script 只动 import 与一个纯展示 helper（actorName），四节接线不变。
+     2026-12-12 成员 / 活动两节改成示例系统的列表骨架：搜索卡 + 表格卡（el-table +
+     分页条），定高撑满、表体在卡内滚——与若依原生列表页、个人中心五页、数据映射页
+     同一副。 -->
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -33,7 +36,6 @@ import { localDateTime } from "@/domain/ui";
 import { useKbScope } from "@/composables/useKbScope";
 import { useKbRole } from "@/composables/useKbRole";
 import { DangerConfirm } from "@/components/knowledge/dialog";
-import { UPager, Loading } from "@/components/knowledge/kit";
 
 type Section = "general" | "members" | "activity" | "danger";
 
@@ -193,8 +195,6 @@ function actorName(e: AuditEvent): string {
   );
 }
 
-const AUDIT_PAGE = 50;
-
 /* ---------- 成员（写面）：open 库没有 viewer 可授 ---------- */
 const KB_ROLES = [
   { value: "viewer", label: S.kbset.roles.viewer },
@@ -249,6 +249,20 @@ const shownMembers = computed(() =>
         m.email.toLowerCase().includes(memberQ.value)
     )
 );
+/* 分页条是列表页骨架自带的那一条：名单在客户端，按页切片。筛选一变回第一页 */
+const memberPage = ref(1);
+const memberPageSize = ref(10);
+const pagedMembers = computed(() =>
+  shownMembers.value.slice(
+    (memberPage.value - 1) * memberPageSize.value,
+    memberPage.value * memberPageSize.value
+  )
+);
+function resetMemberQuery() {
+  memberFilter.value = "";
+  memberRoleFilter.value = "all";
+  memberPage.value = 1;
+}
 
 async function setMember(userId: string, role: string) {
   try {
@@ -275,6 +289,24 @@ const auditAction = ref("");
 const auditSince = ref("");
 const auditUntil = ref("");
 const auditPage = ref(0);
+/* 分页条是列表页骨架自带的那一条：服务端分页，页长跟着分页条走（10 / 20 / 30 / 50）。
+   auditPage 仍是 0 基（算 offset 用），auditPageNo 是给分页条的 1 基页码 */
+const auditPageSize = ref(10);
+const auditPageNo = computed({
+  get: () => auditPage.value + 1,
+  set: (v: number) => (auditPage.value = v - 1)
+});
+/** 起止日期给日期范围选择器（[起, 止]，YYYY-MM-DD；清空是 null） */
+const auditRange = computed({
+  get: () =>
+    auditSince.value && auditUntil.value
+      ? [auditSince.value, auditUntil.value]
+      : [],
+  set: (v: string[] | null) => {
+    auditSince.value = v?.[0] ?? "";
+    auditUntil.value = v?.[1] ?? "";
+  }
+});
 const audit = useQuery({
   queryKey: computed(() => [
     "kbAudit",
@@ -282,27 +314,31 @@ const audit = useQuery({
     auditAction.value,
     auditSince.value,
     auditUntil.value,
-    auditPage.value
+    auditPage.value,
+    auditPageSize.value
   ]),
   queryFn: () =>
     kbAudit(kbId.value, {
       action: auditAction.value || undefined,
       since: auditSince.value || undefined,
       until: auditUntil.value || undefined,
-      limit: AUDIT_PAGE,
-      offset: auditPage.value * AUDIT_PAGE
+      limit: auditPageSize.value,
+      offset: auditPage.value * auditPageSize.value
     }),
   enabled: computed(() => !!kbId.value && section.value === "activity"),
   placeholderData: (prev: unknown) => prev as never
 });
 const auditEvents = computed(() => audit.data.value?.events ?? []);
 const auditTotal = computed(() => audit.data.value?.total ?? 0);
-const auditFiltered = computed(
-  () => !!(auditAction.value || auditSince.value || auditUntil.value)
-);
 function resetAudit(fn: () => void) {
   fn();
   auditPage.value = 0;
+}
+/** 搜索栏「重置」（若依列表页同款）：动作回全部、清起止日期 */
+function resetAuditQuery() {
+  auditAction.value = "";
+  auditSince.value = "";
+  auditUntil.value = "";
 }
 </script>
 
@@ -313,9 +349,13 @@ function resetAudit(fn: () => void) {
          仍是分节的唯一事实源——四节内容、成员/台账查询的 enabled 闸、弹窗接线
          原样（每张卡一个保存的语义不变）。注意：本注释必须留在根 div 内——dev
          模式根级注释是真实节点，会让组件根变 Fragment，AppMain 的
-         <Transition mode="out-in"> 离场卡死后吞掉 enter，渲染空白主区。 -->
-    <div>
-      <div class="flex items-start gap-[15px]">
+         <Transition mode="out-in"> 离场卡死后吞掉 enter，渲染空白主区。
+         2026-12-12 成员 / 活动两节改成示例系统的列表骨架（与若依原生列表页、个人中心
+         五页同款）：搜索卡（.pagecont-top）+ 表格卡（.pagecont-bottom：el-table + 分页条）。
+         右栏因此定高（h-full）：表格卡吃掉余下高度、表体在卡内滚（.list-page，见
+         theme.scss）；常规 / 危险操作两节内容超长时照旧整页滚动。 -->
+    <div class="h-full">
+      <div class="flex h-full items-start gap-[15px]">
         <!-- 左：分节导航卡（审查页队列导航同款：选中行浅底 + 主色字）。库名不在
              这里重复——左下角库切换器常驻显示当前库名（审查/映射页同口径）。
              danger 节默认库不出现（sections computed 原样） -->
@@ -348,8 +388,9 @@ function resetAudit(fn: () => void) {
           </nav>
         </div>
 
-        <!-- 右：选中节 = 节标题行（+ 说明 / 本节唯一主行动）+ 卡，审查页右栏同位 -->
-        <div class="min-w-0 flex-1">
+        <!-- 右：选中节 = 节标题行（+ 说明 / 本节唯一主行动）+ 卡，审查页右栏同位。
+             定高的纵向弹性层：成员 / 活动两节的 .list-page 吃掉余下高度 -->
+        <div class="flex h-full min-h-0 min-w-0 flex-1 flex-col">
           <!-- ======== General：一张卡是一个保存单位 ======== -->
           <template v-if="section === 'general'">
             <div class="mb-4">
@@ -633,10 +674,10 @@ function resetAudit(fn: () => void) {
             </div>
           </template>
 
-          <!-- ======== Members（写面） ======== -->
+          <!-- ======== Members（写面）：搜索卡 + 表格卡 ======== -->
           <template v-if="section === 'members'">
             <!-- 节标题 + 说明；右侧动作区是本节唯一的主行动（页头同位） -->
-            <div class="mb-4 flex items-start justify-between gap-4">
+            <div class="mb-4 flex shrink-0 items-start justify-between gap-4">
               <div class="min-w-0">
                 <h2 class="text-card-title font-semibold text-ink">
                   {{ S.kbset.members }}
@@ -654,56 +695,28 @@ function resetAudit(fn: () => void) {
                 {{ S.kbset.addMemberTitle }}
               </el-button>
             </div>
-            <!-- 筛选行与表格收进同一张卡（数据映射页同款的标准列表）。筛选即时
-                 生效，所以没有查询 / 重置 -->
-            <div class="card">
-              <div class="flex flex-wrap items-center gap-2">
-                <el-input
-                  v-model="memberFilter"
-                  :placeholder="S.settings.searchUsers"
-                  style="width: 16rem"
-                  clearable
-                />
-                <el-select v-model="memberRoleFilter" style="width: 8rem">
-                  <el-option value="all" :label="S.members.filterAllRoles" />
-                  <el-option
-                    v-for="r in rolesFor(isOpenKb)"
-                    :key="r.value"
-                    :value="r.value"
-                    :label="r.label"
-                  />
-                </el-select>
-              </div>
-              <Loading v-if="members.isLoading.value" />
-              <el-table
-                v-else
-                :data="shownMembers"
-                row-key="user_id"
-                class="kbset-table mt-3"
-              >
-                <el-table-column :label="S.members.userLabel" min-width="280">
-                  <template #default="{ row: m }">
-                    <div class="text-ink">{{ m.display_name }}</div>
-                    <div class="text-sub text-ink-2">{{ m.email }}</div>
-                  </template>
-                </el-table-column>
-                <!-- 角色与操作定宽收在右端：名单按「左边是谁、右边是什么角色 + 动作」扫读，
-                     通栏的余量全给身份列 -->
-                <el-table-column :label="S.members.roleLabel" width="200">
-                  <template #default="{ row: m }">
-                    <!-- 静态文字，点一下才变成下拉：一列下拉框会把只读名单看成待填的表 -->
+
+            <div class="list-page">
+              <!-- 搜索卡：用户 / 角色。筛选即时生效，「搜索」点了等于再筛一次，「重置」
+                   回到全部角色、无关键词、第一页 -->
+              <div class="pagecont-top">
+                <el-form :inline="true" label-width="68px" @submit.prevent>
+                  <el-form-item :label="S.members.userLabel">
+                    <el-input
+                      v-model="memberFilter"
+                      :placeholder="S.settings.searchUsers"
+                      clearable
+                      style="width: 240px"
+                      @input="memberPage = 1"
+                    />
+                  </el-form-item>
+                  <el-form-item :label="S.members.roleLabel">
                     <el-select
-                      v-if="editingRole === m.user_id"
-                      size="small"
-                      style="width: 7rem"
-                      :model-value="m.role"
-                      @change="
-                        (r: string) => {
-                          editingRole = null;
-                          if (r !== m.role) setMember(m.user_id, r);
-                        }
-                      "
+                      v-model="memberRoleFilter"
+                      style="width: 240px"
+                      @change="memberPage = 1"
                     >
+                      <el-option value="all" :label="S.members.filterAllRoles" />
                       <el-option
                         v-for="r in rolesFor(isOpenKb)"
                         :key="r.value"
@@ -711,152 +724,211 @@ function resetAudit(fn: () => void) {
                         :label="r.label"
                       />
                     </el-select>
-                    <button
-                      v-else
-                      type="button"
-                      class="link-inline"
-                      @click="editingRole = m.user_id"
+                  </el-form-item>
+                  <el-form-item>
+                    <el-button
+                      type="primary"
+                      icon="Search"
+                      @click="memberPage = 1"
                     >
+                      {{ S.ui.search }}
+                    </el-button>
+                    <el-button icon="Refresh" @click="resetMemberQuery">
+                      {{ S.ui.reset }}
+                    </el-button>
+                  </el-form-item>
+                </el-form>
+              </div>
+
+              <!-- 表格卡。角色与操作定宽收在右端：名单按「左边是谁、右边是什么角色 +
+                   动作」扫读，通栏的余量全给身份列 -->
+              <div class="pagecont-bottom">
+                <el-table
+                  v-loading="members.isLoading.value"
+                  :data="pagedMembers"
+                  row-key="user_id"
+                >
+                  <el-table-column :label="S.members.userLabel" min-width="280">
+                    <template #default="{ row: m }">
+                      <div class="text-ink">{{ m.display_name }}</div>
+                      <div class="text-sub text-ink-2">{{ m.email }}</div>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="S.members.roleLabel" width="200">
+                    <template #default="{ row: m }">
+                      <!-- 静态文字，点一下才变成下拉：一列下拉框会把只读名单看成待填的表 -->
+                      <el-select
+                        v-if="editingRole === m.user_id"
+                        size="small"
+                        style="width: 7rem"
+                        :model-value="m.role"
+                        @change="
+                          (r: string) => {
+                            editingRole = null;
+                            if (r !== m.role) setMember(m.user_id, r);
+                          }
+                        "
+                      >
+                        <el-option
+                          v-for="r in rolesFor(isOpenKb)"
+                          :key="r.value"
+                          :value="r.value"
+                          :label="r.label"
+                        />
+                      </el-select>
+                      <el-button
+                        v-else
+                        link
+                        type="primary"
+                        @click="editingRole = m.user_id"
+                      >
+                        {{
+                          S.kbset.roles[
+                            m.role as keyof typeof S.kbset.roles
+                          ] ?? m.role
+                        }}
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                  <!-- 操作列：文字链接；移除走危险字色 -->
+                  <el-table-column :label="S.ui.actions" width="120" align="center">
+                    <template #default="{ row: m }">
+                      <el-button
+                        link
+                        type="danger"
+                        @click="removeMember(m.user_id)"
+                      >
+                        {{ S.kbset.remove }}
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                  <!-- 一个人都没有，与「筛没了」是两回事 -->
+                  <template #empty>
+                    <div class="py-8 text-body text-ink-2">
                       {{
-                        S.kbset.roles[m.role as keyof typeof S.kbset.roles] ??
-                        m.role
+                        listed.length === 0
+                          ? isOpenKb
+                            ? S.kbset.noWriters
+                            : S.kbset.noMembers
+                          : S.ui.noMatches
                       }}
-                    </button>
+                    </div>
                   </template>
-                </el-table-column>
-                <!-- 操作列：文字链接；移除走危险字色（若依列表 / 数据映射页同款） -->
-                <el-table-column :label="S.ui.actions" width="100" align="center">
-                  <template #default="{ row: m }">
-                    <button
-                      type="button"
-                      class="link-inline is-danger"
-                      @click="removeMember(m.user_id)"
-                    >
-                      {{ S.kbset.remove }}
-                    </button>
-                  </template>
-                </el-table-column>
-                <!-- 一个人都没有，与「筛没了」是两回事 -->
-                <template #empty>
-                  <div class="py-8 text-body text-ink-2">
-                    {{
-                      listed.length === 0
-                        ? isOpenKb
-                          ? S.kbset.noWriters
-                          : S.kbset.noMembers
-                        : S.ui.noMatches
-                    }}
-                  </div>
-                </template>
-              </el-table>
+                </el-table>
+                <pagination
+                  v-show="shownMembers.length > 0"
+                  :total="shownMembers.length"
+                  v-model:page="memberPage"
+                  v-model:limit="memberPageSize"
+                />
+              </div>
             </div>
           </template>
 
-          <!-- ======== Activity（审计台账）：筛选行 + 通栏表格（时间 / 操作人 / 动作 / 对象） ======== -->
+          <!-- ======== Activity（审计台账）：搜索卡 + 表格卡（时间 / 操作人 / 动作 / 对象） ======== -->
           <template v-if="section === 'activity'">
-            <div class="mb-4">
+            <div class="mb-4 shrink-0">
               <h2 class="text-card-title font-semibold text-ink">
                 {{ S.kbset.activity }}
               </h2>
               <p class="mt-1 text-sub text-ink-2">{{ S.kbset.activityHint }}</p>
             </div>
-            <div class="card">
-              <!-- 筛选按真实查法来：动作 + 起止日期 -->
-              <div class="flex flex-wrap items-center gap-2">
-                <!-- 空值 = 全部动作。空串在 el-select 里不显示选项文案，
-                     所以把「全部动作」同时当占位符 -->
-                <el-select
-                  v-model="auditAction"
-                  style="width: 12rem"
-                  :placeholder="S.kbset.auditAllActions"
-                  @change="resetAudit(() => {})"
-                >
-                  <el-option value="" :label="S.kbset.auditAllActions" />
-                  <el-option
-                    v-for="a in audit.data.value?.actions ?? []"
-                    :key="a"
-                    :value="a"
-                    :label="a"
-                  />
-                </el-select>
-                <el-input
-                  v-model="auditSince"
-                  type="date"
-                  style="width: 10rem"
-                  :title="S.kbset.auditSince"
-                  @change="resetAudit(() => {})"
-                />
-                <span class="text-sub text-ink-2">→</span>
-                <el-input
-                  v-model="auditUntil"
-                  type="date"
-                  style="width: 10rem"
-                  :title="S.kbset.auditUntil"
-                  @change="resetAudit(() => {})"
-                />
-                <el-button
-                  v-if="auditFiltered"
-                  @click="
-                    resetAudit(() => {
-                      auditAction = '';
-                      auditSince = '';
-                      auditUntil = '';
-                    })
-                  "
-                >
-                  {{ S.kbset.auditClear }}
-                </el-button>
-                <span class="ml-auto text-sub tabular-nums text-ink-2">
-                  {{ S.kbset.auditTotal(auditTotal) }}
-                </span>
+            <div class="list-page">
+              <!-- 搜索卡：筛选按真实查法来——动作 + 起止日期（范围选择器，若依列表页同款） -->
+              <div class="pagecont-top">
+                <el-form :inline="true" label-width="68px" @submit.prevent>
+                  <!-- 空值 = 全部动作。空串在 el-select 里不显示选项文案，所以把「全部
+                       动作」同时当占位符 -->
+                  <el-form-item :label="S.kbset.auditColAction">
+                    <el-select
+                      v-model="auditAction"
+                      style="width: 240px"
+                      :placeholder="S.kbset.auditAllActions"
+                      @change="resetAudit(() => {})"
+                    >
+                      <el-option value="" :label="S.kbset.auditAllActions" />
+                      <el-option
+                        v-for="a in audit.data.value?.actions ?? []"
+                        :key="a"
+                        :value="a"
+                        :label="a"
+                      />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item :label="S.kbset.auditColTime">
+                    <el-date-picker
+                      v-model="auditRange"
+                      type="daterange"
+                      value-format="YYYY-MM-DD"
+                      range-separator="-"
+                      :start-placeholder="S.kbset.auditSince"
+                      :end-placeholder="S.kbset.auditUntil"
+                      style="width: 240px"
+                      @change="resetAudit(() => {})"
+                    />
+                  </el-form-item>
+                  <el-form-item>
+                    <el-button
+                      type="primary"
+                      icon="Search"
+                      @click="resetAudit(() => {})"
+                    >
+                      {{ S.ui.search }}
+                    </el-button>
+                    <el-button icon="Refresh" @click="resetAudit(resetAuditQuery)">
+                      {{ S.ui.reset }}
+                    </el-button>
+                  </el-form-item>
+                </el-form>
               </div>
-              <Loading v-if="audit.isLoading.value" />
-              <el-table
-                v-else
-                :data="auditEvents"
-                row-key="id"
-                class="kbset-table mt-3"
-              >
-                <el-table-column :label="S.kbset.auditColTime" width="160">
-                  <template #default="{ row: e }">
-                    <span class="tabular-nums">
-                      {{ localDateTime(e.created_at) }}
-                    </span>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="S.kbset.auditColActor" min-width="120">
-                  <template #default="{ row: e }">{{ actorName(e) }}</template>
-                </el-table-column>
-                <el-table-column :label="S.kbset.auditColAction" min-width="180">
-                  <template #default="{ row: e }">
-                    {{
-                      S.kbset.auditActions[
-                        e.action as keyof typeof S.kbset.auditActions
-                      ] ?? e.action
-                    }}
-                  </template>
-                </el-table-column>
-                <el-table-column
-                  :label="S.kbset.auditColTarget"
-                  min-width="160"
-                  show-overflow-tooltip
+
+              <!-- 表格卡 -->
+              <div class="pagecont-bottom">
+                <el-table
+                  v-loading="audit.isLoading.value"
+                  :data="auditEvents"
+                  row-key="id"
                 >
-                  <template #default="{ row: e }">
-                    {{ auditDetailName(e) }}
+                  <el-table-column :label="S.kbset.auditColTime" width="180" align="center">
+                    <template #default="{ row: e }">
+                      <span class="tabular-nums">
+                        {{ localDateTime(e.created_at) }}
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="S.kbset.auditColActor" min-width="140">
+                    <template #default="{ row: e }">{{ actorName(e) }}</template>
+                  </el-table-column>
+                  <el-table-column :label="S.kbset.auditColAction" min-width="200">
+                    <template #default="{ row: e }">
+                      {{
+                        S.kbset.auditActions[
+                          e.action as keyof typeof S.kbset.auditActions
+                        ] ?? e.action
+                      }}
+                    </template>
+                  </el-table-column>
+                  <el-table-column
+                    :label="S.kbset.auditColTarget"
+                    min-width="240"
+                    show-overflow-tooltip
+                  >
+                    <template #default="{ row: e }">
+                      {{ auditDetailName(e) }}
+                    </template>
+                  </el-table-column>
+                  <template #empty>
+                    <div class="py-8 text-body text-ink-2">
+                      {{ S.kbset.activityEmpty }}
+                    </div>
                   </template>
-                </el-table-column>
-                <template #empty>
-                  <div class="py-8 text-body text-ink-2">
-                    {{ S.kbset.activityEmpty }}
-                  </div>
-                </template>
-              </el-table>
-              <UPager
-                :total="auditTotal"
-                :page-size="AUDIT_PAGE"
-                :page="auditPage"
-                @page="(p: number) => (auditPage = p)"
-              />
+                </el-table>
+                <pagination
+                  :total="auditTotal"
+                  v-model:page="auditPageNo"
+                  v-model:limit="auditPageSize"
+                />
+              </div>
             </div>
           </template>
 
@@ -973,15 +1045,3 @@ function resetAudit(fn: () => void) {
     />
   </div>
 </template>
-
-<style scoped lang="scss">
-/* 表格：表头走全局 ruoyi.scss 皮（var(--color-fill)），此处只管字号与行高
-   （数据映射页 .map-defs-table 同款） */
-:deep(.kbset-table) {
-  font-size: 13px;
-}
-:deep(.kbset-table td.el-table__cell) {
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-</style>

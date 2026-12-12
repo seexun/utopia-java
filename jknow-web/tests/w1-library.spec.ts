@@ -10,6 +10,7 @@ import ElementPlus from "element-plus";
 import { queryClient } from "@/store/knowledge/query";
 import { store as globalPinia } from "@/store/knowledge";
 import Library from "@/views/jknow/knowledge/library/index.vue";
+import Pagination from "@/components/Pagination/index.vue";
 import { S } from "@/i18n";
 
 const { documentsMock, sourcesMock, dropsMock } = vi.hoisted(() => ({
@@ -73,7 +74,9 @@ async function mountLibrary(path = "/kb/kb1/library") {
   await router.isReady();
   mounted = mount(Library, {
     global: {
-      plugins: [ElementPlus, globalPinia, router, [VueQueryPlugin, { queryClient }]]
+      plugins: [ElementPlus, globalPinia, router, [VueQueryPlugin, { queryClient }]],
+      // 分页条 <pagination> 在 main.ts 里全局注册（与若依列表页同一个组件），这里照注册
+      components: { Pagination }
     },
     attachTo: el
   });
@@ -112,9 +115,10 @@ describe("Library 页数据层：服务端筛选与分页", () => {
   it("默认 All documents：不带 source/state，按页取第一页", async () => {
     await mountLibrary();
     await flushPromises();
+    // 页长 10：分页条（10 / 20 / 30 / 50）的缺省档，与若依列表页同一个组件
     expect(documentsMock).toHaveBeenCalledWith(
       "kb1",
-      expect.objectContaining({ limit: 15, offset: 0 })
+      expect.objectContaining({ limit: 10, offset: 0 })
     );
     const arg = documentsMock.mock.calls[0][1];
     expect(arg.source).toBeUndefined();
@@ -155,13 +159,8 @@ describe("Library 页数据层：服务端筛选与分页", () => {
     const w = await mountLibrary();
     await flushPromises();
     documentsMock.mockClear();
-    // 输入过滤词（el-input：真实 input 在 .el-input__wrapper 里）
-    let input = w.find(".library-filter input");
-    if (!input.exists()) {
-      // eslint-disable-next-line no-console
-      console.log("LIB-HTML:", w.html().slice(0, 1500));
-    }
-    if (!input.exists()) input = w.find("input");
+    // 输入过滤词（搜索卡「文件」那一格；el-input 的真实 input 在 .el-input 里）
+    const input = w.find(".pagecont-top .el-input input");
     expect(input.exists()).toBe(true);
     await input.setValue("hoshino");
     await flushPromises();
@@ -173,7 +172,7 @@ describe("Library 页数据层：服务端筛选与分页", () => {
     void graphCalls;
     // 换页码 → offset 推进（造出 40 篇让翻页器出现）
     documentsMock.mockResolvedValue({
-      docs: Array.from({ length: 15 }, (_, i) => doc({ id: `d${i}` })),
+      docs: Array.from({ length: 10 }, (_, i) => doc({ id: `d${i}` })),
       total: 40,
       ready: 40,
       done: 40,
@@ -184,15 +183,15 @@ describe("Library 页数据层：服务端筛选与分页", () => {
     // mock 换返回值不会自己触发重取：失效这一族查询再 flush
     await queryClient.invalidateQueries({ queryKey: ["documents"] });
     await flushPromises();
-    const pager = w.findAll(".mt-3");
-    expect(pager.length).toBeGreaterThan(0);
-    const btns = pager[pager.length - 1].findAll("button");
+    // 分页条「下一页」
+    const next = w.find(".pagination-container .btn-next");
+    expect(next.exists()).toBe(true);
     documentsMock.mockClear();
-    await btns[btns.length - 1].trigger("click");
+    await next.trigger("click");
     await flushPromises();
     expect(documentsMock).toHaveBeenLastCalledWith(
       "kb1",
-      expect.objectContaining({ offset: 15 })
+      expect.objectContaining({ offset: 10 })
     );
     // 再改过滤词：回第一页
     documentsMock.mockClear();
