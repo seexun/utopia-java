@@ -914,10 +914,13 @@ INSERT INTO concept_mapping_revisions (id, mapping_id, before, changed_by, chang
      (SELECT utopia_uuid FROM sys_user WHERE user_id = 1), '2026-11-12T11:00:01+08:00');
 
 -- ----------------------------------------------------------------------------
--- 13. 来源轨（api 推送封印 + rss）与告警
+-- 13. 来源轨（api 推送 + rss）与告警
 -- ----------------------------------------------------------------------------
 -- 行业动态接真实订阅（量子位：AI 产业动态，一次 10 条、每条只有摘要）。只检索不抽取——
 -- 演示图谱是精雕的闭环故事，外部文章进文库可搜，但不往图谱里灌实体
+-- 推送令牌按**明文**写：封印要用的钥匙每个部署都不一样，脚本里造不出能开封的密文
+-- （曾手写一段 enc:v1: 假密文——不是合法 Base64，看令牌 / 同步 / 推送鉴权全废）。
+-- 明文读得出来、推得进来；启动时的凭据补封会在下一次启动把它封成密文
 INSERT INTO sources
     (id, kb_id, kind, name, config, sync_interval_minutes, last_sync_at,
      last_sync_status, last_sync_error, last_sync_added, icon, ingest_token,
@@ -925,7 +928,7 @@ INSERT INTO sources
     ('0190d3e0-0000-7d5a-8000-0000000000f0', '0190d3e0-0000-7d5a-8000-000000000001',
      'api', '产线质量直推通道', '{}'::jsonb, NULL,
      '2026-11-14T07:30:00+08:00', 'ok', NULL, 3, 'api',
-     'enc:v1:K9dJm2pQ7xV4tR8wZc1bN6yHf3sL0aE5uG2iO8pT4rY7wB1xC5vM2nK6jH4fD9gS3qL0aZ8eU5tR2wY6x',
+     'utp_demo_quality_push',
      '2026-11-08T11:00:00+08:00'),
     ('0190d3e0-0000-7d5a-8000-0000000000f1', '0190d3e0-0000-7d5a-8000-000000000001',
      'rss', '行业动态 RSS', '{"feed_url": "https://www.qbitai.com/feed", "extract": false}'::jsonb,
