@@ -29,6 +29,14 @@
           <size-select id="size-select" class="right-menu-item hover-effect" />
         </el-tooltip>
 
+        <!-- 知识域告警铃（跨库未读角标 + 分组已读），在公告铃左边：
+             公告是若依的「通知公告」，这颗是摄入/模型/同步的故障告警 -->
+        <el-tooltip content="告警" effect="dark" placement="bottom">
+          <div id="alert-bell" class="right-menu-item hover-effect alert-bell-item">
+            <alert-bell />
+          </div>
+        </el-tooltip>
+
         <el-tooltip content="消息通知" effect="dark" placement="bottom">
           <header-notice id="header-notice" class="right-menu-item hover-effect" />
         </el-tooltip>
@@ -80,6 +88,8 @@ import Hamburger from '@/components/Hamburger/index.vue'
 import Screenfull from '@/components/Screenfull/index.vue'
 import SizeSelect from '@/components/SizeSelect/index.vue'
 import HeaderSearch from '@/components/HeaderSearch/index.vue'
+// 知识域告警铃（审查 CH4：组件此前全仓无人引用，未读告警在界面上无处可看）
+import AlertBell from '@/components/knowledge/alert-bell/index.vue'
 import { initialsOf } from '@/utils/initials'
 import useAppStore from '@/store/modules/app'
 import useUserStore from '@/store/modules/user'
@@ -273,11 +283,18 @@ async function toggleTheme(event?: MouseEvent): Promise<void> {
 
         svg {
           transition: transform 0.3s;
-          
+
           &:hover {
             transform: scale(1.15);
           }
         }
+      }
+
+      // 告警铃：触发器自带 32px 方形热区（utopia.scss .alert-bell-trigger），
+      // flex 居中放进 54px 高的顶栏（与主题开关同款处理）
+      &.alert-bell-item {
+        display: flex;
+        align-items: center;
       }
     }
 

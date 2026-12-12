@@ -3,7 +3,8 @@
 // 测出洞 → 同任务修；无洞 → 测试即交付。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const { subscribeEvents, RECONNECT_MS, HIDDEN_RELEASE_MS } = await import("@/domain/eventStream");
+const { subscribeEvents, RECONNECT_MS, HIDDEN_RELEASE_MS, EMPTY_STREAM_MAX_MS } =
+  await import("@/domain/eventStream");
 
 vi.mock("@/domain/api", () => ({ bearerHeaders: () => ({ Authorization: "Bearer t" }) }));
 
@@ -80,5 +81,62 @@ describe("subscribeEvents 竞态窗口", () => {
     document.dispatchEvent(new Event("visibilitychange"));  // 立刻再触发
     await settle();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("秒断空流按 2 的幂退避重连（占位事件流不把角标补刷跑成轮询洪水）", async () => {
+    // 前三条连接「200 即干净收场、一帧未见」——alerts/events 占位空流的形状
+    fetchMock.mockImplementation(async () => {
+      const s = fakeStream();
+      streams.push(s);
+      if (streams.length <= 3) s.drop();
+      return s.res as unknown as Response;
+    });
+    subscribeEvents("/sse", {}, () => {});
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // 第 1 条空流断 → 3s；第 2 条 → 6s；第 3 条 → 12s
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS - 1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // 第 3 条空流断 → 12s
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS * 3);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    // 第 4 条连上后吐了一帧再断：活流——退避归位，回到 3s
+    streams[3].push("event: tick\ndata: {}\n\n");
+    streams[3].drop();
+    await settle();
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS - 1);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it("空流退避封顶：连续空流最长 2 分钟一探，不无限翻倍", async () => {
+    fetchMock.mockImplementation(async () => {
+      const s = fakeStream();
+      streams.push(s);
+      s.drop(); // 每一条都是秒断空流
+      return s.res as unknown as Response;
+    });
+    subscribeEvents("/sse", {}, () => {});
+    await settle(); // 第 1 条（3s 后重试）
+    // 穿过 6s/12s/24s/48s/96s 五档
+    await vi.advanceTimersByTimeAsync(2 * RECONNECT_MS); // 2
+    await vi.advanceTimersByTimeAsync(3 * RECONNECT_MS); // 3
+    await vi.advanceTimersByTimeAsync(5 * RECONNECT_MS); // 4
+    await vi.advanceTimersByTimeAsync(RECONNECT_MS * 10); // 5
+    await vi.advanceTimersByTimeAsync(EMPTY_STREAM_MAX_MS); // 6
+    const n = fetchMock.mock.calls.length;
+    expect(n).toBeGreaterThanOrEqual(6);
+    // 第 7 次重试封在 120s：再推进不到一个封顶间隔不会来第 8 次
+    await vi.advanceTimersByTimeAsync(EMPTY_STREAM_MAX_MS - 1);
+    expect(fetchMock.mock.calls.length).toBe(n + 1);
   });
 });

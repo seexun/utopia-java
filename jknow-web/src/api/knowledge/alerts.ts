@@ -27,7 +27,9 @@ export const requeueJobs = (
     { method: "post", data: body }
   );
 
-/** 把一组（同库同类同一窗口）一起标已读：earliest_at 圈定窗口，原样发回 */
+/** 把一组（同库同类同一窗口）一起标已读：earliest_at 圈定窗口，原样发回。
+ *  quiet：已读是写接口，只读账号（演示访客）点了会被 403 拒——不弹全局错误，
+ *  由铃铛安静消化 */
 export const alertReadGroup = (g: {
   kb_id: string | null;
   kind: string;
@@ -36,8 +38,12 @@ export const alertReadGroup = (g: {
 }) =>
   http.request<{ marked: number }>("/v1/alerts/read-group", {
     method: "post",
-    data: g
+    data: g,
+    quiet: true
   });
 
 export const alertsReadAll = () =>
-  http.request<{ ok: boolean }>("/v1/alerts/read-all", { method: "post" });
+  http.request<{ ok: boolean }>("/v1/alerts/read-all", {
+    method: "post",
+    quiet: true
+  });

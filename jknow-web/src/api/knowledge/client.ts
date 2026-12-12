@@ -206,7 +206,10 @@ export class PureHttp {
         const skipGlobal401 =
           (error.config as PureHttpRequestConfig | undefined)?.skipGlobal401 ===
           true;
-        if (!skipGlobal401) this.handleGlobalFailure(status, text);
+        // 静默请求（quiet）的拒绝由调用方消化，不弹全局提示
+        const quiet =
+          (error.config as PureHttpRequestConfig | undefined)?.quiet === true;
+        if (!skipGlobal401) this.handleGlobalFailure(status, text, quiet);
         return Promise.reject(new ApiError(status, text, code));
       }
     );
@@ -226,8 +229,14 @@ export class PureHttp {
    *  - 403 无权限：toast 提示但不跳转；
    *  - 422 契约校验拒绝：后端 error 键文案直显（toast）；
    *  - 5xx：兜底文案 toast。
-   *  请求仍以 reject 抛 ApiError，页面可再做内联处理（双份提示由页面自行取舍）。 */
-  private handleGlobalFailure(status: number, text: string): void {
+   *  请求仍以 reject 抛 ApiError，页面可再做内联处理（双份提示由页面自行取舍）。
+   *  quiet 请求豁免 403/422/5xx 的 toast（401 的会话处置不受影响）：告警铃的
+   *  标已读用——只读演示账号点了被拒，界面安静，不该弹一句红字。 */
+  private handleGlobalFailure(
+    status: number,
+    text: string,
+    quiet = false
+  ): void {
     if (status === 401) {
       if (PureHttp.redirecting401) return;
       const route = PureHttp.currentRoute();
@@ -248,6 +257,7 @@ export class PureHttp {
       navigation.to(`/login?redirect=${encodeURIComponent(route)}`);
       return;
     }
+    if (quiet) return;
     if (status === 403 || status === 422) {
       // 文案在收口点已按 code 查过 err 表（refusalMessage）
       message(text, { type: "error" });

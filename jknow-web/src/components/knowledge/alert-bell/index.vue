@@ -105,11 +105,16 @@ const read = useMutation({
       to: g.latest_at
     }),
   onSuccess: () =>
-    queryClient.invalidateQueries({ queryKey: ["alerts"] })
+    queryClient.invalidateQueries({ queryKey: ["alerts"] }),
+  // 被拒（403——只读账号没有 settings:edit）就安静放下：行保持未读，不弹错。
+  // 对看的人这颗铃铛是纯只读的；请求带 quiet，全局提示也已豁免
+  onError: () => {}
 });
 const readAll = useMutation({
   mutationFn: () => alertsReadAll(),
-  onSuccess: () => queryClient.invalidateQueries({ queryKey: ["alerts"] })
+  onSuccess: () => queryClient.invalidateQueries({ queryKey: ["alerts"] }),
+  // 同 read：只读账号点「全部已读」被拒，安静放下
+  onError: () => {}
 });
 // 时间窗从这组最早那次故障起——之前失败的不是这次的事（旧仓注释原话）
 const requeue = useMutation({

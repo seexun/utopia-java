@@ -24,8 +24,14 @@ import { bearerHeaders } from "./api";
 export const HIDDEN_RELEASE_MS = 30_000;
 
 /** 断线后多久重连：EventSource 的浏览器默认量级（后端心跳 15s、不发 retry: 字段；
- *  规范的 `retry:` 帧可改写下一次退避——与 EventSource 同语义） */
+ *  规范的 `retry:` 帧可改写——与 EventSource 同语义） */
 export const RECONNECT_MS = 3_000;
+
+/** 空流退避顶：开了就断、一帧没见过的流（/alerts/events 在实播前是占位空流）
+ *  不配按 3s 一锤无限重连——重连一次就补刷一次角标，那是把轮询做成洪水。
+ *  连续空流按 2 的幂退到这个顶（量级与角标自带的 120s 轮询兜底看齐）；
+ *  只要吐过一帧就回到正常重连节奏 */
+export const EMPTY_STREAM_MAX_MS = 120_000;
 
 export function subscribeEvents(
   url: string,
@@ -39,6 +45,10 @@ export function subscribeEvents(
   let missed = false;
   let disposed = false;
   let release: ReturnType<typeof setTimeout> | null = null;
+  // 这条连接吐过帧没有（心跳注释也算——那证明流是活的）；连同「连续几条连接
+  // 一帧未见」一起，喂给下面的空流退避
+  let sawFrame = false;
+  let emptyStreak = 0;
 
   // 卸载之后迟到的帧一律不作数：旧连接的事件不能再去失效新页面的查询
   const dispatch = (type: string) => {
@@ -51,6 +61,11 @@ export function subscribeEvents(
     if (disposed || controller) return;
     const current = new AbortController();
     controller = current;
+    sawFrame = false; // 每条连接单独看：上一条吐过帧不代表这一条不是空流
+    // 连接生命周期里有没有走过「响应就绪」：网络错（没连上/中途断）不是空流，
+    // 是断线——照常节奏重连，不进下面的空流退避
+    let opened = false;
+    let errored = false;
     try {
       // Bearer 头与 api.ts 全站 fetch 直连同源（bearerHeaders 未登录不带——同旧内联三元）
       const res = await fetch(url, {
@@ -60,6 +75,7 @@ export function subscribeEvents(
       });
       if (current.signal.aborted) return;
       if (!res.ok || !res.body) throw new Error(`SSE ${res.status}`);
+      opened = true;
       // 连上了：断线期间漏掉的变化此刻补刷（首次正常连接 missed=false，不补——
       // 页面自己的读取已经是新的）
       if (missed) {
@@ -67,9 +83,14 @@ export function subscribeEvents(
         onRecover();
       }
       const parser = createParser({
-        // 事件不带业务数据（data 是占位 JSON），按事件名分发；注释心跳解析器自弃
+        // 事件不带业务数据（data 是占位 JSON），按事件名分发；任何帧（含注释
+        // 心跳）都证明这条流活着——空流退避由此归位
         onEvent: ({ event }) => {
+          sawFrame = true;
           if (event) dispatch(event);
+        },
+        onComment: () => {
+          sawFrame = true;
         },
         onRetry: (ms) => {
           retryMs = ms;
@@ -83,17 +104,27 @@ export function subscribeEvents(
         parser.feed(decoder.decode(value, { stream: true }));
       }
     } catch {
-      /* 断线/中止——走到下面统一排程重连 */
+      errored = true; /* 断线/中止——走到下面统一排程重连 */
     } finally {
       if (controller === current) controller = null;
     }
     if (disposed || current.signal.aborted) return;
-    // 服务端结束或网络错（=旧 error 事件）：漏事件打标，按最近一次 retry: 退避重连
+    // 服务端结束或网络错（=旧 error 事件）：漏事件打标，按最近一次 retry: 退避重连。
+    // 吐过帧的流、没连上的断线，都照常节奏；只有「连上了但一条流就干净收场、
+    // 一帧未见」的空流（服务端占位/拒绝流式）按 2 的幂退避——不然重连即补刷，
+    // 角标刷新被跑成 3s 一次的轮询洪水
     missed = true;
+    let delay = retryMs;
+    if (!opened || errored || sawFrame) {
+      emptyStreak = 0;
+    } else {
+      emptyStreak += 1;
+      delay = Math.min(retryMs * 2 ** (emptyStreak - 1), EMPTY_STREAM_MAX_MS);
+    }
     retry = setTimeout(() => {
       retry = null;
       void connect();
-    }, retryMs);
+    }, delay);
   };
 
   const open = () => void connect();
