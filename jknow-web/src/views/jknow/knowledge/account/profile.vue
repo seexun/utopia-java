@@ -13,6 +13,8 @@ import { initialsOf } from "@/utils/initials";
 import { toast } from "@/domain/toast";
 import { navigation } from "@/api/knowledge/client";
 import { DangerConfirm } from "@/components/knowledge/dialog";
+/* 顶栏昵称的同步写（保存后 Navbar 不刷新也要跟着变） */
+import useUserStore from "@/store/modules/user";
 /* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + 副题 */
 import PageHeader from "@/components/PageHeader/index.vue";
 
@@ -55,11 +57,16 @@ const name = ref<string | null>(null);
 const curPw = ref("");
 const newPw = ref("");
 
+/* 顶栏昵称与首字母头像取的是若依会话 store（Navbar 取 userStore.nickName）——
+ * 资料保存后同步写回，不然得整页刷新才跟着变 */
+const userStore = useUserStore();
+
 const saveName = useMutation({
   mutationFn: (n: string) => updateMe(n),
-  onSuccess: () => {
+  onSuccess: u => {
     queryClient.invalidateQueries({ queryKey: ["me"] });
     name.value = null;
+    userStore.nickName = u.display_name;
     message(S.toast.saved as string, { type: "success" });
   },
   onError: (e: Error) => message(e.message, { type: "error" })
@@ -75,7 +82,12 @@ const changePw = useMutation({
   onError: (e: Error) => message(e.message, { type: "error" })
 });
 
-const displayName = computed(() => name.value ?? me.data.value?.display_name ?? "");
+/* 显示名草稿：null=没动过（显示服务端值）。可写 computed——只读 computed 被
+ * v-model 绑定时敲字回弹、Vue 报 "computed value is readonly"（审查 CH1） */
+const displayName = computed({
+  get: () => name.value ?? me.data.value?.display_name ?? "",
+  set: (v: string) => (name.value = v)
+});
 const nameDirty = computed(
   () =>
     displayName.value.trim() !== me.data.value?.display_name &&
@@ -114,7 +126,7 @@ void field;
               {{ S.account.displayName }}
             </div>
             <div class="flex gap-2">
-              <el-input v-model="displayName" class="flex-1" />
+              <el-input v-model="displayName" class="flex-1" :maxlength="30" />
               <el-button
                 type="primary"
                 :disabled="!nameDirty || saveName.isPending.value"
@@ -141,7 +153,9 @@ void field;
           </div>
           <el-button
             type="primary"
-            :disabled="!curPw || newPw.length < 8 || changePw.isPending.value"
+            :disabled="
+              !curPw || newPw.length < 8 || newPw.length > 20 || changePw.isPending.value
+            "
             @click="changePw.mutate()"
           >
             {{ S.account.changePassword }}
@@ -169,6 +183,7 @@ void field;
               class="w-full"
               type="password"
               show-password
+              maxlength="20"
               autocomplete="new-password"
             />
             <div class="text-sub text-ink-2">{{ S.account.newPasswordHint }}</div>

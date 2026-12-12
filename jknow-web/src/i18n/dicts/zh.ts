@@ -163,7 +163,7 @@ export const zh: Strings = {
     passwordTitle: "修改密码",
     currentPassword: "当前密码",
     newPassword: "新密码",
-    newPasswordHint: "至少 8 位",
+    newPasswordHint: "8–20 位",
     changePassword: "更新密码",
     passwordChanged: "密码已更新",
     sso: {
@@ -1091,7 +1091,7 @@ export const zh: Strings = {
     cardAccounts: "账号",
     newUser: "创建用户",
     initialPassword: "初始密码",
-    initialPasswordHint: "至少 8 位",
+    initialPasswordHint: "8–20 位",
     createUserBtn: "创建",
     searchUsers: "按名称或邮箱筛选…",
     deployment: {

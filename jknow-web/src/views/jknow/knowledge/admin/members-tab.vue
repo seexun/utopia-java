@@ -178,7 +178,8 @@ const addable = computed(() =>
   (usersQ.data.value ?? []).filter(u => !memberIds.value.has(u.id))
 );
 
-/* 代开账号弹窗的状态 */
+/* 代开账号弹窗的状态。长度口径与后端一致（审查 CH2 家族）：账号 ≤50、
+ * 昵称 ≤30、口令 8–20（与个人中心密码卡同口径） */
 const nuEmail = ref("");
 const nuName = ref("");
 const nuPassword = ref("");
@@ -188,7 +189,8 @@ const nuValid = computed(
   () =>
     nuEmail.value.includes("@") &&
     nuName.value.trim() &&
-    nuPassword.value.length >= 8
+    nuPassword.value.length >= 8 &&
+    nuPassword.value.length <= 20
 );
 const creatingBusy = ref(false);
 async function createUser() {
@@ -438,13 +440,13 @@ function resetQuery() {
           <div class="text-body font-bold text-ink">
             {{ S.login.email }}
           </div>
-          <el-input v-model="nuEmail" autocomplete="off" />
+          <el-input v-model="nuEmail" autocomplete="off" :maxlength="50" />
         </div>
         <div class="form-row">
           <div class="text-body font-bold text-ink">
             {{ S.login.displayName }}
           </div>
-          <el-input v-model="nuName" autocomplete="off" />
+          <el-input v-model="nuName" autocomplete="off" :maxlength="30" />
         </div>
         <div class="form-row">
           <div class="text-body font-bold text-ink">
@@ -454,6 +456,7 @@ function resetQuery() {
             v-model="nuPassword"
             type="password"
             show-password
+            maxlength="20"
             autocomplete="new-password"
           />
           <div class="text-sub text-ink-2">{{ S.settings.initialPasswordHint }}</div>

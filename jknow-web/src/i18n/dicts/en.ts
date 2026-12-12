@@ -191,7 +191,7 @@ export const en = {
     passwordTitle: "Change password",
     currentPassword: "Current password",
     newPassword: "New password",
-    newPasswordHint: "At least 8 characters",
+    newPasswordHint: "8-20 characters",
     changePassword: "Update password",
     passwordChanged: "Password updated",
     sso: {
@@ -1247,7 +1247,7 @@ export const en = {
     cardAccounts: "Accounts",
     newUser: "Create user",
     initialPassword: "Initial password",
-    initialPasswordHint: "At least 8 characters",
+    initialPasswordHint: "8-20 characters",
     createUserBtn: "Create",
     searchUsers: "Filter by name or email…",
     deployment: {
