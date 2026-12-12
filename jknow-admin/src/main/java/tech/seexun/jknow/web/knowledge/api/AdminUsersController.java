@@ -380,7 +380,7 @@ public class AdminUsersController {
             QueryEngines.engineFor(engine, connString).test();
         } catch (Exception e) {
             out.put("ok", false);
-            out.put("error", String.valueOf(e.getMessage()));
+            out.put("error", connectFailureReason(e));
         }
         return out;
     }
@@ -410,7 +410,7 @@ public class AdminUsersController {
             ok = true;
         } catch (Exception e) {
             ok = false;
-            error = String.valueOf(e.getMessage());
+            error = connectFailureReason(e);
         }
         datasources.recordTest(id, ok);
         return testResult(ok, error);
@@ -424,6 +424,24 @@ public class AdminUsersController {
             out.put("error", error);
         }
         return out;
+    }
+
+    /**
+     * 连不上的原因，给人看的一句。驱动顶层的话常常笼统——PG 的「尝试连线已失败」，
+     * 分不出域名解析不到、端口不通还是超时，这些在异常链的下一层；把下一层的话
+     * （取第一行）接在后面。
+     */
+    static String connectFailureReason(Throwable e) {
+        String top = String.valueOf(e.getMessage());
+        Throwable cause = e.getCause();
+        if (cause == null || cause == e || cause.getMessage() == null) {
+            return top;
+        }
+        String detail = cause.getMessage().split("\n")[0];
+        if (detail.isBlank() || top.contains(detail)) {
+            return top;
+        }
+        return top + "（" + cause.getClass().getSimpleName() + ": " + detail + "）";
     }
 
     /** 密文打不开的判定：DatasourcesService.engineAndConn 抛约定 code（M14/G.1）。 */
