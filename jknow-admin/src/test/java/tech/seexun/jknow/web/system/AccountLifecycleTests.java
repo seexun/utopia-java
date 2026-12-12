@@ -250,4 +250,69 @@ public class AccountLifecycleTests extends ApiTestBase {
         assertEquals(200, getWith("/api/v1/me/tokens", "Bearer " + jwtA).status(),
                 "改密的当前端应存活");
     }
+
+    // ---- E：用户管理「修改」弹窗里的停用、以及换角色，旧会话同样要踢 ----
+    // （列表上的停用开关不是唯一入口：弹窗里的状态下拉、分配角色都能改变一个人还能不能用旧会话）
+
+    @Test
+    void disablingThroughEditFormKillsSessions() throws Exception {
+        Long userId = sysUserId(userUuid);
+        String userName = jdbc.queryForObject("SELECT user_name FROM sys_user WHERE user_id = ?",
+                String.class, userId);
+        // 进来时是什么状态，出去时还原成什么状态：同类里有的用例要求开局是启用、
+        // 有的会把人留在停用，用例之间不靠执行顺序
+        String statusBefore = jdbc.queryForObject("SELECT status FROM sys_user WHERE user_id = ?",
+                String.class, userId);
+        String jwt = mintSession(userUuid);
+        assertNotNull(sessionKey(userUuid), "铸出来的会话应落 redis");
+
+        try {
+            Resp edit = putAsAdmin("/system/user", "{\"userId\":" + userId + ",\"userName\":\"" + userName
+                    + "\",\"nickName\":\"弹窗停用\",\"status\":\"1\"}");
+            assertEquals(200, edit.code(), "经修改弹窗停用应成功，got: " + edit.raw());
+            assertNull(sessionKey(userUuid), "经修改弹窗停用后在线会话应被踢掉");
+            assertUnauthorized(getWith("/api/v1/me/tokens", "Bearer " + jwt), "弹窗停用后旧 JWT");
+        } finally {
+            putAsAdmin("/system/user/changeStatus",
+                    "{\"userId\":" + userId + ",\"status\":\"" + statusBefore + "\"}");
+        }
+    }
+
+    @Test
+    void roleChangesKillSessionsButHarmlessEditsDoNot() throws Exception {
+        Long userId = sysUserId(userUuid);
+        String userName = jdbc.queryForObject("SELECT user_name FROM sys_user WHERE user_id = ?",
+                String.class, userId);
+
+        try {
+            // 分配角色：会话里缓存的权限集不会自己变，旧会话必须重登
+            String jwtA = mintSession(userUuid);
+            assertNotNull(sessionKey(userUuid));
+            Resp grant = putAsAdmin("/system/user/authRole?userId=" + userId + "&roleIds=2", "");
+            assertEquals(200, grant.code(), "分配角色应成功，got: " + grant.raw());
+            assertNull(sessionKey(userUuid), "分配角色后在线会话应被踢掉");
+
+            // 修改弹窗里换角色：同样踢
+            String jwtB = mintSession(userUuid);
+            Resp swap = putAsAdmin("/system/user", "{\"userId\":" + userId + ",\"userName\":\"" + userName
+                    + "\",\"nickName\":\"换角色\",\"status\":\"0\",\"roleIds\":[3]}");
+            assertEquals(200, swap.code(), "换角色应成功，got: " + swap.raw());
+            assertNull(sessionKey(userUuid), "修改弹窗里换角色后在线会话应被踢掉");
+
+            // 只改昵称、角色没变：不该把人踢下线
+            String jwtC = mintSession(userUuid);
+            Resp rename = putAsAdmin("/system/user", "{\"userId\":" + userId + ",\"userName\":\"" + userName
+                    + "\",\"nickName\":\"只改昵称\",\"status\":\"0\",\"roleIds\":[3]}");
+            assertEquals(200, rename.code(), rename.raw());
+            assertNotNull(sessionKey(userUuid), "只改昵称不应踢会话");
+            assertEquals(200, getWith("/api/v1/me/tokens", "Bearer " + jwtC).status(),
+                    "只改昵称后旧会话照常可用，got: " + getWith("/api/v1/me/tokens", "Bearer " + jwtC).raw());
+            assertEquals(1, jdbc.queryForObject(
+                    "SELECT count(*) FROM sys_user_role WHERE user_id = ? AND role_id = 3", Integer.class, userId).intValue(),
+                    "换角色落库为角色 3");
+        } finally {
+            // 「没被踢」的那个会话是本用例故意留下的，收尾清掉
+            tokenService.deleteLoginUserByUserId(userId);
+        }
+    }
 }

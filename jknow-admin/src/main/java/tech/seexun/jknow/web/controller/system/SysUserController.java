@@ -1,6 +1,9 @@
 package tech.seexun.jknow.web.controller.system;
 
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.ArrayUtils;
@@ -218,11 +221,29 @@ public class SysUserController extends BaseController
             return error("修改用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
         user.setUpdateBy(getUsername());
+        // 角色集合与「这次带没带密码」要在落库前取：updateUser 会改写入参里的口令、
+        // 并按入参重写用户角色（没传 roleIds 时是把角色清掉）
+        Set<Long> rolesBefore = new HashSet<>(Arrays.asList(
+                roleIdsOf(userService.selectUserById(user.getUserId()))));
+        boolean passwordSet = StringUtils.isNotEmpty(user.getPassword());
         int rows = userService.updateUser(user);
         if (rows > 0)
         {
-            // 昵称/角色（is_admin 面变了），知识接口的身份缓存跟着失效（C2）
-            utopiaUuidResolver.evict(user.getUserId());
+            // 改动触及「旧会话还能不能继续用」的三样——停用、换密码、换角色——就把该用户的
+            // 在线会话全部踢掉（与列表上的停用开关、重置密码同一口径，C2）：若依的权限集
+            // 缓存在会话里（LoginUser.permissions），角色变了不重登不会变。只改昵称 / 邮箱
+            // 这类不动会话的，只让知识接口的身份缓存失效（is_admin 面）
+            Set<Long> rolesAfter = new HashSet<>(Arrays.asList(
+                    roleIdsOf(userService.selectUserById(user.getUserId()))));
+            if (UserConstants.USER_DISABLE.equals(user.getStatus()) || passwordSet
+                    || !rolesBefore.equals(rolesAfter))
+            {
+                revokeKnowledgeSessions(user.getUserId());
+            }
+            else
+            {
+                utopiaUuidResolver.evict(user.getUserId());
+            }
         }
         return toAjax(rows);
     }
@@ -335,9 +356,20 @@ public class SysUserController extends BaseController
         }
         roleService.checkRoleDataScope(roleIds);
         userService.insertUserAuth(userId, roleIds);
-        // 角色变化影响 is_admin 折算，知识接口的身份缓存跟着失效（C2）
-        utopiaUuidResolver.evict(userId);
+        // 角色变了：权限集缓存在会话里，旧会话不重登不会变——连知识接口的身份缓存
+        // （is_admin 折算）一起，会话全部踢掉（C2）
+        revokeKnowledgeSessions(userId);
         return success();
+    }
+
+    /** 该用户当前的角色 id（没有角色时是空数组）。 */
+    private static Long[] roleIdsOf(SysUser user)
+    {
+        if (user == null || user.getRoles() == null)
+        {
+            return new Long[0];
+        }
+        return user.getRoles().stream().map(SysRole::getRoleId).toArray(Long[]::new);
     }
 
     /**
