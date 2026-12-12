@@ -23,8 +23,7 @@ import tech.seexun.jknow.store.secrets.SecretsBox;
  * ingest_token 入库即封印 + None 保留旧值）已由 SettingsPutTests.mainCard… 与
  * SourcesTests.secretsAreSealedAtRest… 覆盖（M1/M5 台账记指针）。
  *
- * <p><b>只补自己的行</b>：全局 backfill 会拿这把一次性钥匙把共用测试库里别人的凭据也
- * 封上——那些行从此谁也打不开（Rust 同注记）。
+ * <p><b>只补自己的行</b>：全局 backfill 会动共用测试库里别人的凭据行（Rust 同注记）。
  */
 @org.junit.jupiter.api.TestInstance(org.junit.jupiter.api.TestInstance.Lifecycle.PER_CLASS)
 class ASealIsSealedAtRestTests extends StoreTestBase {
@@ -36,11 +35,7 @@ class ASealIsSealedAtRestTests extends StoreTestBase {
     @Autowired
     SourcesService sources;
     @Autowired
-    tech.seexun.jknow.store.mapper.DatasourcesMapper datasourcesMapper;
-
-    /** Rust 夹具 secrets::init(generate_key()) 的等价物：一把测试自己的钥匙。 */
-    private static final String TEST_KEY =
-            "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    DatasourcesService datasources;
 
     private UUID org;
     private UUID ws;
@@ -79,14 +74,16 @@ class ASealIsSealedAtRestTests extends StoreTestBase {
 
     @Test
     void legacyPlaintextReadsBackfillSealsAndStaysReadable() {
-        DatasourcesService datasources = new DatasourcesService(datasourcesMapper, TEST_KEY);
+        // 走装配好的那个服务（进程钥匙），不另造实例——入库即封印说的是运行时这条路
         dataSource = datasources.create("warehouse-" + Uuids.nowV7(), "postgres",
                 "postgres://analyst:pw-secret@db.example:5432/sales", user);
-        // 连接串入库即封印；摘要里看得到凭据原文（store 面），库里的行是密文
+        // 连接串入库即封印；库里的行是密文
         String storedConn = jdbc.queryForObject(
                 "SELECT conn_string FROM data_sources WHERE id = ?", String.class, dataSource);
         assertTrue(SecretsBox.isSealed(storedConn), "sealed in the database");
         assertNotEquals("postgres://analyst:pw-secret@db.example:5432/sales", storedConn);
+        assertEquals("postgres://analyst:pw-secret@db.example:5432/sales",
+                datasources.engineAndConn(dataSource).conn(), "封了的连接串自己开得回");
 
         // 旧行：明文照常读，补封之后是密文、读出来还是原文
         jdbc.update("INSERT INTO llm_settings (workspace_id, chat_base_url, chat_model)"
@@ -98,7 +95,7 @@ class ASealIsSealedAtRestTests extends StoreTestBase {
                 "升级前的明文行照常读得出");
         assertEquals("utp_legacy", sources.get(source).ingestToken());
 
-        // 只补自己的行（同 Rust：全局 backfill 会把别人封死在这把一次性钥匙下）
+        // 只补自己的行（同 Rust：全局 backfill 会动共用测试库里别人的行）
         int n = sealing.sealLlmSettings(ws) + sealing.sealSources(source);
         assertEquals(2, n, "both legacy rows were sealed");
         String stored = jdbc.queryForObject(
@@ -110,5 +107,28 @@ class ASealIsSealedAtRestTests extends StoreTestBase {
 
         assertEquals(sealing.sealLlmSettings(ws) + sealing.sealSources(source)
                 + sealing.sealDataSources(dataSource), 0, "idempotent");
+    }
+
+    /**
+     * 明文落库的连接串（种子脚本直插的演示源、升级前的旧行）由启动补封用进程钥匙封上，
+     * 数据源这一路必须开得回。它曾自带一套只认环境变量 JKNOW_SECRET_KEY 的开封：没设这个
+     * 变量的部署（默认就是）里，补封过的源从此「密钥尚未加载」，测试连接 / 刷新结构 / 查询
+     * 全废——数据源活不过一次重启；新录入的在补封之前又是明文。
+     */
+    @Test
+    void connSealedByStartupBackfillOpensInDatasourceService() {
+        UUID id = Uuids.nowV7();
+        String conn = "postgres://analyst:pw@db.example:5432/mes";
+        jdbc.update("INSERT INTO data_sources (id, name, engine, conn_string)"
+                + " VALUES (?, ?, 'postgres', ?)", id, "seal-plain-" + Uuids.nowV7(), conn);
+        try {
+            assertEquals(1, sealing.sealDataSources(id), "明文行被补封");
+            String stored = jdbc.queryForObject(
+                    "SELECT conn_string FROM data_sources WHERE id = ?", String.class, id);
+            assertTrue(SecretsBox.isSealed(stored), "库里已是密文");
+            assertEquals(conn, datasources.engineAndConn(id).conn(), "补封过的连接串开得回原文");
+        } finally {
+            jdbc.update("DELETE FROM data_sources WHERE id = ?", id);
+        }
     }
 }

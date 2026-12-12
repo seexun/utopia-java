@@ -159,8 +159,9 @@ public final class SecretsBox {
             byte[] plain = cipher.doFinal(bytes, NONCE_LEN, bytes.length - NONCE_LEN);
             return new String(plain, StandardCharsets.UTF_8);
         } catch (java.security.GeneralSecurityException e) {
-            // AEADBadTagException（钥匙不对/被改，如换过 secret.key）是最常见的形态
-            throw unopenable("这条密文是用别的密钥封的，当前密钥打不开；"
+            // AEADBadTagException（钥匙不对/被改，如换过 secret.key）是最常见的形态。
+            // 四种打不开的原因说法各异，但都带「无法开封」——调用方与测试按它认这一族
+            throw unopenable("这条密文是用别的密钥封的，无法开封；"
                     + "请重新录入凭据或轮换令牌后重试", e);
         }
     }

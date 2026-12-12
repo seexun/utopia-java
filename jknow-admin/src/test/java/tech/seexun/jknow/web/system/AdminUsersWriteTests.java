@@ -380,8 +380,8 @@ public class AdminUsersWriteTests extends ApiTestBase {
             Resp resp = adminPost("/api/v1/admin/data-sources/" + id + "/test", "{}");
             assertEquals(200, resp.status(), "got: " + resp.raw());
             assertEquals(false, resp.body().path("ok").asBoolean());
-            // 打不开的三种原因（密钥未加载 / 不是合法 Base64 / 数据不完整）文案各异，
-            // 但都是给人看的一句话；测试环境没加载密钥，走的是「密钥尚未加载」那一支
+            // 打不开的四种原因（密钥未加载 / 不是合法 Base64 / 数据不完整 / 别的密钥封的）
+            // 都带「无法开封」；用例锁的是「失败记下来 + 给人看的原因」，不是某一种原因
             assertTrue(resp.body().path("error").asText().contains("无法开封"),
                     "got: " + resp.raw());
             Boolean lastOk = jdbc.queryForObject(
