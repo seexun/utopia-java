@@ -93,7 +93,8 @@ class ResolveTypesAgentTests extends StoreTestBase {
                     (?,?,'Widget A',?, 'product line', 'extracted'),
                     (?,?,'DeepBlue Vector',?, 'vector database software', 'extracted')
                 """, narrowing, kb, product, crossing, kb, product);
-        // 裁决的 id 是块序（fact_count 降序）——给 Widget A 一条活事实把它钉在 s0
+        // 这条活事实主语、宾语各计一次，两个实体的 fact_count 并列——块里的先后落在创建序上
+        // （排序的第三键 id）：Widget A 先建，排 s0。两个实体是同一条 INSERT 建的，created_at 相同
         jdbc.update("INSERT INTO facts(id,kb_id,subject_id,object_id,layer,phrase) "
                 + "VALUES (?, ?, ?, ?, 'open', 'similar to')", Uuids.nowV7(), kb, narrowing,
                 crossing);

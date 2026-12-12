@@ -738,7 +738,10 @@
        AND (e.type_id IS NULL OR e.proposed_type IS NOT NULL OR e.specific_type IS NOT NULL
             OR EXISTS (SELECT 1 FROM entity_type_parents p WHERE p.parent_id = t.id))
        AND (NOT #{unattended}::bool OR e.type_resolved_at IS NULL)
-     ORDER BY fact_count DESC, e.created_at
+     <!-- 块序就是裁决序号的依据，必须是全序：同一事务里建的实体 created_at 相同
+          （一条多行 INSERT），并列时再按 id（UUIDv7 即创建序）定先后——否则先后由
+          执行计划说了算，同一批数据两次跑出的块可以不一样 -->
+     ORDER BY fact_count DESC, e.created_at, e.id
      LIMIT #{limit}
   </select>
 
