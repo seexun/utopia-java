@@ -4,6 +4,8 @@
 // GET /v1/admin/data-sources/{id}/grants 显示：未授权 →「未授权」；
 // 已授权 → N 个工作区（悬停看名字）；点格子仍展开授权面板，
 // 面板里授权/收回后格子跟着刷（同一 queryKey 前缀的失效）。
+// 列表里「测试」按钮的失败提示（MP1 的界面半）也在本文件：连不上不是请求失败，
+// 后端回 200 + {ok:false, error}——原因要弹出来，不能只让状态变成「失败」。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { VueQueryPlugin } from "@tanstack/vue-query";
@@ -12,6 +14,7 @@ import { queryClient } from "@/store/knowledge/query";
 import DatasourcesTab from "@/views/jknow/knowledge/admin/datasources-tab.vue";
 import Pagination from "@/components/Pagination/index.vue";
 import { S } from "@/i18n";
+import { subscribe } from "@/domain/toast";
 
 const m = vi.hoisted(() => ({
   adminDataSources: vi.fn(),
@@ -153,5 +156,46 @@ describe("数据源「可用于」列（审查 C4：逐行自己的 grants）", 
     expect(
       visibleButtons(w, S.settings.datasources.grantsCount(1))
     ).toHaveLength(0);
+  });
+});
+
+/** 这次用例里弹过的提示（订阅回调拿到的是「还在的」列表，按 id 去重收集） */
+function collectToasts() {
+  const seen: { kind: string; text: string }[] = [];
+  const ids = new Set<number>();
+  const unsubscribe = subscribe(items => {
+    for (const t of items) {
+      if (!ids.has(t.id)) {
+        ids.add(t.id);
+        seen.push({ kind: t.kind, text: t.text });
+      }
+    }
+  });
+  return { seen, unsubscribe };
+}
+
+describe("数据源列表的「测试」：连不上的原因要弹出来（MP1 的界面半）", () => {
+  it("后端回 {ok:false, error} → 把原因弹出来；连得上 → 不弹", async () => {
+    const { seen, unsubscribe } = collectToasts();
+    try {
+      const reason =
+        "这条密文是用别的密钥封的，无法开封；请重新录入凭据或轮换令牌后重试";
+      m.adminTestDataSource.mockResolvedValue({ ok: false, error: reason });
+      const w = await mountTab();
+      await visibleButtons(w, S.settings.datasources.test)[0].trigger("click");
+      await flushPromises();
+      expect(m.adminTestDataSource).toHaveBeenCalledWith("ds1");
+      expect(seen).toEqual([{ kind: "error", text: reason }]);
+
+      // 连得上：只有状态列刷新，不弹东西
+      seen.length = 0;
+      m.adminTestDataSource.mockResolvedValue({ ok: true });
+      await visibleButtons(w, S.settings.datasources.test)[1].trigger("click");
+      await flushPromises();
+      expect(m.adminTestDataSource).toHaveBeenLastCalledWith("ds2");
+      expect(seen).toEqual([]);
+    } finally {
+      unsubscribe();
+    }
   });
 });

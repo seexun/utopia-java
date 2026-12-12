@@ -98,8 +98,9 @@ export const adminTestConnString = (conn_string: string) =>
     { method: "post", data: { conn_string } }
   );
 
+/** 测一个已登记的源：连不上时是 200 + {ok:false, error}（error 是一句原因）。 */
 export const adminTestDataSource = (id: string) =>
-  http.request<{ ok: boolean }>(`/v1/admin/data-sources/${id}/test`, {
+  http.request<{ ok: boolean; error?: string }>(`/v1/admin/data-sources/${id}/test`, {
     method: "post"
   });
 

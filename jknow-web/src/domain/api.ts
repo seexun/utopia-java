@@ -1871,8 +1871,9 @@ export const api = {
       "/api/v1/admin/data-sources/test",
       { method: "POST", body: JSON.stringify({ conn_string }) },
     ),
+  /** 测一个已登记的源：连不上时是 200 + {ok:false, error}（error 是一句原因）。 */
   adminTestDataSource: (id: string) =>
-    request<{ ok: boolean }>(`/api/v1/admin/data-sources/${id}/test`, {
+    request<{ ok: boolean; error?: string }>(`/api/v1/admin/data-sources/${id}/test`, {
       method: "POST",
     }),
   /** 这个源授权给了哪些工作区（0014）。授权与挂载是两层：

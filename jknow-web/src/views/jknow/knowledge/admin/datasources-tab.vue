@@ -45,6 +45,11 @@ const remove = useMutation({
 });
 const test = useMutation({
   mutationFn: (id: string) => adminTestDataSource(id),
+  // 连不上不是请求失败：后端回 200 + {ok:false, error}。原因要弹出来——只看状态
+  // 变成「失败」，分不清是口令错了、端口不通，还是密文打不开要重新录入
+  onSuccess: (r: { ok: boolean; error?: string }) => {
+    if (!r.ok) toast.error(r.error ?? S.settings.datasources.testFail);
+  },
   onSettled: invalidate,
   onError: onErr
 });
