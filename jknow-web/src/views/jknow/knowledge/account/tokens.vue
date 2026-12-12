@@ -101,6 +101,18 @@ const revoke = useMutation({
   onSuccess: () => toast.success(S.toast.saved),
   onError: (e: Error) => toast.error(e.message)
 });
+/** 撤销是两下的事：第一下把这一颗按钮换成「确认撤销」，第二下才真撤；待确认态跟着焦点
+ *  走，按钮失焦即收回（模板里的 @blur）。两态必须是同一颗按钮换字换色，不能拆成两颗
+ *  交替出现——拆开的话点第一下时旧按钮被替换、新按钮没有焦点，失焦事件永远不会来，
+ *  待确认态就一直挂到点别行为止 */
+function clickRevoke(row: TokenView) {
+  if (armed.value === row.id) {
+    armed.value = null;
+    revoke.mutate(row.id);
+    return;
+  }
+  armed.value = row.id;
+}
 
 const kbName = computed(() => {
   const m = new Map(kbList.value.map(k => [k.id, k.name]));
@@ -234,25 +246,17 @@ const snippetCandidates = computed(() => {
               <span v-if="row.revoked_at" class="badge-soft badge-soft-danger">
                 {{ S.account.revokedOn(ymd(row.revoked_at)) }}
               </span>
-              <!-- 撤销是两下的事：第一下把按钮换成「确认撤销」，失焦即收回 -->
-              <el-button
-                v-else-if="armed === row.id"
-                type="danger"
-                link
-                :disabled="revoke.isPending.value"
-                @click="revoke.mutate(row.id)"
-                @blur="armed = null"
-              >
-                {{ S.account.revokeConfirm }}
-              </el-button>
+              <!-- 撤销是两下的事：同一颗按钮在「撤销」与「确认撤销」两态之间换字换色，
+                   焦点不丢，失焦即收回（见 script 的 clickRevoke） -->
               <el-button
                 v-else
-                type="primary"
                 link
+                :type="armed === row.id ? 'danger' : 'primary'"
                 :disabled="revoke.isPending.value"
-                @click="armed = row.id"
+                @click="clickRevoke(row)"
+                @blur="armed = null"
               >
-                {{ S.account.revoke }}
+                {{ armed === row.id ? S.account.revokeConfirm : S.account.revoke }}
               </el-button>
             </template>
           </el-table-column>

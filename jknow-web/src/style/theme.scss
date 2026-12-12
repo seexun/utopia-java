@@ -293,7 +293,11 @@
 
 /* 左树 + 右内容的自定义壳（用户管理）：它自己定的是横向排布，上面的纵向撑满链
    （.app-main-inner > .app-container）特异性更高，不改回来树会叠在表格上面。
-   右内容层跟着内容区走：灰底 + 16px 留白 + 纵向弹性，搜索卡 / 表格卡与其它列表页同款 */
+   右内容层跟着内容区走：灰底 + 纵向弹性，搜索卡 / 表格卡与其它列表页同款。
+   留白只留在左缘（与左树面板隔 16px），上 / 右 / 下贴边：搜索卡顶边与树面板顶边
+   齐平，表格卡底边与树面板底边齐平（= 视口 − 16，和其它列表页同一条线），右缘
+   与其它列表页同在内容区右缘。原先四边各留 16px，这一页的表格卡四面都缩进一圈，
+   比树面板和别的列表页短一截（2026-12-12 走查） */
 .app-main-inner > .app-container.tree-sidebar-manage-wrap {
   flex-direction: row;
 }
@@ -306,7 +310,7 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
-    padding: 16px;
+    padding: 0 0 0 16px;
     overflow-y: auto;
     background-color: var(--color-bg);
   }
