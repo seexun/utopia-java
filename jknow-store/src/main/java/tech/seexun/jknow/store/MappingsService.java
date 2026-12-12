@@ -117,14 +117,16 @@ public class MappingsService {
     }
 
     /**
-     * mappings.rs:209-262 {@code revise}：改一条确认过的口径。<b>改之前那一版先进
-     * revisions</b>——问数回溯历史报表时要答得出「上季度这个数是怎么算的」。存整版快照
-     * 而不是差异：读的时候要的就是「当时是什么」。0 行（不存在/别的库）→ NotFound。
-     * 快照+覆写同一事务。
+     * mappings.rs:209-262 {@code revise}：改一条确认过的口径，PATCH 补丁语义——参数为
+     * null = 没给（保留现值，现值从修订前的快照里取），给了就照值（空白串 = 清空）；
+     * 「至少有表、表达式、SQL 之一」的形状校验落在<b>合并后</b>的值上——只改 summary
+     * 的小补丁不该被三选一拦下。<b>改之前那一版先进 revisions</b>——问数回溯历史报表时
+     * 要答得出「上季度这个数是怎么算的」。存整版快照而不是差异：读的时候要的就是
+     * 「当时是什么」。0 行（不存在/别的库）→ NotFound。快照+覆写同一事务。
      */
     @org.springframework.transaction.annotation.Transactional
     public void revise(UUID kbId, UUID mappingId, String tableName, String expr, String sql,
-                       String unit, String summary, boolean derived, UUID actor) {
+                       String unit, String summary, Boolean derived, UUID actor) {
         String beforeText = mappings.selectMappingBefore(kbId, mappingId);
         if (beforeText == null) {
             throw AppException.NOT_FOUND;
@@ -135,9 +137,31 @@ public class MappingsService {
         } catch (java.io.IOException e) {
             throw new IllegalStateException("mapping before-snapshot is not JSON", e);
         }
+        // 合并：没给的键取快照里的现值（快照即整行，列名 snake_case）
+        String effTable = tableName != null ? blankToNull(tableName)
+                : before.path("table_name").isTextual() ? before.path("table_name").asText() : null;
+        String effExpr = expr != null ? blankToNull(expr)
+                : before.path("expr").isTextual() ? before.path("expr").asText() : null;
+        String effSql = sql != null ? blankToNull(sql)
+                : before.path("sql").isTextual() ? before.path("sql").asText() : null;
+        String effUnit = unit != null ? blankToNull(unit)
+                : before.path("unit").isTextual() ? before.path("unit").asText() : null;
+        String effSummary = summary != null ? blankToNull(summary)
+                : before.path("summary").isTextual() ? before.path("summary").asText() : null;
+        boolean effDerived = derived != null ? derived : before.path("derived").asBoolean(false);
+        if (effTable == null && effExpr == null && effSql == null) {
+            throw AppException.invalid("empty_mapping",
+                    "A mapping needs at least one of table, expression or SQL");
+        }
         mappings.insertMappingRevision(tech.seexun.jknow.common.uuids.Uuids.nowV7(), mappingId,
                 before, actor);
-        mappings.reviseMapping(kbId, mappingId, tableName, expr, sql, unit, summary, derived);
+        mappings.reviseMapping(kbId, mappingId, effTable, effExpr, effSql, effUnit, effSummary,
+                effDerived);
+    }
+
+    /** 空白等于没填——落库该是 NULL 而不是空串（mapping_routes.rs:184-190 clean 的对位）。 */
+    private static String blankToNull(String s) {
+        return s == null || s.trim().isEmpty() ? null : s.trim();
     }
 
     /**

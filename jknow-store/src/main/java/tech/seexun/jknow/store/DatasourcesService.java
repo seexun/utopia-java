@@ -10,9 +10,11 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.store.entity.DataSourceView;
 import tech.seexun.jknow.store.mapper.DatasourcesMapper;
 import tech.seexun.jknow.store.mapper.DatasourcesMapper.DataSourceRow;
+import tech.seexun.jknow.store.secrets.SecretsBox;
 
 /**
  * 数据源视图组装（datasources.rs:23-58 conn_summary / row_to_view）：
@@ -128,18 +130,16 @@ public class DatasourcesService {
 
     /**
      * datasources.rs:177-190 engine_and_conn：(engine, 明文连接串)——查询执行/测试/拉
-     * schema 用。凭据不出服务端；开封失败（换过钥匙）原样报错。
+     * schema 用。凭据不出服务端；开封失败（换过钥匙）按 409 secret_unopenable 上抛
+     * （与 {@link SecretsBox#open} 同一口径——「测试连接」「刷新结构」按这个 code 给
+     * 「重新录入连接串」的出口）。
      */
     public EngineAndConn engineAndConn(UUID id) {
         DatasourcesMapper.EngineAndConn row = datasources.selectEngineAndConn(id);
         if (row == null) {
             throw tech.seexun.jknow.common.AppException.NOT_FOUND;
         }
-        try {
-            return new EngineAndConn(row.engine(), open(row.conn()));
-        } catch (Exception e) {
-            throw new IllegalStateException("could not open the sealed connection string", e);
-        }
+        return new EngineAndConn(row.engine(), open(row.conn()));
     }
 
     /** engine_and_conn 的返回形。 */
@@ -182,22 +182,46 @@ public class DatasourcesService {
                 row.createdAt(), row.lastTestAt(), row.lastTestOk());
     }
 
-    /** secrets.rs:87-105 open：无前缀按明文原样返回（升级前旧行）；有前缀 AES-GCM 开封。 */
-    private String open(String stored) throws Exception {
+    /**
+     * secrets.rs:87-105 open：无前缀按明文原样返回（升级前旧行）；有前缀而打不开按
+     * 409 secret_unopenable 上抛（与 {@link SecretsBox#open} 同一口径同文案——同一把
+     * 钥匙、同一批调用方，错误出口没必要长两套）。
+     */
+    private String open(String stored) {
         if (stored == null || !stored.startsWith(SEALED_PREFIX)) {
             return stored;
         }
         if (key == null) {
-            throw new IllegalStateException("a sealed secret was read before the secret key was loaded");
+            throw unopenable("密钥尚未加载，无法开封已封印的连接串", null);
         }
-        byte[] bytes = Base64.getDecoder().decode(stored.substring(SEALED_PREFIX.length()));
+        byte[] bytes;
+        try {
+            bytes = Base64.getDecoder().decode(stored.substring(SEALED_PREFIX.length()));
+        } catch (IllegalArgumentException e) {
+            throw unopenable("封印的连接串不是合法 Base64，无法开封", e);
+        }
         if (bytes.length < NONCE_LEN) {
-            throw new IllegalStateException("a sealed secret is too short");
+            throw unopenable("封印的连接串数据不完整，无法开封", null);
         }
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, bytes, 0, NONCE_LEN));
-        byte[] plain = cipher.doFinal(bytes, NONCE_LEN, bytes.length - NONCE_LEN);
-        return new String(plain, StandardCharsets.UTF_8);
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, bytes, 0, NONCE_LEN));
+            byte[] plain = cipher.doFinal(bytes, NONCE_LEN, bytes.length - NONCE_LEN);
+            return new String(plain, StandardCharsets.UTF_8);
+        } catch (java.security.GeneralSecurityException e) {
+            // AEADBadTagException（换过钥匙）是最常见的形态
+            throw unopenable("这条连接串是用别的密钥封的，当前密钥打不开；"
+                    + "请重新录入数据源后重试", e);
+        }
+    }
+
+    /** 开封失败的统一出口：409 + 稳定 code（原值带在 cause 上，只进日志）。 */
+    private static AppException unopenable(String message, Throwable cause) {
+        AppException e = AppException.codedConflict(SecretsBox.UNOPENABLE_CODE, message);
+        if (cause != null) {
+            e.initCause(cause);
+        }
+        return e;
     }
 
     /** secrets.rs:47-58 parse_key：64 位十六进制或 base64，都收；解不出 32 字节 → null（不装钥匙）。 */

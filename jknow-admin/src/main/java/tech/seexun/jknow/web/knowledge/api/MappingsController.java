@@ -235,16 +235,14 @@ public class MappingsController {
         return null;
     }
 
-    /** mapping_routes.rs:225-242 CreateReq（kind 缺省 metric）。 */
-    public record CreateBody(String concept, String kind, String source, String tableName,
-                             String expr, String sql, String unit, String summary,
-                             boolean derived) {
-    }
-
     /**
      * mapping_routes.rs:244-334 create：人从零写一条口径（#562）。从前这张表只有探索一条
      * 来路——一个数据团队手上有自己的指标口径文档，却没有地方把它填进去（而口径进了问数
      * 的提示词，宽表语料从 1/18 到 17/18，#520）。
+     *
+     * <p>请求体按 OntologyController 先例读 JsonNode：全局 fail-on-missing-creator-properties
+     * 让 record 全参必填，而 CreateReq 里 kind 缺省 metric、三选一之外的字段全可省——
+     * 缺的键按没给处理（{@link #optText}），再走业务校验。
      *
      * <p>概念仍落成 Metric/Dimension 类的实体（概念消解 resolve_mention 同名归并，跟探索
      * 提的那些落在一处）——那是这张表的现状（concept_id 非空指向实体）。0035 要退役这个
@@ -252,32 +250,37 @@ public class MappingsController {
      * 本库挂载的——与 query_data 同一条安全边界。
      */
     @org.springframework.web.bind.annotation.PostMapping("/api/v1/kbs/{kbId}/mappings")
-    public JsonNode create(@PathVariable UUID kbId, @RequestBody CreateBody req,
+    public JsonNode create(@PathVariable UUID kbId, @RequestBody JsonNode body,
                            HttpServletRequest request) {
         UserRow user = user(request);
         rbac.requireKb(user, kbId, Role.EDITOR);
-        String concept = req.concept() == null ? "" : req.concept().trim();
+        String concept = optText(body, "concept");
+        concept = concept == null ? "" : concept.trim();
         if (concept.isEmpty()) {
             throw AppException.invalid("empty_concept", "A definition needs a concept name");
         }
-        String kind = req.kind() == null || req.kind().isEmpty() ? "metric" : req.kind();
+        String kind = optText(body, "kind");
+        if (kind == null || kind.isEmpty()) {
+            kind = "metric";
+        }
         if (!"metric".equals(kind) && !"dimension".equals(kind)) {
             throw AppException.invalid("bad_kind", "kind must be metric or dimension");
         }
-        String tableName = clean(req.tableName());
-        String expr = clean(req.expr());
-        String sql = clean(req.sql());
-        String unit = clean(req.unit());
-        String summary = clean(req.summary());
+        String tableName = clean(optText(body, "table_name"));
+        String expr = clean(optText(body, "expr"));
+        String sql = clean(optText(body, "sql"));
+        String unit = clean(optText(body, "unit"));
+        String summary = clean(optText(body, "summary"));
         definitionShape(tableName, expr, sql);
-        DataSourceView ds = mountedSource(kbId, req.source());
+        boolean derived = optBool(body, "derived");
+        DataSourceView ds = mountedSource(kbId, optText(body, "source"));
         mappings.ensureConceptTypes(kbId);
         UUID typeId = mappings.entityTypeId(kbId, kind);
         // 概念实体走消解：同名归并，跟探索提的那些落在一处
         UUID entityId = resolution.resolveMention(kbId, typeId, concept, null, null, null,
                 java.util.List.of()).entityId();
         UUID id = mappings.create(kbId, entityId, ds.name(), tableName, expr, sql, unit, summary,
-                req.derived(), user.id());
+                derived, user.id());
         audit.recordOpt(client(request), kbId, user.id(), "mapping.written", "concept_mapping",
                 id, mapper.createObjectNode().put("concept", concept).put("source", ds.name())
                         .toString());
@@ -287,39 +290,28 @@ public class MappingsController {
         return out;
     }
 
-    /** mapping_routes.rs:75-84 ReviseReq。 */
-    public record ReviseBody(String tableName, String expr, String sql, String unit,
-                             String summary, boolean derived) {
-    }
-
     /**
      * mapping_routes.rs:86-143 revise：改一条口径。<b>在此之前 mappings::revise 是零调用
      * 的</b>——函数在、留痕表在、没有路由，于是口径确认之后就再没人改得动。改版先进
-     * revisions（答「上季度这个数是怎么算的」，0006）。
+     * revisions（答「上季度这个数是怎么算的」，0006）。PATCH 允许只发改动的字段：缺键
+     * = 不改（现值从修订前的快照里取，service 一侧合并），显式 null/空串 = 清空；
+     * 三选一的形状校验落在合并后的值上（service）。
      */
     @org.springframework.web.bind.annotation.PatchMapping(
             "/api/v1/kbs/{kbId}/mappings/{mappingId}")
     public JsonNode revise(@PathVariable UUID kbId, @PathVariable UUID mappingId,
-                           @RequestBody ReviseBody req, HttpServletRequest request) {
+                           @RequestBody JsonNode body, HttpServletRequest request) {
         UserRow user = user(request);
         rbac.requireKb(user, kbId, Role.EDITOR);
-        String tableName = clean(req.tableName());
-        String expr = clean(req.expr());
-        String sql = clean(req.sql());
-        String unit = clean(req.unit());
-        String summary = clean(req.summary());
-        definitionShape(tableName, expr, sql);
-        mappings.revise(kbId, mappingId, tableName, expr, sql, unit, summary, req.derived(),
-                user.id());
+        mappings.revise(kbId, mappingId,
+                optText(body, "table_name"), optText(body, "expr"), optText(body, "sql"),
+                optText(body, "unit"), optText(body, "summary"),
+                optBoolOrNull(body, "derived"), user.id());
         audit.recordOpt(client(request), kbId, user.id(), "mapping.revised", "concept_mapping",
                 mappingId, mapper.createObjectNode().toString());
         ObjectNode out = mapper.createObjectNode();
         out.put("ok", true);
         return out;
-    }
-
-    /** mapping_routes.rs:336-342 PreviewReq。 */
-    public record PreviewBody(String source, String tableName, String expr, String sql) {
     }
 
     /**
@@ -330,20 +322,20 @@ public class MappingsController {
      */
     @org.springframework.web.bind.annotation.PostMapping(
             "/api/v1/kbs/{kbId}/mappings/preview")
-    public JsonNode preview(@PathVariable UUID kbId, @RequestBody PreviewBody req,
+    public JsonNode preview(@PathVariable UUID kbId, @RequestBody JsonNode body,
                             HttpServletRequest request) {
         UserRow user = user(request);
         rbac.requireKb(user, kbId, Role.EDITOR);
-        String tableName = clean(req.tableName());
-        String expr = clean(req.expr());
-        String sql = clean(req.sql());
+        String tableName = clean(optText(body, "table_name"));
+        String expr = clean(optText(body, "expr"));
+        String sql = clean(optText(body, "sql"));
         definitionShape(tableName, expr, sql);
         String rendered = renderSql(tableName, expr, sql);
         if (rendered == null) {
             throw AppException.invalid("empty_mapping",
                     "A preview needs SQL, or an expression together with a table");
         }
-        DataSourceView ds = mountedSource(kbId, req.source());
+        DataSourceView ds = mountedSource(kbId, optText(body, "source"));
         // 引擎的报错原样带回：列名拼错、语法错、超时是三件不同的事
         String out;
         try {
@@ -379,6 +371,28 @@ public class MappingsController {
                 .findFirst()
                 .orElseThrow(() -> AppException.invalid("source_not_mounted",
                         "That data source is not mounted on this knowledge base"));
+    }
+
+    /**
+     * JsonNode 显式取键（OntologyController 先例）：缺键 / 显式 null / 错型 = 没给
+     * ——serde 的「Option 隐式可省」翻译，绕开全局 fail-on-missing-creator-properties
+     * 对 record 全参必填的要求。返回体字段是全局 SNAKE_CASE 契约（table_name 等）。
+     */
+    private static String optText(JsonNode body, String field) {
+        JsonNode n = body.get(field);
+        return n != null && n.isTextual() ? n.asText() : null;
+    }
+
+    /** 布尔：缺键/错型 = false（derived 是 serde(default) 的布尔）。 */
+    private static boolean optBool(JsonNode body, String field) {
+        JsonNode n = body.get(field);
+        return n != null && n.isBoolean() && n.asBoolean();
+    }
+
+    /** PATCH 的三态布尔：缺键/错型 = null（没给→不改），给了才照值。 */
+    private static Boolean optBoolOrNull(JsonNode body, String field) {
+        JsonNode n = body.get(field);
+        return n != null && n.isBoolean() ? n.asBoolean() : null;
     }
 
     private static tech.seexun.jknow.web.knowledge.auth.ClientContext client(

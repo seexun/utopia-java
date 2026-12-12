@@ -22,6 +22,7 @@ import tech.seexun.jknow.web.knowledge.rbac.Role;
 import tech.seexun.jknow.store.DatasourcesService;
 import tech.seexun.jknow.store.JobsService;
 import tech.seexun.jknow.store.entity.UserRow;
+import tech.seexun.jknow.store.secrets.SecretsBox;
 
 /**
  * 知识库层数据源挂载面（datasource_routes.rs:150-285 KB 分支 + 394-459 授权分支；
@@ -109,8 +110,10 @@ public class DatasourcesController {
      * 同样报一条告警：留下的后果与挂载失败时一模一样（源挂着、表结构是旧的或空的），而
      * 点按钮的人未必是需要知道这件事的人。
      *
-     * <p><b>读不出结构回 422 带引擎原话</b>（截 600 字符）；我们自己这边出的错（库、写
-     * 文档）照旧 500。
+     * <p><b>读不出结构回 422 带引擎原话</b>（截 600 字符），连接串打不开（换过钥匙）同走
+     * 这个出口——挂载路径对这类错是 schema_error + 告警，都不该 500；我们自己这边出的错
+     * （库、写文档）照旧 500。未挂载到本库的源 422 source_not_mounted（与 explore 同一口径
+     * ——照 id 调的端点，授权之外还要真的挂着）。
      */
     @PreAuthorize("@ss.hasPermi('knowledge:settings:edit')")
     @PostMapping("/api/v1/kbs/{kbId}/data-sources/{dsId}/sync-schema")
@@ -118,6 +121,10 @@ public class DatasourcesController {
                                                HttpServletRequest request) {
         UserRow user = user(request);
         rbac.requireKb(user, kbId, Role.ADMIN);
+        if (datasources.mounted(kbId).stream().noneMatch(d -> d.id().equals(dsId))) {
+            throw AppException.invalid("source_not_mounted",
+                    "This data source is not mounted to this knowledge base");
+        }
         try {
             int synced = schemaSync.syncSchemaDoc(kbId, dsId);
             ObjectNode out = mapper.createObjectNode();
@@ -132,6 +139,16 @@ public class DatasourcesController {
             throw AppException.invalidDetail("schema_sync_failed",
                     "The data source's schema could not be read",
                     SchemaSync.bounded(unreadable.getMessage(), 600));
+        } catch (AppException e) {
+            if (!SecretsBox.UNOPENABLE_CODE.equals(e.code().orElse(null))) {
+                throw e;
+            }
+            // 连接串打不开（换过钥匙）：不是我们这边出的错，与「读不出结构」同一出口
+            String name = schemaSync.sourceName(dsId);
+            schemaSync.observeSchemaSyncFailure(kbId, dsId, name, e);
+            throw AppException.invalidDetail("schema_sync_failed",
+                    "The data source's connection string cannot be opened",
+                    SchemaSync.bounded(String.valueOf(e.getMessage()), 600));
         } catch (Exception e) {
             String name = schemaSync.sourceName(dsId);
             schemaSync.observeSchemaSyncFailure(kbId, dsId, name, e);
