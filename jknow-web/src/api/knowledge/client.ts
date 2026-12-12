@@ -202,6 +202,11 @@ export class PureHttp {
             /* 非 JSON 响应体，保留 statusText */
           }
         }
+        // 5xx 的服务端原文（"Internal server error" 之类）对用户没有信息量——
+        // 统一成一句可读的话，内联展示（创建用户弹窗那些）与 toast 同源可读
+        if (status >= 500) {
+          text = S.err.server_internal;
+        }
         // 守卫的会话探测（ensureMe）自带处置：不触发全局 401 硬跳
         const skipGlobal401 =
           (error.config as PureHttpRequestConfig | undefined)?.skipGlobal401 ===

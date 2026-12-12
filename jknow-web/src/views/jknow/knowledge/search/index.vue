@@ -19,6 +19,8 @@ import { nextStep } from "@/domain/nextStep";
 import { highlightSegments } from "@/utils/highlightSegments";
 import { useKbContextHook } from "@/store/knowledge/modules/kb";
 import { useKbScope } from "@/composables/useKbScope";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { Spinner } from "@/components/knowledge/kit";
 import PageHeader from "@/components/PageHeader/index.vue";
 
@@ -100,7 +102,11 @@ function srcCat(documentId: string): string {
 </script>
 
 <template>
-  <div class="knowledge-page h-full overflow-y-auto overscroll-contain">
+  <kb-scope-status
+    v-if="scope.noAccess.value"
+    :status="scope.noAccess.value.status"
+  />
+  <div v-else class="knowledge-page h-full overflow-y-auto overscroll-contain">
     <!-- 页头（PageHeader 自 gvdata 零改写迁入）：22/800 标题；库名副题已撤
          （左下角库切换器常驻显示，用户走查）。检索页的唯一主行动是查询卡里
          的提交按钮，页头不放 extra -->

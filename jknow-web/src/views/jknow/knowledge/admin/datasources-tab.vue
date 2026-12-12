@@ -7,7 +7,7 @@
      「添加数据源」进页头动作区（都在 datasources.vue）。 -->
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
+import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/vue-query";
 import { Icon } from "@iconify/vue/dist/offline";
 import {
   adminDataSources,
@@ -166,6 +166,41 @@ const grantedIds = computed(() => new Set(granted.value.map(w => w.id)));
 const grantable = computed(() =>
   (wss.data.value ?? []).filter(w => !grantedIds.value.has(w.id))
 );
+
+/* ---- 表里「可用于」那一格（审查 C4：原先取的是当前打开面板那一条的查询，
+        其它行全显示「未授权」）——逐行查自己的 grants：未授权显示「未授权」，
+        已授权显示工作区数、悬停看名字；授权/收回后面板查询失效，格子跟着刷 ---- */
+const grantsByDs = useQueries({
+  queries: computed(() =>
+    rows.value.map(ds => ({
+      queryKey: ["dataSourceGrants", ds.id],
+      queryFn: () => dataSourceGrants(ds.id)
+    }))
+  ),
+  combine: results => {
+    // useQueries 对 computed 的 queries 数组推不出元素类型，按 queryFn 的返回形状收窄
+    const rs = results as {
+      isSuccess?: boolean;
+      data?: { workspaces?: { name: string }[] };
+    }[];
+    const map = new Map<string, { ready: boolean; names: string[] }>();
+    rows.value.forEach((ds, i) => {
+      map.set(ds.id, {
+        ready: !!rs[i]?.isSuccess,
+        names: (rs[i]?.data?.workspaces ?? []).map(w => w.name)
+      });
+    });
+    return map;
+  }
+});
+/** 那一格的字：查询没回来先放省略号（不把「还没查到」说成「未授权」） */
+function grantsCell(id: string): string {
+  const g = grantsByDs.value.get(id);
+  if (!g?.ready) return "…";
+  return g.names.length > 0
+    ? S.settings.datasources.grantsCount(g.names.length)
+    : S.settings.datasources.grantsNoneShort;
+}
 </script>
 
 <template>
@@ -199,15 +234,18 @@ const grantable = computed(() =>
         </el-table-column>
         <el-table-column :label="S.settings.datasources.grants" width="120">
           <template #default="{ row }">
-            <!-- 表里那一格：授权给了谁。点它展开授权面板——**没授权要看得见**，
-                那条源谁也挂不上，而这是它唯一说得出口的地方 -->
-            <el-button link type="primary" @click="grantsFor = row">
-              {{
-                grantedIds.has(row.id)
-                  ? "…"
-                  : S.settings.datasources.grantsNoneShort
-              }}
-            </el-button>
+            <!-- 表里那一格：授权给了谁（这一行自己的 grants 查询）。点它展开授权
+                面板——**没授权要看得见**，那条源谁也挂不上，而这是它唯一说得
+                出口的地方；已授权的悬停看工作区名字 -->
+            <el-tooltip
+              :disabled="(grantsByDs.get(row.id)?.names.length ?? 0) === 0"
+              :content="grantsByDs.get(row.id)?.names.join('、')"
+              placement="top"
+            >
+              <el-button link type="primary" @click="grantsFor = row">
+                {{ grantsCell(row.id) }}
+              </el-button>
+            </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column

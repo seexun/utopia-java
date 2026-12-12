@@ -53,6 +53,8 @@ import type { Doc, ExtractionDrop, SourceView } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { useKbScope } from "@/composables/useKbScope";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { useKbRole } from "@/composables/useKbRole";
 import { DangerConfirm } from "@/components/knowledge/dialog";
 import {
@@ -491,7 +493,11 @@ function rowSourceIcon(row: SourceDoc): Component | null {
 </script>
 
 <template>
-  <div class="knowledge-page flex h-full">
+  <kb-scope-status
+    v-if="scope.noAccess.value"
+    :status="scope.noAccess.value.status"
+  />
+  <div v-else class="knowledge-page flex h-full">
     <SourcesRail
       :kb-id="kbId"
       :active="selection"

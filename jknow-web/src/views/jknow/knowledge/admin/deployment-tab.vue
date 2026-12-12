@@ -1,8 +1,10 @@
-<!-- 部署（对照旧仓 pages/Settings.tsx 的 DeploymentAdmin）：注册开关（改即生效）、
-     默认本体语言（不是界面语言）、worker 并发外层兜底、按模型的并发（真正的节流，
+<!-- 部署（对照旧仓 pages/Settings.tsx 的 DeploymentAdmin）：默认本体语言
+     （不是界面语言）、worker 并发外层兜底、按模型的并发（真正的节流，
      每个在用模型一行：限额/重置）。数字要按一下才算数的，按钮在各自的行里。
-     reskin-b4 模板层重造（script 零动）：四张卡统一表单卡语言（卡头标题+控制，
-     卡身内容），接线与保存语义原样。 -->
+     「允许自助注册」卡已撤：注册开关收归若依「参数设置 → 账号自助」
+     （后端 /v1/admin/deployment 不再收 open_registration）。
+     reskin-b4 模板层重造：表单卡语言（卡头标题+控制，卡身内容），
+     接线与保存语义原样。 -->
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
@@ -27,7 +29,6 @@ const perModel = ref<Record<string, number>>({});
 
 const save = useMutation({
   mutationFn: (v: {
-    open: boolean;
     workers?: number;
     defaultModel?: number;
     modelLimit?: {
@@ -38,7 +39,6 @@ const save = useMutation({
     ontologyLang?: "en" | "zh";
   }) =>
     saveAdminDeployment(
-      v.open,
       v.workers,
       v.defaultModel,
       v.modelLimit,
@@ -51,28 +51,11 @@ const save = useMutation({
   },
   onError: (e: Error) => toast.error(e.message)
 });
-const open = computed(() => dep.data.value?.open_registration ?? true);
 const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
 </script>
 
 <template>
   <div class="space-y-4">
-    <!-- 一件事一张卡，与库设置同一副排法（卡头标题+卡身内容）。改即生效的没有底栏 -->
-    <div class="rounded-card border border-line bg-card">
-      <div class="border-b border-line px-5 py-4">
-        <div class="text-card-title font-semibold text-ink">{{ S.settings.cardAccounts }}</div>
-      </div>
-      <div class="px-5 py-4">
-        <el-checkbox
-          :model-value="open"
-          :disabled="dep.isLoading.value || save.isPending.value"
-          :label="S.settings.deployment.openReg"
-          @change="(v: unknown) => save.mutate({ open: !!v })"
-        />
-        <div class="pl-6 text-aux text-ink-2">{{ S.settings.deployment.openRegHint }}</div>
-      </div>
-    </div>
-
     <!-- 新建库的本体语言。**不是界面语言**——界面语言在客户端，不经过后端 -->
     <div class="rounded-card border border-line bg-card">
       <div class="border-b border-line px-5 py-4">
@@ -88,7 +71,7 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
             class="rounded-ctl px-3 py-1 text-sub font-medium transition-colors disabled:opacity-40"
             :class="(dep.data.value?.default_ontology_lang ?? 'en') === l ? 'bg-card text-link shadow-card' : 'text-ink-2 hover:text-ink'"
             :disabled="dep.isLoading.value || save.isPending.value"
-            @click="save.mutate({ open: open, ontologyLang: l })"
+            @click="save.mutate({ ontologyLang: l })"
           >
             {{ LANG_NAMES[l] }}
           </button>
@@ -119,7 +102,7 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
             workers === null ||
             workers === dep.data.value?.worker_concurrency
           "
-          @click="save.mutate({ open: open, workers: shownWorkers })"
+          @click="save.mutate({ workers: shownWorkers })"
         >
           {{ S.settings.deployment.workersApply }}
         </el-button>
@@ -158,7 +141,7 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
               modelDefault === null ||
               modelDefault === dep.data.value?.default_model_concurrency
             "
-            @click="save.mutate({ open: open, defaultModel: shownDefault })"
+            @click="save.mutate({ defaultModel: shownDefault })"
           >
             {{ S.settings.deployment.workersApply }}
           </el-button>
@@ -203,7 +186,6 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
               :disabled="save.isPending.value || perModel[`${m.base_url}|${m.model}`] === undefined"
               @click="
                 save.mutate({
-                  open: open,
                   modelLimit: {
                     base_url: m.base_url,
                     model: m.model,
@@ -224,7 +206,6 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
               :disabled="save.isPending.value"
               @click="
                 save.mutate({
-                  open: open,
                   modelLimit: {
                     base_url: m.base_url,
                     model: m.model,

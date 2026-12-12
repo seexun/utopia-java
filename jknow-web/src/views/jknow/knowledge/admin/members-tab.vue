@@ -178,7 +178,9 @@ const addable = computed(() =>
   (usersQ.data.value ?? []).filter(u => !memberIds.value.has(u.id))
 );
 
-/* 代开账号弹窗的状态 */
+/* 代开账号弹窗的状态。长度口径与后端一致（审查 CH2 家族）：账号 ≤50、
+ * 昵称 ≤30、口令 8–20（与个人中心密码卡同口径）。workspaceId 没解析出来
+ * 之前不能建——请求体要带 workspace_id，后端缺它直接 422 */
 const nuEmail = ref("");
 const nuName = ref("");
 const nuPassword = ref("");
@@ -186,9 +188,11 @@ const nuRole = ref("editor");
 const nuError = ref<string | null>(null);
 const nuValid = computed(
   () =>
+    !!workspaceId.value &&
     nuEmail.value.includes("@") &&
     nuName.value.trim() &&
-    nuPassword.value.length >= 8
+    nuPassword.value.length >= 8 &&
+    nuPassword.value.length <= 20
 );
 const creatingBusy = ref(false);
 async function createUser() {
@@ -199,7 +203,8 @@ async function createUser() {
       email: nuEmail.value.trim(),
       display_name: nuName.value.trim(),
       password: nuPassword.value,
-      role: nuRole.value
+      role: nuRole.value,
+      workspace_id: workspaceId.value!
     });
     nuEmail.value = "";
     nuName.value = "";
@@ -236,6 +241,7 @@ function resetQuery() {
         <el-button
           v-if="me.data.value?.is_admin"
           type="primary"
+          :disabled="!workspaceId"
           @click="creating = true"
         >
           <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
@@ -438,13 +444,13 @@ function resetQuery() {
           <div class="text-body font-bold text-ink">
             {{ S.login.email }}
           </div>
-          <el-input v-model="nuEmail" autocomplete="off" />
+          <el-input v-model="nuEmail" autocomplete="off" :maxlength="50" />
         </div>
         <div class="form-row">
           <div class="text-body font-bold text-ink">
             {{ S.login.displayName }}
           </div>
-          <el-input v-model="nuName" autocomplete="off" />
+          <el-input v-model="nuName" autocomplete="off" :maxlength="30" />
         </div>
         <div class="form-row">
           <div class="text-body font-bold text-ink">
@@ -454,6 +460,7 @@ function resetQuery() {
             v-model="nuPassword"
             type="password"
             show-password
+            maxlength="20"
             autocomplete="new-password"
           />
           <div class="text-sub text-ink-2">{{ S.settings.initialPasswordHint }}</div>

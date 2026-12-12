@@ -1790,7 +1790,6 @@ export const api = {
 
   adminDeployment: () =>
     request<{
-      open_registration: boolean;
       /** 外层兜底，防任务无限堆积；真正的节流是按模型的限额 */
       worker_concurrency: number;
       default_model_concurrency: number;
@@ -1804,7 +1803,6 @@ export const api = {
       models_in_use: { base_url: string; model: string; kind: string }[];
     }>("/api/v1/admin/deployment"),
   saveAdminDeployment: (
-    openRegistration: boolean,
     workerConcurrency?: number,
     defaultModelConcurrency?: number,
     modelLimit?: {
@@ -1817,7 +1815,6 @@ export const api = {
     request<{ ok: boolean }>("/api/v1/admin/deployment", {
       method: "PUT",
       body: JSON.stringify({
-        open_registration: openRegistration,
         ...(workerConcurrency !== undefined
           ? { worker_concurrency: workerConcurrency }
           : {}),
@@ -1835,6 +1832,8 @@ export const api = {
     display_name: string;
     password: string;
     role: string;
+    /** 新成员落进哪个工作区（后端按它加成员；缺 / 不是 UUID → 422，不存在 → 404） */
+    workspace_id: string;
   }) =>
     request<{ user: User }>("/api/v1/admin/users", {
       method: "POST",
@@ -1934,6 +1933,25 @@ export const api = {
       };
     }>(`/api/v1/kbs/${kbId}/mappings${qs ? `?${qs}` : ""}`);
   },
+  /** 人从零写一条口径（mapping_routes.rs:244-334 create，#562）。九个键全发 */
+  createMapping: (
+    kbId: string,
+    body: {
+      concept: string;
+      kind: "metric" | "dimension";
+      source: string;
+      table_name: string;
+      expr: string;
+      sql: string;
+      unit: string;
+      summary: string;
+      derived: boolean;
+    },
+  ) =>
+    request<{ id: string; concept_id: string }>(`/api/v1/kbs/${kbId}/mappings`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   /** 改一条口径。改之前那一版自动进 revisions */
   reviseMapping: (
     kbId: string,

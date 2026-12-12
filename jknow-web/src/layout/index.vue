@@ -20,6 +20,7 @@ import { AppMain, Navbar, Settings, TagsView } from './components'
 import useAppStore from '@/store/modules/app'
 import useSettingsStore from '@/store/modules/settings'
 import { useKbEvents } from '@/composables/useKbEvents'
+import { useAlertEvents } from '@/composables/useAlertEvents'
 
 const settingsStore = useSettingsStore()
 const theme = computed(() => settingsStore.theme)
@@ -35,6 +36,10 @@ const fixedHeader = computed(() => settingsStore.fixedHeader)
 // 时 onScopeDispose 兜底。纯若依页（system/monitor 等）没有 kbId 参数，不订阅。
 const route = useRoute()
 useKbEvents(computed(() => (route.params as { kbId?: string }).kbId))
+
+// 告警事件流（顶栏告警铃的角标推送路）：全局、跨库，但只在**库外**订——
+// 库内页的告警随 useKbEvents 的 alert 事件过来（一页只占一条连接，#1028）
+useAlertEvents(computed(() => !(route.params as { kbId?: string }).kbId))
 
 const classObj = computed(() => ({
   hideSidebar: !sidebar.value.opened,

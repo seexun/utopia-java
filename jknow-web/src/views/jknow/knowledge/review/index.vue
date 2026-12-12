@@ -57,6 +57,8 @@ import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { useKbContextHook } from "@/store/knowledge/modules/kb";
 import { useKbScope } from "@/composables/useKbScope";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { useKbRole } from "@/composables/useKbRole";
 import { ReviewKpiBar, ReviewStatsCard } from "./overview";
 import {
@@ -566,7 +568,11 @@ function setPicked(on: boolean, id?: string) {
 </script>
 
 <template>
-  <div class="knowledge-page h-full overflow-y-auto overscroll-contain">
+  <kb-scope-status
+    v-if="scope.noAccess.value"
+    :status="scope.noAccess.value.status"
+  />
+  <div v-else class="knowledge-page h-full overflow-y-auto overscroll-contain">
     <!-- reskin-b4：整页单列滚动（检索/文库同款根）；rail 左栏退役，档位选择
          上移为队列过滤卡。kb 页在若依 Layout 的 AppMain 内渲染
          （h-full 即内容窗口高，与批次 1-3 六页同根）。注意：本注释必须留在

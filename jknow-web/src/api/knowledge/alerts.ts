@@ -27,7 +27,8 @@ export const requeueJobs = (
     { method: "post", data: body }
   );
 
-/** 把一组（同库同类同一窗口）一起标已读：earliest_at 圈定窗口，原样发回 */
+/** 把一组（同库同类同一窗口）一起标已读：earliest_at 圈定窗口，原样发回。
+ *  入口按权限位显示（组件里 v-hasPermi / checkPermi），被拒照常走全局提示 */
 export const alertReadGroup = (g: {
   kb_id: string | null;
   kind: string;

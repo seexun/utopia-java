@@ -378,7 +378,8 @@ function reset() {
     menuName: undefined,
     icon: undefined,
     menuType: "M",
-    orderNum: undefined,
+    // 排序默认 0（若依原版同款）：undefined 会让新增第一次点确定报「菜单顺序不能为空」
+    orderNum: 0,
     isFrame: "1",
     isCache: "0",
     visible: "0",

@@ -4,7 +4,6 @@ import type { User, OrgUser, OidcIdentity, DataSourceView } from "./types";
 
 export const adminDeployment = () =>
   http.request<{
-    open_registration: boolean;
     /** 外层兜底，防任务无限堆积；真正的节流是按模型的限额 */
     worker_concurrency: number;
     default_model_concurrency: number;
@@ -19,7 +18,6 @@ export const adminDeployment = () =>
   }>("/v1/admin/deployment");
 
 export const saveAdminDeployment = (
-  openRegistration: boolean,
   workerConcurrency?: number,
   defaultModelConcurrency?: number,
   modelLimit?: {
@@ -32,7 +30,6 @@ export const saveAdminDeployment = (
   http.request<{ ok: boolean }>("/v1/admin/deployment", {
     method: "put",
     data: {
-      open_registration: openRegistration,
       ...(workerConcurrency !== undefined
         ? { worker_concurrency: workerConcurrency }
         : {}),
@@ -51,6 +48,8 @@ export const adminCreateUser = (body: {
   display_name: string;
   password: string;
   role: string;
+  /** 新成员落进哪个工作区（后端按它加成员；缺 / 不是 UUID → 422，不存在 → 404） */
+  workspace_id: string;
 }) =>
   http.request<{ user: User }>("/v1/admin/users", {
     method: "post",

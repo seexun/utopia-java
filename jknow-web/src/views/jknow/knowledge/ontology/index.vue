@@ -22,6 +22,8 @@ import type { EntityTypeView, RelationTypeView } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { useKbContextHook } from "@/store/knowledge/modules/kb";
 import { useKbScope } from "@/composables/useKbScope";
+/* 库不存在/无权访问的共用状态页（审查 L6） */
+import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { useKbRole } from "@/composables/useKbRole";
 import { treeParent, OntologyTables, type TableTab } from "./ontology-tables";
 import { SchemaGraphCanvas, type SchemaSelection } from "./schema-graph";
@@ -96,7 +98,7 @@ const router = useRouter();
 const kbStore = useKbContextHook();
 const queryClient = useQueryClient();
 // KbScope 对等物（每个 kb 页面 setup 调一次）
-useKbScope();
+const scope = useKbScope();
 // 权限闸（W2）：改本体是写动作——editor+ 才给新建/编辑/连接/导入入口
 const { canManage: canEdit } = useKbRole();
 const kbId = computed(
@@ -318,7 +320,11 @@ function afterOntologyChange(created?: {
 </script>
 
 <template>
-  <div class="knowledge-page flex h-full flex-col">
+  <kb-scope-status
+    v-if="scope.noAccess.value"
+    :status="scope.noAccess.value.status"
+  />
+  <div v-else class="knowledge-page flex h-full flex-col">
     <div class="flex min-h-0 flex-1 gap-4">
       <!-- 左栏清单卡（reskin-b3）：卡头标题行 + filter + 两小节 + 底部入口。
            页头合一（2026-11-24）：标题=本体、kb chip=库名收进卡头首行（单 h1
