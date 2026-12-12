@@ -111,8 +111,8 @@ public class RuoyiControllerGuardTests extends ApiTestBase {
     @Test
     void emptyDeptFormIsRuoYiValidationShape() throws Exception {
         String body = postJson("/system/dept", "{}");
-        assertTrue(body.contains("\"msg\":\"部门名称不能为空\"") && body.contains("\"code\":500"),
-                "got: " + body);
+        // 校验器返回第一个错（@NotNull 的 orderNum 先于 @NotBlank 的部门名），钉形状不钉具体词条
+        assertTrue(body.contains("\"code\":500") && body.contains("不能为空"), "got: " + body);
     }
 
     // ---- B.4：updateSort 空请求体不再 NPE ----

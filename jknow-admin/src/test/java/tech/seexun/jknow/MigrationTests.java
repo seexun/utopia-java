@@ -139,12 +139,21 @@ class MigrationTests {
                 "工作台/知识管理/基础配置 order_num 应为 1/2/3（三组排系统菜单之前）");
         // —— V0109 断言：基础配置下的四个部署级配置页（2300-2303，独立于知识区间 2100-2299）——
         //    挂 2220、排在库设置之前、admin 专属（不授 role 2 / role 3）。
+        //    段内另有 V0111 的通用上传权限位载体（2310，F 型 perms=common:upload，单独钉）。
         assertEquals(0, queryInt(
                 "select count(*) from sys_menu where menu_id between 2300 and 2399"
+                        + " and menu_id <> 2310"
                         + " and not (parent_id = 2220 and menu_type = 'C' and visible = '0' and status = '0'"
                         + " and perms = 'knowledge:settings:list' and component like 'jknow/knowledge/admin/%')"),
                 "2300-2399 段应只有 V0109 的部署级配置页：C 型挂 2220 下、显示、正常、perms 同库设置、"
-                        + "component 直指页面（不经 kb-entry——这四页不依赖当前库）");
+                        + "component 直指页面（不经 kb-entry——这四页不依赖当前库）与 V0111 的 2310 载体");
+        assertEquals(1, queryInt(
+                "select count(*) from sys_menu where menu_id = 2310 and parent_id = 2220"
+                        + " and menu_type = 'F' and visible = '1' and perms = 'common:upload'"),
+                "V0111 的通用上传权限位载体应在位（F 型、隐藏、perms=common:upload，不授任何角色）");
+        assertEquals(0, queryInt(
+                "select count(*) from sys_role_menu where menu_id = 2310"),
+                "通用上传权限位载体不应授给任何角色（admin 走超级管理员直通）");
         assertEquals(4, queryInt(
                 "select count(*) from sys_menu where"
                         + " (menu_id = 2300 and menu_name = '模型' and order_num = 1 and path = 'models'"

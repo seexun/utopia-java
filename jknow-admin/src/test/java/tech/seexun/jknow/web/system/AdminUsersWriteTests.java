@@ -143,10 +143,16 @@ public class AdminUsersWriteTests extends ApiTestBase {
                 "SELECT password FROM sys_user WHERE user_name = ?", String.class, email);
         assertTrue(password.startsWith("$2"), "口令应是 BCrypt 哈希");
         assertNotEquals("12345", password);
+        // 契约：新号落部署主工作区（AdminWrites.firstWorkspaceId = 最早建的那个——
+        // 单租户部署的主工作区语义）。按同一条口径算出主工作区再钉，不依赖「本类的
+        // wsId 恰好是最早」——全量跑时主工作区可能归属先行测试类。
+        UUID primaryWorkspace = jdbc.queryForObject(
+                "SELECT id FROM workspaces ORDER BY created_at, id LIMIT 1", UUID.class);
         String memberRole = jdbc.queryForObject(
                 "SELECT role FROM memberships WHERE user_id = ? AND workspace_id = ?",
-                String.class, UUID.fromString(resp.body().path("user").path("id").asText()), wsId);
-        assertEquals("editor", memberRole, "memberships 应落 editor 角色");
+                String.class, UUID.fromString(resp.body().path("user").path("id").asText()),
+                primaryWorkspace);
+        assertEquals("editor", memberRole, "memberships 应落在部署主工作区并带所选角色");
         Integer superRows = jdbc.queryForObject(
                 "SELECT count(*) FROM sys_user_role WHERE user_id = ?", Integer.class, newUserId);
         assertEquals(0, superRows, "editor 不应授超管角色");
