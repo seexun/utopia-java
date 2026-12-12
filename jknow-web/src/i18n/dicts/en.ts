@@ -1247,16 +1247,12 @@ export const en = {
     tabKbs: "Knowledge bases",
     tabDeployment: "Deployment",
     tabSso: "Single sign-on",
-    cardAccounts: "Accounts",
     newUser: "Create user",
     initialPassword: "Initial password",
     initialPasswordHint: "8-20 characters",
     createUserBtn: "Create",
     searchUsers: "Filter by name or email…",
     deployment: {
-      openReg: "Allow self-registration",
-      openRegHint:
-        "When off, the sign-up form is closed and only admins can create accounts here.",
       workers: "Background workers",
       workersHint:
         "An outer ceiling on how many jobs run at once (1–256), there to stop work piling up " +

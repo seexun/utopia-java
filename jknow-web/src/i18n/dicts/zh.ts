@@ -1090,15 +1090,12 @@ export const zh: Strings = {
     tabKbs: "知识库",
     tabDeployment: "部署",
     tabSso: "单点登录",
-    cardAccounts: "账号",
     newUser: "创建用户",
     initialPassword: "初始密码",
     initialPasswordHint: "8–20 位",
     createUserBtn: "创建",
     searchUsers: "按名称或邮箱筛选…",
     deployment: {
-      openReg: "允许自助注册",
-      openRegHint: "关闭后注册表单不再开放，只有管理员能在此创建账户。",
       workers: "后台工作线程",
       workersHint:
         "同时运行的任务数的外层上限（1–256），作用是防止工作无限堆积。" +

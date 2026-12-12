@@ -1790,7 +1790,6 @@ export const api = {
 
   adminDeployment: () =>
     request<{
-      open_registration: boolean;
       /** 外层兜底，防任务无限堆积；真正的节流是按模型的限额 */
       worker_concurrency: number;
       default_model_concurrency: number;
@@ -1804,7 +1803,6 @@ export const api = {
       models_in_use: { base_url: string; model: string; kind: string }[];
     }>("/api/v1/admin/deployment"),
   saveAdminDeployment: (
-    openRegistration: boolean,
     workerConcurrency?: number,
     defaultModelConcurrency?: number,
     modelLimit?: {
@@ -1817,7 +1815,6 @@ export const api = {
     request<{ ok: boolean }>("/api/v1/admin/deployment", {
       method: "PUT",
       body: JSON.stringify({
-        open_registration: openRegistration,
         ...(workerConcurrency !== undefined
           ? { worker_concurrency: workerConcurrency }
           : {}),
