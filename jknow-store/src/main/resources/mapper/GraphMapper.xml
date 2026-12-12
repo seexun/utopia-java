@@ -836,7 +836,8 @@
                        WHERE m.source_id = e.id AND m.reverted_at IS NULL)
   </select>
 
-  <!-- 同上回放形态（as_of=$3：主宾 fact_owner_at + facts 双支）。 -->
+  <!-- 同上回放形态（as_of=$3：主宾 fact_owner_at + facts 双支）。merged 过滤跟着
+       记录轴走（selectNodesByIdsAsOf 同一条件）：合并发生之前回放，被并实体还在。 -->
   <select id="selectEntityNodeAsOf" resultMap="graphNode">
     SELECT e.id, e.canonical_name AS name, t.key AS type_key,
            t.label AS type_label,
@@ -854,7 +855,9 @@
       FROM entities e LEFT JOIN entity_types t ON t.id = e.type_id
      WHERE e.kb_id = #{kbId} AND e.id = #{entityId}
        AND NOT EXISTS (SELECT 1 FROM entity_merges m
-                       WHERE m.source_id = e.id AND m.reverted_at IS NULL)
+                       WHERE m.source_id = e.id
+                         AND m.created_at &lt;= coalesce(#{asOf}, now())
+                         AND (m.reverted_at IS NULL OR m.reverted_at &gt; coalesce(#{asOf}, now())))
   </select>
 
   <!-- graph.rs:1945-1961 same_name_peers：同名实体 top10 按度数（「现在」形态）。

@@ -69,7 +69,7 @@ class SourcesTests extends ApiTestBase {
         }
         // 白名单内的建得起来
         Resp ok = post("/api/v1/kbs/" + kbId + "/sources",
-                "{\"kind\":\"webdav\",\"name\":\"wd\",\"config\":{\"url\":\"https://dav\"}}");
+                "{\"kind\":\"webdav\",\"name\":\"wd\",\"config\":{\"base_url\":\"https://dav\"}}");
         assertEquals(200, ok.status(), ok.raw());
         assertEquals("webdav", ok.body().path("source").path("kind").asText());
 

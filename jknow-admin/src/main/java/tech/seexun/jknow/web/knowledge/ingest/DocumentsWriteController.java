@@ -127,9 +127,12 @@ public class DocumentsWriteController {
         List<Map<String, String>> skipped = new ArrayList<>();
         for (Map.Entry<String, List<MultipartFile>> part : multipart.getMultiFileMap().entrySet()) {
             for (MultipartFile file : part.getValue()) {
+                // 上传分片必须带着文件名：没有名字的分片（前端把文件对象搞丢时）
+                // 从前会建出一篇 filename="undefined" 的文档进抽取管线——422 说清楚
                 String filename = file.getOriginalFilename();
-                if (filename == null) {
-                    continue;
+                if (filename == null || filename.isBlank()) {
+                    throw AppException.invalid("file_name_required",
+                            "An uploaded part must carry a file name");
                 }
                 String mime = file.getContentType() == null
                         ? "application/octet-stream" : file.getContentType();
@@ -260,6 +263,11 @@ public class DocumentsWriteController {
         UserRow user = user(request);
         DocumentRow doc = requireDoc(id);
         rbac.requireKb(user, doc.kbId(), Role.EDITOR);
+        // 墓碑（已删除）文档不再接任务（L4）：任务照排会把 status 拉回 ready，
+        // 行里 deleted_at 却还在——界面上那篇文档就「删了又活」了
+        if (doc.deletedAt() != null) {
+            throw AppException.NOT_FOUND;
+        }
         documents.setStatus(id, "pending");
         long jobId = jobs.enqueue("process_document",
                 mapper.createObjectNode().put("document_id", id.toString()));
@@ -278,6 +286,10 @@ public class DocumentsWriteController {
         UserRow user = user(request);
         DocumentRow doc = requireDoc(id);
         rbac.requireKb(user, doc.kbId(), Role.EDITOR);
+        // 墓碑（已删除）文档不再接任务（L4，理由同 reprocess）
+        if (doc.deletedAt() != null) {
+            throw AppException.NOT_FOUND;
+        }
         // 来源说了不抽取的（schema 文档，0035 决定 7）：说清楚为什么，而不是排一个
         // 流水线到了那一步又跳过的任务
         if (doc.sourceId() != null) {

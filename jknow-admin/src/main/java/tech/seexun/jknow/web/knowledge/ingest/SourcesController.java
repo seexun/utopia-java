@@ -73,11 +73,13 @@ public class SourcesController {
     private final ChunkIndexer search;
     private final KbMapper kbs;
     private final ObjectMapper mapper;
+    private final BlobGc blobGc;
 
     public SourcesController(SourcesService sources, DocumentsWriteService documents,
                              SourceIngestService ingest, JobsService jobs, KbAccess rbac,
                              AuditService audit, AppEventBus events, ChunkIndexer search,
-                             KbMapper kbs, ObjectMapper mapper, ReasoningService reasoning) {
+                             KbMapper kbs, ObjectMapper mapper, ReasoningService reasoning,
+                             BlobGc blobGc) {
         this.sources = sources;
         this.reasoning = reasoning;
         this.documents = documents;
@@ -89,6 +91,7 @@ public class SourcesController {
         this.search = search;
         this.kbs = kbs;
         this.mapper = mapper;
+        this.blobGc = blobGc;
     }
 
     /** create/update 响应里的来源（models.rs:142-165 Source 的序列出面：无 ingest_token）。 */
@@ -214,6 +217,13 @@ public class SourcesController {
             throw AppException.invalid("memory_source_permanent", "The Memory source is permanent.");
         }
         sources.delete(sourceId);
+        // 文档随删除保留（source_id 置 NULL），多数文件仍被引用——GC 按引用全集判，
+        // 谁都不指的才收（13）。回收失败只记日志，删除本身已经成功
+        try {
+            blobGc.sweepOnce();
+        } catch (Exception e) {
+            log.warn("source={} 删除后的文件回收失败: {}", sourceId, e.toString());
+        }
         events.emitSource(kbId);
         audit.record(client(request), kbId, user.id(), "source.deleted", "source", sourceId, "{}");
         return new OkResponse(true);

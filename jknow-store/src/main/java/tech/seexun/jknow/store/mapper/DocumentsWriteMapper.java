@@ -150,8 +150,11 @@ public interface DocumentsWriteMapper {
     /** documents.rs:1282-1286 墓碑打 purged_at、身份让出（external_key=NULL）。 */
     int markPurged(@Param("id") UUID id);
 
-    /** documents.rs:1299-1303 独占 blob 判定（两 NOT EXISTS，一句话判完所有指纹）。 */
+    /** documents.rs:1299-1303 独占 blob 判定（三个 NOT EXISTS——documents/document_versions/ontology_imports）。 */
     List<String> selectExclusiveBlobs(@Param("shas") List<String> shas);
+
+    /** 文件库当前的引用全集（13，三表 UNION；BlobGc 对它逐文件判回收）。 */
+    List<String> selectReferencedBlobShas();
 
     // ---- 状态推进（documents.rs:774-813/886-898/1605-1616/1814-1824） ----
 
