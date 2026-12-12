@@ -91,6 +91,10 @@ public class SysDictDataController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SysDictData dict)
     {
+        if (StringUtils.isNull(dictTypeService.selectDictTypeByType(dict.getDictType())))
+        {
+            return error("新增字典数据失败，字典类型" + dict.getDictType() + "不存在");
+        }
         dict.setCreateBy(getUsername());
         return toAjax(dictDataService.insertDictData(dict));
     }
@@ -103,6 +107,10 @@ public class SysDictDataController extends BaseController
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SysDictData dict)
     {
+        if (StringUtils.isNull(dictTypeService.selectDictTypeByType(dict.getDictType())))
+        {
+            return error("修改字典数据失败，字典类型" + dict.getDictType() + "不存在");
+        }
         dict.setUpdateBy(getUsername());
         return toAjax(dictDataService.updateDictData(dict));
     }

@@ -67,6 +67,10 @@ public class SysNoticeController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SysNotice notice)
     {
+        if (!SysNotice.NOTICE_TYPES.contains(notice.getNoticeType()))
+        {
+            return error("公告类型只允许为通知（1）或公告（2）");
+        }
         notice.setCreateBy(getUsername());
         return toAjax(noticeService.insertNotice(notice));
     }
@@ -79,6 +83,10 @@ public class SysNoticeController extends BaseController
     @PutMapping
     public AjaxResult edit(@Validated @RequestBody SysNotice notice)
     {
+        if (!SysNotice.NOTICE_TYPES.contains(notice.getNoticeType()))
+        {
+            return error("公告类型只允许为通知（1）或公告（2）");
+        }
         notice.setUpdateBy(getUsername());
         return toAjax(noticeService.updateNotice(notice));
     }

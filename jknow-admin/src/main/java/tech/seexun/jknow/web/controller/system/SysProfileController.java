@@ -17,6 +17,7 @@ import tech.seexun.jknow.common.core.domain.AjaxResult;
 import tech.seexun.jknow.common.core.domain.entity.SysUser;
 import tech.seexun.jknow.common.core.domain.model.LoginUser;
 import tech.seexun.jknow.common.enums.BusinessType;
+import tech.seexun.jknow.common.utils.AccountRules;
 import tech.seexun.jknow.common.utils.DateUtils;
 import tech.seexun.jknow.common.utils.SecurityUtils;
 import tech.seexun.jknow.common.utils.StringUtils;
@@ -24,6 +25,7 @@ import tech.seexun.jknow.common.utils.file.FileUploadUtils;
 import tech.seexun.jknow.common.utils.file.FileUtils;
 import tech.seexun.jknow.common.utils.file.MimeTypeUtils;
 import tech.seexun.jknow.framework.web.service.TokenService;
+import tech.seexun.jknow.web.knowledge.auth.UtopiaUuidResolver;
 import tech.seexun.jknow.system.service.ISysUserService;
 
 /**
@@ -40,6 +42,9 @@ public class SysProfileController extends BaseController
 
     @Autowired
     private TokenService tokenService;
+
+    @Autowired
+    private UtopiaUuidResolver utopiaUuidResolver;
 
     /**
      * 个人信息
@@ -64,6 +69,15 @@ public class SysProfileController extends BaseController
     {
         LoginUser loginUser = getLoginUser();
         SysUser currentUser = loginUser.getUser();
+        // 本入口没有 @Validated（实体默认组会连 userName 一起校验），格式规则手动套同一把尺
+        if (!AccountRules.isEmailValid(user.getEmail()))
+        {
+            return error("修改用户'" + loginUser.getUsername() + "'失败，邮箱账号格式不正确");
+        }
+        if (!AccountRules.isPhoneValid(user.getPhonenumber()))
+        {
+            return error("修改用户'" + loginUser.getUsername() + "'失败，手机号码格式不正确");
+        }
         currentUser.setNickName(user.getNickName());
         currentUser.setEmail(user.getEmail());
         currentUser.setPhonenumber(user.getPhonenumber());
@@ -78,8 +92,9 @@ public class SysProfileController extends BaseController
         }
         if (userService.updateUserProfile(currentUser) > 0)
         {
-            // 更新缓存用户信息
+            // 更新缓存用户信息；知识接口的身份缓存（昵称面）一并失效（C2）
             tokenService.setLoginUser(loginUser);
+            utopiaUuidResolver.evict(loginUser.getUserId());
             return success();
         }
         return error("修改个人信息异常，请联系管理员");
@@ -102,6 +117,11 @@ public class SysProfileController extends BaseController
         {
             return error("修改密码失败，旧密码错误");
         }
+        // 与登录前置校验同一把尺：出界外的新密码会把人锁在门外（CH2）
+        if (!AccountRules.isPasswordValid(newPassword))
+        {
+            return error("修改密码失败，新密码长度必须在5到20位之间");
+        }
         if (SecurityUtils.matchesPassword(newPassword, password))
         {
             return error("新密码不能与旧密码相同");
@@ -109,10 +129,12 @@ public class SysProfileController extends BaseController
         newPassword = SecurityUtils.encryptPassword(newPassword);
         if (userService.resetUserPwd(userId, newPassword) > 0)
         {
-            // 更新缓存用户密码&密码最后更新时间
+            // 更新缓存用户密码&密码最后更新时间；知识接口的身份缓存一并失效（C2，
+            // 当前会话靠上面的 setLoginUser 存活，其他端此后须重新登录）
             loginUser.getUser().setPwdUpdateDate(DateUtils.getNowDate());
             loginUser.getUser().setPassword(newPassword);
             tokenService.setLoginUser(loginUser);
+            utopiaUuidResolver.evict(loginUser.getUserId());
             return success();
         }
         return error("修改密码异常，请联系管理员");

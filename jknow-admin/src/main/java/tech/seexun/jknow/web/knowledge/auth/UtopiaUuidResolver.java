@@ -12,7 +12,9 @@ import tech.seexun.jknow.store.entity.UserRow;
  * 若依 userId（Long）→ 业务身份（{@link UserRow}，主档 sys_user 的 utopia_uuid 桥接列，V0101）。
  * 列折回口径与 AccountsMapper.selectUserById 一致：email→user_name、display_name→nick_name、
  * is_admin→user_id=1 或授超级管理员角色（sys_role.role_id=1）、在职→del_flag='0' AND status='0'。
- * sys_user 更新极少，{@link ConcurrentHashMap} 无失效（YAGNI，方案 B 裁定）。
+ * 进程内缓存配 {@link #evict(Long)} 失效入口：若依的账号写路径（修改/删除/停用启用/
+ * 重置密码/分配角色、个人资料与密码修改）在落库后调用——停用/改角色立即反映到知识接口，
+ * 不再有「生效窗口到进程重启」的窗口（C2，2026-12-12 批）。
  */
 @Component
 public class UtopiaUuidResolver {
@@ -46,10 +48,20 @@ public class UtopiaUuidResolver {
     }
 
     /**
+     * 账号写路径的缓存失效（C2）：正向按 userId 清；反查缓存的键是 utopia uuid、
+     * 调用方手里只有 userId——按 Binding.userId 匹配清除（条目数以活跃 pt- 用户为上界，
+     * 全扫代价可忽略）。对不存在/已停用的人调用是安全空操作。
+     */
+    public void evict(Long userId) {
+        cache.remove(userId);
+        byUuid.values().removeIf(binding -> binding.userId().equals(userId));
+    }
+
+    /**
      * 按业务 uuid 反查在职若依主档（P1 任务 8 pt- 令牌面）：personal_tokens 行的
      * user_id（utopia uuid）→ sys_user；在职口径与前向一致（del_flag='0' AND
-     * status='0'）。<b>结果进反查缓存、无失效</b>（与前向 userOf 同裁定）——停用/解绑
-     * 的生效窗口到进程重启，不是下一次请求立即生效。未绑定/不在职返回 null，调用方按 401 走。
+     * status='0'）。结果进反查缓存，失效走 {@link #evict(Long)}（与前向同一次调用）——
+     * 停用/解绑的下一次请求立即生效。未绑定/不在职返回 null，调用方按 401 走。
      */
     public Binding bindingOf(UUID utopiaUuid) {
         return byUuid.computeIfAbsent(utopiaUuid, this::queryBinding);

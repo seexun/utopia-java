@@ -17,6 +17,9 @@ public class SysNotice extends BaseEntity
 {
     private static final long serialVersionUID = 1L;
 
+    /** 公告类型的合法值（写入口校验用，1 通知 / 2 公告）。 */
+    public static final java.util.Set<String> NOTICE_TYPES = java.util.Set.of("1", "2");
+
     /** 公告ID */
     private Long noticeId;
 

@@ -111,6 +111,29 @@ public class TokenService
     }
 
     /**
+     * 踢掉某用户的所有在线会话（停用/删除/重置密码后调用，C2）：会话键是
+     * login_tokens:{随机uuid}，凭用户名/用户id 摸不到——若依原版在停用后调
+     * {@code delLoginUser(user.getUserName())}，实际是把用户名当 uuid 传的空操作；
+     * 这里扫描全部在线键按 userId 匹配后逐个删除（在线键规模 = 会话数，可忽略）。
+     */
+    public void deleteLoginUserByUserId(Long userId)
+    {
+        Collection<String> keys = redisCache.keys(CacheConstants.LOGIN_TOKEN_KEY + "*");
+        if (keys == null || keys.isEmpty())
+        {
+            return;
+        }
+        for (String key : keys)
+        {
+            LoginUser loginUser = redisCache.getCacheObject(key);
+            if (loginUser != null && userId.equals(loginUser.getUserId()))
+            {
+                redisCache.deleteObject(key);
+            }
+        }
+    }
+
+    /**
      * 创建令牌
      * 
      * @param loginUser 用户信息

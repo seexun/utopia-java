@@ -2,6 +2,7 @@ package tech.seexun.jknow.web.knowledge.err;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -107,7 +108,10 @@ public class AppExceptionHandler {
      * 的源金样本逐字；chunk_id/entity 面同形）。此前 MVC 缺参冒泡 500，契约回归。
      */
     @ExceptionHandler(MissingServletRequestParameterException.class)
-    ResponseEntity<String> missingParam(MissingServletRequestParameterException e) {
+    ResponseEntity<String> missingParam(MissingServletRequestParameterException e, HttpServletRequest request) {
+        if (!isKnowledgeRequest(request)) {
+            return ruoyiMessage("缺少必需的请求参数[" + e.getParameterName() + "]");
+        }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body("Failed to deserialize query string: missing field `" + e.getParameterName() + "`");
     }
@@ -119,7 +123,10 @@ public class AppExceptionHandler {
      * 契约剧本 register-missing-display-name 比对该原文——Jackson 的定位换算成同一格式。
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    ResponseEntity<String> unreadable(HttpMessageNotReadableException e) {
+    ResponseEntity<String> unreadable(HttpMessageNotReadableException e, HttpServletRequest request) {
+        if (!isKnowledgeRequest(request)) {
+            return ruoyiMessage("请求体不能为空或不是合法的 JSON");
+        }
         String detail;
         if (e.getCause() instanceof com.fasterxml.jackson.databind.exc.MismatchedInputException mismatch) {
             // 缺必填字段：Jackson 报 "Missing required creator property 'display_name' (index N)"，
@@ -180,10 +187,7 @@ public class AppExceptionHandler {
      */
     @ExceptionHandler(tech.seexun.jknow.common.exception.base.BaseException.class)
     ResponseEntity<String> service(tech.seexun.jknow.common.exception.base.BaseException e) {
-        ObjectNode body = mapper.createObjectNode();
-        body.put("msg", e.getMessage());
-        body.put("code", 500);
-        return respond(HttpStatus.OK, body);
+        return ruoyiMessage(e.getMessage());
     }
 
     /**
@@ -197,8 +201,77 @@ public class AppExceptionHandler {
      */
     @ExceptionHandler(tech.seexun.jknow.common.exception.ServiceException.class)
     ResponseEntity<String> ruoyiService(tech.seexun.jknow.common.exception.ServiceException e) {
+        return ruoyiMessage(e.getMessage());
+    }
+
+    /**
+     * 若依控制器侧的表单校验失败（M4）：MethodArgumentNotValidException 是 BindException
+     * 的子类，一个出口都接住——消息取第一个校验错误（与若依 GlobalExceptionHandler 的
+     * 两个出口同口径）。知识接口不用 bean 校验，此出口只服务若依形状。
+     */
+    @ExceptionHandler(org.springframework.validation.BindException.class)
+    ResponseEntity<String> ruoyiValidation(org.springframework.validation.BindException e) {
+        return ruoyiMessage(e.getAllErrors().get(0).getDefaultMessage());
+    }
+
+    /** 路径模板变量缺失（若依 GlobalExceptionHandler 同文案）。 */
+    @ExceptionHandler(org.springframework.web.bind.MissingPathVariableException.class)
+    ResponseEntity<String> missingPathVariable(org.springframework.web.bind.MissingPathVariableException e) {
+        return ruoyiMessage(String.format("请求路径中缺少必需的路径变量[%s]", e.getVariableName()));
+    }
+
+    /** multipart 请求缺文件 part（/system/user/importData 不带 file 时 MVC 进不了方法体）。 */
+    @ExceptionHandler(org.springframework.web.multipart.support.MissingServletRequestPartException.class)
+    ResponseEntity<String> missingPart(
+            org.springframework.web.multipart.support.MissingServletRequestPartException e) {
+        return ruoyiMessage("缺少上传文件[" + e.getRequestPartName() + "]");
+    }
+
+    /**
+     * 路径 / 查询参数类型不匹配（M5、B.2）：知识接口回 400 + {"error","code":"bad_request"}
+     * （非法入参不许再 500）；若依接口照它自己的文案回 {"msg","code":500}。
+     */
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    ResponseEntity<String> typeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException e,
+            HttpServletRequest request) {
+        String msg = String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'",
+                e.getName(), e.getRequiredType().getName(), String.valueOf(e.getValue()));
+        if (!isKnowledgeRequest(request)) {
+            return ruoyiMessage(msg);
+        }
         ObjectNode body = mapper.createObjectNode();
-        body.put("msg", e.getMessage());
+        body.put("error", "Invalid value '" + e.getValue() + "' for parameter '" + e.getName()
+                + "', expected " + e.getRequiredType().getSimpleName());
+        body.put("code", "bad_request");
+        return respond(HttpStatus.BAD_REQUEST, body);
+    }
+
+    /**
+     * 其余运行时异常（M4）：若依接口回它自己的 RuntimeException 出口形状
+     * （HTTP 200 + {"msg","code":500}，消息空时退异常类名——null msg 对前端不可读）；
+     * /api/** 保持 500 {"error":"Internal server error"} 契约（AppException 等专用出口
+     * 均比它更具体，不受影响）。
+     */
+    @ExceptionHandler(RuntimeException.class)
+    ResponseEntity<String> ruoyiRuntime(RuntimeException e, HttpServletRequest request) {
+        if (isKnowledgeRequest(request)) {
+            return unexpected(e);
+        }
+        String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+        return ruoyiMessage(msg);
+    }
+
+    /** 知识接口判定：两套错误形状的分界（context-path=/，URI 即路由）。 */
+    private static boolean isKnowledgeRequest(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return uri != null && uri.startsWith("/api/");
+    }
+
+    /** 若依 AjaxResult.error 惯例形状（HTTP 200 + {"msg","code":500}）。 */
+    private ResponseEntity<String> ruoyiMessage(String msg) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("msg", msg);
         body.put("code", 500);
         return respond(HttpStatus.OK, body);
     }

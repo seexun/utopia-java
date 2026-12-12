@@ -21,6 +21,7 @@ import tech.seexun.jknow.common.core.domain.entity.SysRole;
 import tech.seexun.jknow.common.core.domain.entity.SysUser;
 import tech.seexun.jknow.common.core.page.TableDataInfo;
 import tech.seexun.jknow.common.enums.BusinessType;
+import tech.seexun.jknow.common.utils.StringUtils;
 import tech.seexun.jknow.common.utils.poi.ExcelUtil;
 import tech.seexun.jknow.framework.web.service.SysPermissionService;
 import tech.seexun.jknow.framework.web.service.TokenService;
@@ -236,6 +237,21 @@ public class SysRoleController extends BaseController
     public AjaxResult selectAuthUserAll(Long roleId, Long[] userIds)
     {
         roleService.checkRoleDataScope(roleId);
+        // sys_user_role 无外键：角色或用户不存在就把关联写成孤儿行（与用户授权同查）
+        if (StringUtils.isNull(roleService.selectRoleById(roleId)))
+        {
+            return error("授权失败，角色不存在");
+        }
+        if (userIds != null)
+        {
+            for (Long userId : userIds)
+            {
+                if (StringUtils.isNull(userService.selectUserById(userId)))
+                {
+                    return error("授权失败，用户不存在");
+                }
+            }
+        }
         return toAjax(roleService.insertAuthUsers(roleId, userIds));
     }
 

@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.ArrayUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -17,6 +19,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import tech.seexun.jknow.common.annotation.Log;
+import tech.seexun.jknow.common.constant.UserConstants;
+import tech.seexun.jknow.common.utils.AccountRules;
 import tech.seexun.jknow.common.core.controller.BaseController;
 import tech.seexun.jknow.common.core.domain.AjaxResult;
 import tech.seexun.jknow.common.core.domain.entity.SysDept;
@@ -27,6 +31,9 @@ import tech.seexun.jknow.common.enums.BusinessType;
 import tech.seexun.jknow.common.utils.SecurityUtils;
 import tech.seexun.jknow.common.utils.StringUtils;
 import tech.seexun.jknow.common.utils.poi.ExcelUtil;
+import tech.seexun.jknow.common.exception.ServiceException;
+import tech.seexun.jknow.framework.web.service.TokenService;
+import tech.seexun.jknow.web.knowledge.auth.UtopiaUuidResolver;
 import tech.seexun.jknow.system.service.ISysDeptService;
 import tech.seexun.jknow.system.service.ISysPostService;
 import tech.seexun.jknow.system.service.ISysRoleService;
@@ -41,6 +48,8 @@ import tech.seexun.jknow.system.service.ISysUserService;
 @RequestMapping("/system/user")
 public class SysUserController extends BaseController
 {
+    private static final Logger log = LoggerFactory.getLogger(SysUserController.class);
+
     @Autowired
     private ISysUserService userService;
 
@@ -52,6 +61,12 @@ public class SysUserController extends BaseController
 
     @Autowired
     private ISysPostService postService;
+
+    @Autowired
+    private TokenService tokenService;
+
+    @Autowired
+    private UtopiaUuidResolver utopiaUuidResolver;
 
     /**
      * 获取用户列表
@@ -80,8 +95,22 @@ public class SysUserController extends BaseController
     @PostMapping("/importData")
     public AjaxResult importData(MultipartFile file, boolean updateSupport) throws Exception
     {
+        if (StringUtils.isNull(file) || file.isEmpty())
+        {
+            return error("导入数据不能为空，请下载模板填写后上传");
+        }
         ExcelUtil<SysUser> util = new ExcelUtil<SysUser>(SysUser.class);
-        List<SysUser> userList = util.importExcel(file.getInputStream());
+        List<SysUser> userList;
+        try
+        {
+            userList = util.importExcel(file.getInputStream());
+        }
+        catch (Exception e)
+        {
+            // 坏文件（非 Excel/损坏）POI 直接抛——原异常留 warn，对客户端转业务提示
+            log.warn("导入用户文件解析失败: {}", e.getMessage());
+            throw new ServiceException("导入文件不是有效的 Excel 文件，请使用下载的模板填写");
+        }
         String operName = getUsername();
         String message = userService.importUser(userList, updateSupport, operName);
         return success(message);
@@ -106,6 +135,10 @@ public class SysUserController extends BaseController
         {
             userService.checkUserDataScope(userId);
             SysUser sysUser = userService.selectUserById(userId);
+            if (StringUtils.isNull(sysUser))
+            {
+                throw new ServiceException("用户不存在");
+            }
             ajax.put(AjaxResult.DATA_TAG, sysUser);
             ajax.put("postIds", postService.selectPostListByUserId(userId));
             ajax.put("roleIds", sysUser.getRoles().stream().map(SysRole::getRoleId).collect(Collectors.toList()));
@@ -126,7 +159,16 @@ public class SysUserController extends BaseController
     {
         deptService.checkDeptDataScope(user.getDeptId());
         roleService.checkRoleDataScope(user.getRoleIds());
-        if (!userService.checkUserNameUnique(user))
+        // 写路径与登录前置校验同一把尺（CH2）：新增必须带 5–20 位密码，否则把人锁在门外
+        if (StringUtils.isEmpty(user.getPassword()) || !AccountRules.isPasswordValid(user.getPassword()))
+        {
+            return error("新增用户'" + user.getUserName() + "'失败，密码长度必须在5到20位之间");
+        }
+        else if (!AccountRules.isPhoneValid(user.getPhonenumber()))
+        {
+            return error("新增用户'" + user.getUserName() + "'失败，手机号码格式不正确");
+        }
+        else if (!userService.checkUserNameUnique(user))
         {
             return error("新增用户'" + user.getUserName() + "'失败，登录账号已存在");
         }
@@ -155,7 +197,15 @@ public class SysUserController extends BaseController
         userService.checkUserDataScope(user.getUserId());
         deptService.checkDeptDataScope(user.getDeptId());
         roleService.checkRoleDataScope(user.getRoleIds());
-        if (!userService.checkUserNameUnique(user))
+        if (StringUtils.isNotEmpty(user.getPassword()) && !AccountRules.isPasswordValid(user.getPassword()))
+        {
+            return error("修改用户'" + user.getUserName() + "'失败，密码长度必须在5到20位之间");
+        }
+        else if (!AccountRules.isPhoneValid(user.getPhonenumber()))
+        {
+            return error("修改用户'" + user.getUserName() + "'失败，手机号码格式不正确");
+        }
+        else if (!userService.checkUserNameUnique(user))
         {
             return error("修改用户'" + user.getUserName() + "'失败，登录账号已存在");
         }
@@ -168,7 +218,13 @@ public class SysUserController extends BaseController
             return error("修改用户'" + user.getUserName() + "'失败，邮箱账号已存在");
         }
         user.setUpdateBy(getUsername());
-        return toAjax(userService.updateUser(user));
+        int rows = userService.updateUser(user);
+        if (rows > 0)
+        {
+            // 昵称/角色（is_admin 面变了），知识接口的身份缓存跟着失效（C2）
+            utopiaUuidResolver.evict(user.getUserId());
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -183,7 +239,15 @@ public class SysUserController extends BaseController
         {
             return error("当前用户不能删除");
         }
-        return toAjax(userService.deleteUserByIds(userIds));
+        int rows = userService.deleteUserByIds(userIds);
+        if (rows > 0)
+        {
+            for (Long userId : userIds)
+            {
+                revokeKnowledgeSessions(userId);
+            }
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -196,9 +260,20 @@ public class SysUserController extends BaseController
     {
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
+        // 与登录前置校验同一把尺：重置出界外密码同样把人锁在门外（CH2）
+        if (!AccountRules.isPasswordValid(user.getPassword()))
+        {
+            return error("重置密码失败，密码长度必须在5到20位之间");
+        }
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         user.setUpdateBy(getUsername());
-        return toAjax(userService.resetPwd(user));
+        int rows = userService.resetPwd(user);
+        if (rows > 0)
+        {
+            // 密码变了，旧会话不许再用（C2：停用/删除/重置密码踢会话）
+            revokeKnowledgeSessions(user.getUserId());
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -212,7 +287,21 @@ public class SysUserController extends BaseController
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         user.setUpdateBy(getUsername());
-        return toAjax(userService.updateUserStatus(user));
+        int rows = userService.updateUserStatus(user);
+        if (rows > 0)
+        {
+            if (UserConstants.USER_DISABLE.equals(user.getStatus()))
+            {
+                // 停用立即生效：知识接口身份缓存清掉、在线会话全部踢掉（C2；
+                // 若依原版的 delLoginUser(userName) 是把用户名当 uuid 传的空操作）
+                revokeKnowledgeSessions(user.getUserId());
+            }
+            else
+            {
+                utopiaUuidResolver.evict(user.getUserId());
+            }
+        }
+        return toAjax(rows);
     }
 
     /**
@@ -239,9 +328,26 @@ public class SysUserController extends BaseController
     public AjaxResult insertAuthRole(Long userId, Long[] roleIds)
     {
         userService.checkUserDataScope(userId);
+        // sys_user_role 无外键，不校验就把不存在的 userId 写成孤儿行
+        if (StringUtils.isNull(userService.selectUserById(userId)))
+        {
+            return error("授权失败，用户不存在");
+        }
         roleService.checkRoleDataScope(roleIds);
         userService.insertUserAuth(userId, roleIds);
+        // 角色变化影响 is_admin 折算，知识接口的身份缓存跟着失效（C2）
+        utopiaUuidResolver.evict(userId);
         return success();
+    }
+
+    /**
+     * 账号生命周期收尾（C2）：知识接口的身份缓存清掉 + 该用户全部在线会话踢掉——
+     * 停用 / 删除 / 重置密码三处共用；旧 token 打 /getInfo 与知识接口立即失效。
+     */
+    private void revokeKnowledgeSessions(Long userId)
+    {
+        utopiaUuidResolver.evict(userId);
+        tokenService.deleteLoginUserByUserId(userId);
     }
 
     /**

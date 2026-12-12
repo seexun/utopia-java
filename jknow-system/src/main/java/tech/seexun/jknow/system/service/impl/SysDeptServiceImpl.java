@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -234,6 +235,14 @@ public class SysDeptServiceImpl implements ISysDeptService
         SysDept oldDept = deptMapper.selectDeptById(dept.getDeptId());
         if (StringUtils.isNotNull(newParentDept) && StringUtils.isNotNull(oldDept))
         {
+            // 上级不能是自己的下级：目标上级的 ancestors 链里出现自己就是成环
+            // （树靠 ancestors 串链，成环会把整棵树的 parent_id/ancestors 改坏；前端只有
+            // exclude 列表挡自己，接口层补这一道——直接挂自己的判断在 controller）
+            if (ArrayUtils.contains(StringUtils.split(newParentDept.getAncestors(), ","),
+                    String.valueOf(dept.getDeptId())))
+            {
+                throw new ServiceException(String.format("修改部门'%1$s'失败，上级部门不能是自己的下级部门", dept.getDeptName()));
+            }
             String newAncestors = newParentDept.getAncestors() + "," + newParentDept.getDeptId();
             String oldAncestors = oldDept.getAncestors();
             dept.setAncestors(newAncestors);
