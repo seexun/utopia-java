@@ -1,6 +1,8 @@
-<!-- 工作区成员（对照旧仓 pages/Members.tsx 全量）：一张表 + 行尾铅笔编辑弹窗
+<!-- 工作区成员（对照旧仓 pages/Members.tsx 全量）：一张表 + 行尾「编辑」弹窗
      （改角色/移出）、管理员代开账号（注册关闭后的唯一入口）、停用与恢复
-     （部署级，只有管理员看得到）。停用不是另一张表，是这份名单里的一种状态。 -->
+     （部署级，只有管理员看得到）。停用不是另一张表，是这份名单里的一种状态。
+     2026-12-12 列表骨架对齐示例系统（与若依原生列表页同款）：页头 + 搜索卡
+     （.pagecont-top）+ 表格卡（.pagecont-bottom：el-table + 分页条）。 -->
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
@@ -23,14 +25,16 @@ import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { useKbContext } from "@/composables/useKbContext";
 import { DangerConfirm, UDialog } from "@/components/knowledge/dialog";
-import { UPager } from "@/components/knowledge/kit";
+/* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + extra 动作区 */
+import PageHeader from "@/components/PageHeader/index.vue";
 
 const ROLES = ["owner", "admin", "editor", "viewer"] as const;
 const ROLE_OPTIONS = ROLES.map(r => ({
   value: r,
   label: S.members.roles[r as keyof typeof S.members.roles]
 }));
-const MEMBER_PAGE = 10;
+/* 每页几条：分页条上的「N 条/页」改得了 */
+const memberPageSize = ref(10);
 
 // 工作区经 useKbContext 解析（记忆优先，否则列表第一个）：刷新、新标签页直开
 // 也取得到
@@ -146,16 +150,26 @@ const memberList = computed(() =>
 const paged = computed(() => {
   const pageCount = Math.max(
     1,
-    Math.ceil(memberList.value.length / MEMBER_PAGE)
+    Math.ceil(memberList.value.length / memberPageSize.value)
   );
   const safe = Math.min(memberPage.value, pageCount - 1);
   return {
-    rows: memberList.value.slice(safe * MEMBER_PAGE, (safe + 1) * MEMBER_PAGE),
+    rows: memberList.value.slice(
+      safe * memberPageSize.value,
+      (safe + 1) * memberPageSize.value
+    ),
     safe
   };
 });
 const pagedMembers = computed(() => paged.value.rows);
-const safeMemberPage = computed(() => paged.value.safe);
+/** 分页条（若依 / 示例系统列表页骨架自带的那一条）用的是 1 基页号 */
+const memberPageNo = computed({
+  get: () => memberPage.value + 1,
+  set: (v: number) => (memberPage.value = v - 1)
+});
+/** 停用的那一行压暗：他们仍然列着，但一眼看得出不在用 */
+const rowClass = ({ row }: { row: Person }) =>
+  row.deactivated ? "opacity-55" : "";
 
 const memberIds = computed(
   () => new Set((membersQ.data.value ?? []).map(m => m.user_id))
@@ -204,41 +218,21 @@ function reset(fn: () => void) {
   fn();
   memberPage.value = 0;
 }
+/** 搜索卡的「重置」：三个筛子回到默认 */
+function resetQuery() {
+  filter.value = "";
+  role.value = "all";
+  status.value = "active";
+  memberPage.value = 0;
+}
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-4">
-    <!-- 筛这份名单的东西在表格外面（DESIGN.md 6）：三个筛子同一副身材 -->
-    <div class="flex flex-wrap items-center gap-2">
-      <el-input
-        v-model="filter"
-        :placeholder="S.settings.searchUsers"
-        style="width: 16rem"
-        @input="reset(() => {})"
-      />
-      <el-select v-model="role" style="width: 8rem" @change="reset(() => {})">
-        <el-option value="all" :label="S.members.filterAllRoles" />
-        <el-option
-          v-for="r in ROLE_OPTIONS"
-          :key="r.value"
-          :value="r.value"
-          :label="r.label"
-        />
-      </el-select>
-      <el-select
-        v-if="me.data.value?.is_admin"
-        v-model="status"
-        style="width: 9rem"
-        @change="reset(() => {})"
-      >
-        <el-option value="active" :label="S.members.filterActive" />
-        <el-option value="deactivated" :label="S.members.filterDeactivated" />
-        <el-option value="all" :label="S.members.filterAll" />
-      </el-select>
-      <div class="ml-auto flex items-center gap-2">
-        <el-button @click="adding = true">{{
-          S.members.addExisting
-        }}</el-button>
+  <div class="list-page">
+    <!-- 页头：动作在右——添加已有账号是常规动作，创建用户是主行动（管理员才有） -->
+    <PageHeader :title="S.settings.tabMembers">
+      <template #extra>
+        <el-button @click="adding = true">{{ S.members.addExisting }}</el-button>
         <el-button
           v-if="me.data.value?.is_admin"
           type="primary"
@@ -247,88 +241,123 @@ function reset(fn: () => void) {
           <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
           {{ S.settings.newUser }}
         </el-button>
-      </div>
+      </template>
+    </PageHeader>
+
+    <!-- 搜索卡：三个筛子（状态只有管理员看得到——停用的名单也只给他看）。筛选即时
+         生效，「搜索」点了等于再筛一次，「重置」回到默认（在用的 / 全部角色 / 无关键词） -->
+    <div class="pagecont-top">
+      <el-form :inline="true" label-width="68px" @submit.prevent>
+        <el-form-item :label="S.members.userLabel">
+          <el-input
+            v-model="filter"
+            :placeholder="S.settings.searchUsers"
+            clearable
+            style="width: 240px"
+            @input="reset(() => {})"
+          />
+        </el-form-item>
+        <el-form-item :label="S.members.roleLabel">
+          <el-select v-model="role" style="width: 240px" @change="reset(() => {})">
+            <el-option value="all" :label="S.members.filterAllRoles" />
+            <el-option
+              v-for="r in ROLE_OPTIONS"
+              :key="r.value"
+              :value="r.value"
+              :label="r.label"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item
+          v-if="me.data.value?.is_admin"
+          :label="S.members.statusLabel"
+        >
+          <el-select
+            v-model="status"
+            style="width: 240px"
+            @change="reset(() => {})"
+          >
+            <el-option value="active" :label="S.members.filterActive" />
+            <el-option value="deactivated" :label="S.members.filterDeactivated" />
+            <el-option value="all" :label="S.members.filterAll" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" icon="Search" @click="reset(() => {})">
+            {{ S.ui.search }}
+          </el-button>
+          <el-button icon="Refresh" @click="resetQuery">{{ S.ui.reset }}</el-button>
+        </el-form-item>
+      </el-form>
     </div>
 
-    <div class="flex-1 overflow-hidden rounded-card border border-line bg-card">
-      <table class="w-full text-body">
-        <thead>
-          <tr class="border-b border-line bg-fill text-left text-sub text-ink">
-            <th class="px-4 py-3 font-semibold">{{ S.members.userLabel }}</th>
-            <th class="px-4 py-3 font-semibold">{{ S.members.roleLabel }}</th>
-            <th class="px-4 py-3 font-semibold">{{ S.members.statusLabel }}</th>
-            <th class="px-4 py-3" />
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="m in pagedMembers"
-            :key="m.user_id"
-            class="border-b border-line last:border-0"
-            :class="m.deactivated ? 'opacity-55' : ''"
-          >
-            <td class="px-4 py-3">
-              <div class="flex items-center gap-2">
-                <span class="truncate text-body text-ink">{{
-                  m.display_name
-                }}</span>
-                <span v-if="m.is_admin" class="badge-soft badge-soft-info">
-                  {{ S.members.systemAdmin }}
-                </span>
-              </div>
-              <div class="truncate text-sub text-ink-2">{{ m.email }}</div>
-            </td>
-            <td class="px-4 py-3 text-ink-2">
-              {{
-                m.deactivated
-                  ? "—"
-                  : (S.members.roles[m.role as keyof typeof S.members.roles] ??
-                    m.role)
-              }}
-            </td>
-            <td class="px-4 py-3">
-              <span v-if="m.deactivated" class="badge-soft badge-soft-danger">
-                {{ S.members.filterDeactivated }}
+    <!-- 表格卡。停用的账号这一行只有一件事可做（恢复）：直接摆出来，不藏进弹窗 -->
+    <div class="pagecont-bottom">
+      <el-table :data="pagedMembers" row-key="user_id" :row-class-name="rowClass">
+        <el-table-column :label="S.members.userLabel" min-width="280">
+          <template #default="{ row }">
+            <div class="flex items-center gap-2">
+              <span class="truncate text-body text-ink">{{ row.display_name }}</span>
+              <span v-if="row.is_admin" class="badge-soft badge-soft-info shrink-0">
+                {{ S.members.systemAdmin }}
               </span>
-              <span v-else class="text-sub text-ink-2">{{
-                S.members.filterActive
-              }}</span>
-            </td>
-            <td class="px-4 py-3 text-right">
-              <!-- 停用的账号这一行只有一件事可做：直接摆出来，不必藏进弹窗 -->
-              <el-button
-                v-if="m.deactivated"
-                type="primary"
-                link
-                :disabled="revive.isPending.value"
-                @click="revive.mutate(m.user_id)"
-              >
-                {{ S.members.reactivate }}
-              </el-button>
-              <el-button
-                v-else
-                type="primary"
-                link
-                :aria-label="S.members.editMember"
-                @click="
-                  editing = m;
-                  editRole = m.role;
-                "
-              >
-                <Icon icon="lucide:pencil" width="14" height="14" />
-              </el-button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-if="memberList.length === 0" class="px-4 py-6 text-body text-ink-2">
-        {{ S.ui.noMatches }}
-      </p>
-      <UPager
+            </div>
+            <div class="truncate text-sub text-ink-2">{{ row.email }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column :label="S.members.roleLabel" align="center" width="160">
+          <template #default="{ row }">
+            <span class="text-ink-2">
+              {{
+                row.deactivated
+                  ? "—"
+                  : (S.members.roles[row.role as keyof typeof S.members.roles] ??
+                    row.role)
+              }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="S.members.statusLabel" align="center" width="140">
+          <template #default="{ row }">
+            <span v-if="row.deactivated" class="badge-soft badge-soft-danger">
+              {{ S.members.filterDeactivated }}
+            </span>
+            <span v-else class="text-sub text-ink-2">
+              {{ S.members.filterActive }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="S.ui.actions" align="center" width="140">
+          <template #default="{ row }">
+            <el-button
+              v-if="row.deactivated"
+              type="primary"
+              link
+              :disabled="revive.isPending.value"
+              @click="revive.mutate(row.user_id)"
+            >
+              {{ S.members.reactivate }}
+            </el-button>
+            <el-button
+              v-else
+              type="primary"
+              link
+              @click="
+                editing = row;
+                editRole = row.role;
+              "
+            >
+              {{ S.ui.edit }}
+            </el-button>
+          </template>
+        </el-table-column>
+        <template #empty>{{ S.ui.noMatches }}</template>
+      </el-table>
+      <pagination
+        v-show="memberList.length > 0"
         :total="memberList.length"
-        :page-size="MEMBER_PAGE"
-        :page="safeMemberPage"
-        @page="(p: number) => (memberPage = p)"
+        v-model:page="memberPageNo"
+        v-model:limit="memberPageSize"
       />
     </div>
 

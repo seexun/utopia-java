@@ -2,7 +2,9 @@
      身份表 + 解绑（打字前确认）。没有替人绑定的入口——那是一条冒充别人登录的路。
      解绑前先看 oidcStatus：没配的部署上整节是一句「未启用」。
      reskin-b4 模板层重造（script 零动）：三行只读配置入卡（与表格卡同款卡语言），
-     身份表与解绑接线原样。 -->
+     身份表与解绑接线原样。
+     2026-12-12 列表骨架对齐示例系统（与若依原生列表页同款）：表格卡
+     （.pagecont-bottom：el-table + 分页条），原先是手写 table；说明句升页头副题（sso.vue）。 -->
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
@@ -32,12 +34,16 @@ const unlink = useMutation({
 });
 
 const rows = computed<OidcIdentity[]>(() => identities.data.value?.identities ?? []);
+/* 分页条是列表页骨架自带的那一条：名单在客户端，按页切片 */
+const page = ref(1);
+const pageSize = ref(10);
+const paged = computed(() =>
+  rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+);
 </script>
 
 <template>
-  <div class="space-y-4">
-    <p class="text-sub text-ink-2">{{ S.settings.sso.hint }}</p>
-
+  <div class="list-page gap-4">
     <div
       v-if="status.data.value && !status.data.value.enabled"
       class="rounded-card border border-line bg-card p-8 text-center text-body text-ink-2"
@@ -47,7 +53,7 @@ const rows = computed<OidcIdentity[]>(() => identities.data.value?.identities ??
 
     <template v-else>
       <!-- 三行信息展示，只读——issuer/client_id/redirect_uri 由环境变量定
-           （reskin-b4：入卡，与同 tab 的身份表格同一副卡语言） -->
+           （reskin-b4：入卡，与下面的表格卡同一副卡语言） -->
       <div
         v-if="identities.data.value"
         class="rounded-card border border-line bg-card px-5 py-4"
@@ -70,39 +76,48 @@ const rows = computed<OidcIdentity[]>(() => identities.data.value?.identities ??
         </div>
       </div>
 
-      <div
-        v-if="rows.length === 0"
-        class="rounded-card border border-line bg-card p-8 text-center text-body text-ink-2"
-      >
-        {{ S.settings.sso.empty }}
-      </div>
-      <div v-else class="overflow-hidden rounded-card border border-line bg-card">
-        <table class="w-full text-body">
-          <thead>
-            <tr class="border-b border-line bg-fill text-left text-sub text-ink">
-              <th class="px-4 py-3 font-semibold">{{ S.settings.sso.colUser }}</th>
-              <th class="px-4 py-3 font-semibold">{{ S.settings.sso.colSubject }}</th>
-              <th class="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in rows" :key="r.user_id" class="border-b border-line last:border-0">
-              <td class="px-4 py-3 text-ink">{{ r.email }}</td>
-              <td class="max-w-xs truncate px-4 py-3 font-mono text-sub text-ink-2" :title="r.subject">
-                {{ r.subject }}
-              </td>
-              <td class="whitespace-nowrap px-4 py-3 text-right">
-                <button
-                  type="button"
-                  class="link-inline is-danger text-sub"
-                  @click="confirming = { userId: r.user_id, email: r.email }"
-                >
-                  {{ S.settings.sso.unlink }}
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <!-- 表格卡（没有筛选条件，所以没有搜索卡）：谁的账号绑到了哪个身份 -->
+      <div class="pagecont-bottom">
+        <el-table
+          v-loading="identities.isLoading.value"
+          :data="paged"
+          row-key="user_id"
+        >
+          <el-table-column
+            :label="S.settings.sso.colUser"
+            min-width="280"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ row.email }}</template>
+          </el-table-column>
+          <el-table-column
+            :label="S.settings.sso.colSubject"
+            min-width="320"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <span class="font-mono text-sub text-ink-2">{{ row.subject }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="S.ui.actions" align="center" width="140">
+            <template #default="{ row }">
+              <el-button
+                link
+                type="danger"
+                @click="confirming = { userId: row.user_id, email: row.email }"
+              >
+                {{ S.settings.sso.unlink }}
+              </el-button>
+            </template>
+          </el-table-column>
+          <template #empty>{{ S.settings.sso.empty }}</template>
+        </el-table>
+        <pagination
+          v-show="rows.length > 0"
+          :total="rows.length"
+          v-model:page="page"
+          v-model:limit="pageSize"
+        />
       </div>
     </template>
 

@@ -1,7 +1,10 @@
 <!-- 系统层数据源（对照旧仓 DataSourcesAdmin + NewDataSourceDialog + SourceGrants）：
      凭据只进不出，列表只显示 host:port/db 摘要；注册按引擎填几格拼连接串
      （dsSpecs——domain/pages/Settings.ts 随迁件），试连**不落库**；
-     授权给工作区（0014：授权与挂载是两层），收回时连已挂上的一起卸掉。 -->
+     授权给工作区（0014：授权与挂载是两层），收回时连已挂上的一起卸掉。
+     2026-12-12 列表骨架对齐示例系统（与若依原生列表页同款）：表格卡
+     （.pagecont-bottom：el-table + 分页条），原先是手写 table；说明句升页头副题、
+     「添加数据源」进页头动作区（都在 datasources.vue）。 -->
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
@@ -47,6 +50,14 @@ const test = useMutation({
 });
 
 const rows = computed(() => list.data.value?.data_sources ?? []);
+/* 分页条是列表页骨架自带的那一条：名单在客户端，按页切片 */
+const page = ref(1);
+const pageSize = ref(10);
+const paged = computed(() =>
+  rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+);
+/** 页头的「添加数据源」在 datasources.vue 里，经这里打开登记弹窗 */
+defineExpose({ openCreate: () => (creating.value = true) });
 
 /* ---- 注册弹窗：引擎 → 名称 → 字段 → 连接串自动拼 → 试连 → 存 ---- */
 const specs = dsSpecs();
@@ -158,120 +169,99 @@ const grantable = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col gap-4">
-    <!-- 登记在名单上面、靠右：动作在内容之前 -->
-    <div class="flex items-start gap-4">
-      <p class="min-w-0 flex-1 text-sub text-ink-2">
-        {{ S.settings.datasources.hint }}
-      </p>
-      <el-button
-        type="primary"
-        class="shrink-0"
-        @click="creating = true"
-      >
-        <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
-        {{ S.settings.datasources.add }}
-      </el-button>
-    </div>
-
-    <div
-      v-if="rows.length === 0"
-      class="rounded-card border border-line bg-card p-8 text-center text-body text-ink-2"
-    >
-      {{ S.settings.datasources.empty }}
-    </div>
-    <div v-else class="flex-1 overflow-hidden rounded-card border border-line bg-card">
-      <table class="w-full text-body">
-        <thead>
-          <tr class="border-b border-line bg-fill text-left text-sub text-ink">
-            <th class="px-4 py-3 font-semibold">
-              {{ S.settings.datasources.name }}
-            </th>
-            <th class="px-4 py-3 font-semibold">
-              {{ S.settings.datasources.engine }}
-            </th>
-            <th class="px-4 py-3 font-semibold">
-              {{ S.settings.datasources.colConn }}
-            </th>
-            <th class="px-4 py-3 font-semibold">
-              {{ S.settings.datasources.grants }}
-            </th>
-            <th class="px-4 py-3 font-semibold">
-              {{ S.settings.datasources.colStatus }}
-            </th>
-            <th class="px-4 py-3" />
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="d in rows"
-            :key="d.id"
-            class="border-b border-line last:border-0"
-          >
-            <td class="px-4 py-3 text-ink">{{ d.name }}</td>
-            <td class="px-4 py-3 text-sub text-ink-2">{{ d.engine }}</td>
-            <td
-              class="max-w-xs truncate px-4 py-3 font-mono text-sub text-ink-2"
-              :title="d.summary"
+  <div class="list-page">
+    <!-- 表格卡（没有筛选条件，所以这一页没有搜索卡）。页头与「添加数据源」在
+        datasources.vue 里，经 openCreate() 开这一层的登记弹窗 -->
+    <div class="pagecont-bottom">
+      <el-table v-loading="list.isLoading.value" :data="paged" row-key="id">
+        <el-table-column
+          :label="S.settings.datasources.name"
+          min-width="220"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">{{ row.name }}</template>
+        </el-table-column>
+        <el-table-column :label="S.settings.datasources.engine" width="140">
+          <template #default="{ row }">
+            <span class="text-sub text-ink-2">{{ row.engine }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          :label="S.settings.datasources.colConn"
+          min-width="320"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <span class="font-mono text-sub text-ink-2">{{ row.summary }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="S.settings.datasources.grants" width="140">
+          <template #default="{ row }">
+            <!-- 表里那一格：授权给了谁。点它展开授权面板——**没授权要看得见**，
+                那条源谁也挂不上，而这是它唯一说得出口的地方 -->
+            <el-button link type="primary" @click="grantsFor = row">
+              {{
+                grantedIds.has(row.id)
+                  ? "…"
+                  : S.settings.datasources.grantsNoneShort
+              }}
+            </el-button>
+          </template>
+        </el-table-column>
+        <el-table-column
+          :label="S.settings.datasources.colStatus"
+          align="center"
+          width="130"
+        >
+          <template #default="{ row }">
+            <span
+              class="badge-soft"
+              :class="
+                row.last_test_ok === true
+                  ? 'badge-soft-success'
+                  : row.last_test_ok === false
+                    ? 'badge-soft-danger'
+                    : ''
+              "
             >
-              {{ d.summary }}
-            </td>
-            <td class="px-4 py-3">
-              <!-- 表里那一格：授权给了谁。点它展开授权面板——**没授权要看得见**，
-                  那条源谁也挂不上，而这是它唯一说得出口的地方 -->
-              <button
-                type="button"
-                class="link-inline text-sub"
-                @click="grantsFor = d"
-              >
-                {{
-                  grantedIds.has(d.id)
-                    ? "…"
-                    : S.settings.datasources.grantsNoneShort
-                }}
-              </button>
-            </td>
-            <td class="px-4 py-3">
-              <span
-                class="badge-soft"
-                :class="
-                  d.last_test_ok === true
-                    ? 'badge-soft-success'
-                    : d.last_test_ok === false
-                      ? 'badge-soft-danger'
-                      : ''
-                "
-              >
-                {{
-                  d.last_test_ok === true
-                    ? S.settings.datasources.testOk
-                    : d.last_test_ok === false
-                      ? S.settings.datasources.testFail
-                      : S.settings.datasources.neverTested
-                }}
-              </span>
-            </td>
-            <td class="whitespace-nowrap px-4 py-3 text-right">
-              <button
-                type="button"
-                class="link-inline text-sub"
-                :disabled="test.isPending.value"
-                @click="test.mutate(d.id)"
-              >
-                {{ S.settings.datasources.test }}
-              </button>
-              <button
-                type="button"
-                class="link-inline is-danger ml-3 text-sub"
-                :disabled="remove.isPending.value"
-                @click="remove.mutate(d.id)"
-              >
-                {{ S.settings.datasources.remove }}
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              {{
+                row.last_test_ok === true
+                  ? S.settings.datasources.testOk
+                  : row.last_test_ok === false
+                    ? S.settings.datasources.testFail
+                    : S.settings.datasources.neverTested
+              }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="S.ui.actions" align="center" width="180">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              :disabled="test.isPending.value"
+              @click="test.mutate(row.id)"
+            >
+              {{ S.settings.datasources.test }}
+            </el-button>
+            <el-button
+              link
+              type="danger"
+              :disabled="remove.isPending.value"
+              @click="remove.mutate(row.id)"
+            >
+              {{ S.settings.datasources.remove }}
+            </el-button>
+          </template>
+        </el-table-column>
+        <template #empty>{{ S.settings.datasources.empty }}</template>
+      </el-table>
+      <pagination
+        v-show="rows.length > 0"
+        :total="rows.length"
+        v-model:page="page"
+        v-model:limit="pageSize"
+      />
     </div>
 
     <!-- 注册弹窗：试连在左边——它不是「完成」，是完成之前的那一步 -->

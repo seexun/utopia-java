@@ -2520,6 +2520,9 @@ export const en = {
     close: "Close",
     noMatches: "No matches",
     actions: "Actions",
+    search: "Search",
+    reset: "Reset",
+    edit: "Edit",
     retry: "Retry",
     keepTyping: (n: number) => `${n} more — keep typing to narrow down`
   },

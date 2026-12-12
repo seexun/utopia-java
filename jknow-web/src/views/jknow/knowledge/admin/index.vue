@@ -4,13 +4,13 @@
      （同目录 models.vue 等，菜单 V0109）——模型配置是让系统跑起来的第一步，不该藏在
      头像菜单里。「用户」没有跟着挪：它不是配置，且与系统管理 → 用户管理管的是同一批
      人，另议；页签只剩它一节之后改叫「用户」。
-     本页仍在账户壳内渲染，版式与个人中心其余三页一致（居中限宽）。 -->
+     本页仍在账户壳内渲染；留白 16px 与全站一致，页头 / 搜索卡 / 表格卡都在
+     MembersTab 里（动作与筛选的状态在它手上）。页根定高（h-full）：表格卡吃掉余下
+     高度，一页放不下时表体在卡内滚（.list-page，见 theme.scss）。 -->
 <script setup lang="ts">
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
 import MembersTab from "./members-tab.vue";
-/* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 */
-import PageHeader from "@/components/PageHeader/index.vue";
 
 defineOptions({ name: "AdminSettings" });
 
@@ -18,11 +18,7 @@ usePageTitle(S.settings.tabMembers as string, S.account.titleTag as string);
 </script>
 
 <template>
-  <div class="knowledge-page flex min-h-full flex-col px-8 py-6">
-    <div class="flex w-full flex-1 flex-col">
-      <!-- 页头：报当前节名（与旧 h1 同源） -->
-      <PageHeader :title="S.settings.tabMembers" />
-      <MembersTab />
-    </div>
+  <div class="knowledge-page flex h-full min-h-0 flex-col px-4 py-4">
+    <MembersTab />
   </div>
 </template>

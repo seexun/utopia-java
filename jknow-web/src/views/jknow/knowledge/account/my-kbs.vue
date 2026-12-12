@@ -3,12 +3,14 @@
      建库不是系统管理员专属——工作区 Admin 起就能建）。?create=true 落地即开表单
      （「新建」深链指到这里）。
      reskin-b4 模板层重造（script 逻辑零动，仅 import 换装）：h1 行升 PageHeader
-     （新建知识库主行动入 extra，权限闸原样），表格/弹窗结构与接线原样。 -->
+     （新建知识库主行动入 extra，权限闸原样）。
+     2026-12-12 列表骨架对齐示例系统（与若依原生列表页同款）：搜索卡（.pagecont-top）
+     + 表格卡（.pagecont-bottom：el-table + 分页条）。原先是筛选框裸在灰底上 + 手写
+     table——同一个系统里第三种列表长相。 -->
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useRouter, useRoute } from "vue-router";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import SearchIcon from "~icons/lucide/search";
 import LockIcon from "~icons/lucide/lock";
 import PlusIcon from "~icons/lucide/plus";
 import { myKbs, workspaceRole } from "@/api/knowledge/workspaces";
@@ -20,7 +22,6 @@ import { toast } from "@/domain/toast";
 import { useKbContextHook } from "@/store/knowledge/modules/kb";
 import { useKbContext } from "@/composables/useKbContext";
 import { UDialog } from "@/components/knowledge/dialog";
-import { USkeleton } from "@/components/knowledge/kit";
 /* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
 import PageHeader from "@/components/PageHeader/index.vue";
 
@@ -90,6 +91,15 @@ const rows = computed(() =>
       (r.kb.description ?? "").toLowerCase().includes(q.value)
   )
 );
+/* 分页条是列表页骨架自带的那一条：名单在客户端，按页切片。筛选词一变回第一页 */
+const page = ref(1);
+const pageSize = ref(10);
+const paged = computed(() =>
+  rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+);
+watch(q, () => {
+  page.value = 1;
+});
 
 /* 表体的几种状态。取数中 = 工作区还没解析出来（也还没落定为「没有」），或者
    名单还在路上；不在任何工作区里时给引导卡（与菜单入口 kb-entry 同一副）——
@@ -99,7 +109,6 @@ const loading = computed(
 );
 const noWorkspace = computed(() => settled.value && !workspace.value);
 const reload = () => window.location.reload();
-const SKELETON_WIDTHS = ["62%", "48%", "55%"];
 
 function openKb(id: string) {
   kbStore.remember(id);
@@ -147,8 +156,10 @@ async function create() {
 </script>
 
 <template>
-  <div class="flex min-h-full flex-col px-8 py-6">
-    <div class="flex w-full flex-1 flex-col">
+  <!-- 页根定高（h-full）：表格卡吃掉余下高度、一页放不下时表体在卡内滚、分页条钉在
+       卡底（.list-page，见 theme.scss）。用「至少占满」的话表格卡会跟着内容长高，变成整页滚动 -->
+  <div class="flex h-full min-h-0 flex-col px-4 py-4">
+    <div class="list-page">
       <!-- 页头（reskin-b4）：唯一主行动=新建知识库，建库权限闸原样
            （建库不是系统管理员专属——工作区 Admin 起就能建，api/kbs.rs 的 create） -->
       <PageHeader :title="S.account.kbsTitle">
@@ -164,151 +175,138 @@ async function create() {
         </template>
       </PageHeader>
 
-      <!-- 筛这份名单的东西在面板外面（DESIGN.md 6） -->
-      <div class="relative mb-4">
-        <SearchIcon
-          class="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-ink-2"
-          width="13"
-          height="13"
-        />
-        <el-input
-          v-model="filter"
-          class="mykbs-filter"
-          style="width: 16rem"
-          clearable
-          :placeholder="S.account.kbsFilter"
-        />
+      <!-- 搜索卡：筛这份名单的东西住在这里（页头与表格卡之间，不进表格卡）。筛选
+           仍然边输边筛——「搜索」点了等于再筛一次，「重置」清空 -->
+      <div class="pagecont-top">
+        <el-form :inline="true" label-width="68px" @submit.prevent>
+          <el-form-item :label="S.account.kbNameLabel">
+            <el-input
+              v-model="filter"
+              :placeholder="S.account.kbsFilter"
+              clearable
+              style="width: 240px"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="filter = filter.trim()">
+              {{ S.ui.search }}
+            </el-button>
+            <el-button icon="Refresh" @click="filter = ''">{{ S.ui.reset }}</el-button>
+          </el-form-item>
+        </el-form>
       </div>
 
-      <!-- 一张表，不是一列卡片：每个库的字段都一样，人来这儿是横着比。
-           table-fixed + 定宽列：余下的宽度全给库名（唯一会长的一列），库名超长走
-           省略号（全名在 title 里），不再把别的列挤到折行 -->
-      <div
-        class="flex-1 overflow-hidden rounded-card border border-line bg-card"
-      >
-        <table class="w-full table-fixed text-body">
-          <thead>
-            <tr class="bg-fill text-left text-sub text-ink">
-              <th class="px-4 py-3 font-semibold">
-                {{ S.account.kbNameLabel }}
-              </th>
-              <th class="w-24 px-4 py-3 font-semibold">
-                {{ S.account.kbRoleLabel }}
-              </th>
-              <th class="w-18 px-4 py-3 text-right font-semibold">
-                {{ S.account.kbDocsLabel }}
-              </th>
-              <th class="w-18 px-4 py-3 text-right font-semibold">
-                {{ S.account.kbMembersLabel }}
-              </th>
-              <th class="w-44 px-4 py-3 font-semibold">
-                {{ S.account.kbAccessLabel }}
-              </th>
-              <th class="w-20 px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in rows"
-              :key="row.kb.id"
-              class="cursor-pointer border-t border-line transition-colors hover:bg-fill"
-              @click="openKb(row.kb.id)"
-            >
-              <td class="px-4 py-3">
-                <div class="flex min-w-0 items-center gap-2">
-                  <span class="min-w-0 truncate text-body text-ink" :title="row.kb.name">
-                    {{ row.kb.name }}
-                  </span>
-                  <!-- 这两个是库自己的性质，不是一列数据：贴在名字旁边 -->
-                  <span v-if="row.kb.is_default" class="badge-soft badge-soft-info shrink-0">
-                    {{ S.settings.kbs.defaultChip }}
-                  </span>
-                  <span
-                    v-if="row.kb.visibility === 'restricted'"
-                    class="flex shrink-0 items-center gap-1 text-aux text-ink-2"
-                    :title="S.account.kbRestricted"
-                  >
-                    <LockIcon width="10" height="10" />
-                    {{ S.account.kbRestricted }}
-                  </span>
-                </div>
-              </td>
-              <td class="px-4 py-3 text-ink-2">
-                {{
-                  row.my_role
-                    ? (S.account.roleNames[
-                        row.my_role as keyof typeof S.account.roleNames
-                      ] ?? row.my_role)
-                    : "—"
-                }}
-              </td>
-              <td class="px-4 py-3 text-right tabular-nums text-ink-2">
-                {{ row.doc_count }}
-              </td>
-              <td class="px-4 py-3 text-right tabular-nums text-ink-2">
-                {{ row.member_count }}
-              </td>
-              <td
-                class="truncate px-4 py-3 text-sub text-ink-2"
-                :title="joinInfo(row)"
+      <!-- 表格卡：一张表，不是一列卡片——每个库的字段都一样，人来这儿是横着比。
+           余下的宽度全给库名（唯一会长的一列），超长走省略号（悬停看全名） -->
+      <div class="pagecont-bottom">
+        <el-table
+          v-loading="loading"
+          :data="paged"
+          row-key="kb.id"
+          :row-class-name="() => 'cursor-pointer'"
+          @row-click="(row: MyKb) => openKb(row.kb.id)"
+        >
+          <el-table-column
+            :label="S.account.kbNameLabel"
+            min-width="280"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              {{ row.kb.name }}
+              <!-- 这两个是库自己的性质，不是一列数据：贴在名字旁边 -->
+              <span
+                v-if="row.kb.is_default"
+                class="badge-soft badge-soft-info ml-2 align-middle"
               >
-                {{ joinInfo(row) }}
-              </td>
-              <!-- 「打开」：点击区比两个字大一圈（上下左右各垫一点，占位不变）；
-                   整行也能点（见 tr 的 @click） -->
-              <td class="whitespace-nowrap px-4 py-3 text-right">
-                <button
-                  type="button"
-                  class="link-inline -my-1 -mr-2 px-2 py-1 text-sub"
-                  @click.stop="openKb(row.kb.id)"
-                >
-                  {{ S.account.openKb }}
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <!-- 表体四态：取数中 / 不在任何工作区 / 名单取不到 / 没有库或没有匹配 -->
-        <div v-if="loading" class="space-y-4 px-4 py-5" aria-busy="true">
-          <USkeleton
-            v-for="i in SKELETON_WIDTHS.length"
-            :key="i"
-            class="h-4"
-            :style="{ width: SKELETON_WIDTHS[i - 1] }"
+                {{ S.settings.kbs.defaultChip }}
+              </span>
+              <span
+                v-if="row.kb.visibility === 'restricted'"
+                class="ml-2 text-aux text-ink-2"
+                :title="S.account.kbRestricted"
+              >
+                <LockIcon width="10" height="10" class="align-[-1px]" />
+                {{ S.account.kbRestricted }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="S.account.kbRoleLabel" align="center" width="120">
+            <template #default="{ row }">
+              {{
+                row.my_role
+                  ? (S.account.roleNames[
+                      row.my_role as keyof typeof S.account.roleNames
+                    ] ?? row.my_role)
+                  : "—"
+              }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            :label="S.account.kbDocsLabel"
+            prop="doc_count"
+            align="center"
+            width="100"
           />
-        </div>
-        <div
-          v-else-if="noWorkspace"
-          class="flex flex-col items-center gap-3 px-4 py-10 text-center"
-        >
-          <p class="text-body text-ink">{{ S.kbEntry.guideTitle }}</p>
-          <p class="text-sub text-ink-2">{{ S.kbEntry.guideBody }}</p>
-          <el-button @click="reload">{{ S.kbEntry.retry }}</el-button>
-        </div>
-        <div
-          v-else-if="mine.isError.value"
-          class="flex items-center justify-between gap-4 px-4 py-6"
-        >
-          <p class="text-body text-ink">
-            {{ S.account.kbsLoadFailed }}
-            <span v-if="mine.error.value?.message" class="ml-2 text-sub text-ink-2">
-              {{ mine.error.value.message }}
-            </span>
-          </p>
-          <el-button @click="mine.refetch()">{{ S.ui.retry }}</el-button>
-        </div>
-        <p v-else-if="allKbs.length === 0" class="px-4 py-6 text-body text-ink-2">
-          {{ S.graph.settings.kbs.empty }}
-        </p>
-        <div
-          v-else-if="rows.length === 0"
-          class="flex items-center gap-3 px-4 py-6 text-body text-ink-2"
-        >
-          <span>{{ S.ui.noMatches }}</span>
-          <button type="button" class="link-inline text-sub" @click="filter = ''">
-            {{ S.account.clearFilter }}
-          </button>
-        </div>
+          <el-table-column
+            :label="S.account.kbMembersLabel"
+            prop="member_count"
+            align="center"
+            width="100"
+          />
+          <el-table-column
+            :label="S.account.kbAccessLabel"
+            width="280"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ joinInfo(row) }}</template>
+          </el-table-column>
+          <!-- 整行也能点（见 el-table 的 @row-click） -->
+          <el-table-column :label="S.ui.actions" align="center" width="100">
+            <template #default="{ row }">
+              <el-button link type="primary" @click.stop="openKb(row.kb.id)">
+                {{ S.account.openKb }}
+              </el-button>
+            </template>
+          </el-table-column>
+          <!-- 表体四态：不在任何工作区 / 名单取不到 / 没有库 / 没有匹配
+               （取数中走 v-loading） -->
+          <template #empty>
+            <div v-if="loading" />
+            <div
+              v-else-if="noWorkspace"
+              class="flex flex-col items-center gap-3 py-4 text-center leading-normal"
+            >
+              <p class="text-body text-ink">{{ S.kbEntry.guideTitle }}</p>
+              <p class="text-sub text-ink-2">{{ S.kbEntry.guideBody }}</p>
+              <el-button @click="reload">{{ S.kbEntry.retry }}</el-button>
+            </div>
+            <div
+              v-else-if="mine.isError.value"
+              class="flex items-center justify-center gap-4 py-4 leading-normal"
+            >
+              <p class="text-body text-ink">
+                {{ S.account.kbsLoadFailed }}
+                <span v-if="mine.error.value?.message" class="ml-2 text-sub text-ink-2">
+                  {{ mine.error.value.message }}
+                </span>
+              </p>
+              <el-button @click="mine.refetch()">{{ S.ui.retry }}</el-button>
+            </div>
+            <p v-else-if="allKbs.length === 0">{{ S.graph.settings.kbs.empty }}</p>
+            <div v-else-if="rows.length === 0" class="flex items-center gap-3">
+              <span>{{ S.ui.noMatches }}</span>
+              <el-button link type="primary" @click="filter = ''">
+                {{ S.account.clearFilter }}
+              </el-button>
+            </div>
+          </template>
+        </el-table>
+        <pagination
+          v-show="rows.length > 0"
+          :total="rows.length"
+          v-model:page="page"
+          v-model:limit="pageSize"
+        />
       </div>
     </div>
 
@@ -390,9 +388,3 @@ async function create() {
     </UDialog>
   </div>
 </template>
-
-<style scoped>
-.mykbs-filter :deep(.el-input__wrapper) {
-  padding-left: 32px;
-}
-</style>

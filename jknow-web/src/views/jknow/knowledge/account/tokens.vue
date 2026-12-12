@@ -3,7 +3,9 @@
      「把它抄走」：一个窗口两副内容，先是表单，发出来之后是明文 + MCP 配置片段，
      中间不关窗，关掉就再也看不到它了。撤销过的沉底但仍然列着。
      reskin-b4 模板层重造（script 逻辑零动，仅 import 换装）：h1 行升 PageHeader
-     （hint 作副题、新令牌主行动入 extra），表格/发放弹窗结构与接线原样。 -->
+     （hint 作副题、新令牌主行动入 extra），表格/发放弹窗结构与接线原样。
+     2026-12-12 列表骨架对齐示例系统（与若依原生列表页同款）：表格卡
+     （.pagecont-bottom：el-table + 分页条），原先是手写 table。 -->
 <script setup lang="ts">
 import { ref, computed } from "vue";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
@@ -47,6 +49,15 @@ const rows = computed(() =>
     return b.created_at.localeCompare(a.created_at);
   })
 );
+/* 分页条是列表页骨架自带的那一条：名单在客户端，按页切片 */
+const page = ref(1);
+const pageSize = ref(10);
+const paged = computed(() =>
+  rows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
+);
+/** 撤销过的那一行压暗 */
+const rowClass = ({ row }: { row: TokenView }) =>
+  row.revoked_at ? "opacity-55" : "";
 
 /* ---- 发放：一个窗口两副内容 ---- */
 const creating = ref(false);
@@ -139,8 +150,10 @@ const snippetCandidates = computed(() => {
 </script>
 
 <template>
-  <div class="flex min-h-full flex-col px-8 py-6">
-    <div class="flex w-full flex-1 flex-col">
+  <!-- 页根定高（h-full）：表格卡吃掉余下高度、一页放不下时表体在卡内滚（.list-page，
+       见 theme.scss）。用「至少占满」的话表格卡会跟着内容长高，变成整页滚动 -->
+  <div class="flex h-full min-h-0 flex-col px-4 py-4">
+    <div class="list-page">
       <!-- 页头（reskin-b4）：hint 升副题；唯一主行动=新令牌（发放是个动作，
            不是这一页的常驻内容：表单住在弹窗里） -->
       <PageHeader :title="S.account.tokensTitle" :subtitle="S.account.tokensHint">
@@ -152,94 +165,105 @@ const snippetCandidates = computed(() => {
         </template>
       </PageHeader>
 
-      <div
-        v-if="list.data.value && rows.length === 0"
-        class="rounded-card border border-line bg-card p-8 text-center text-body text-ink-2"
-      >
-        {{ S.account.noTokens }}
-      </div>
-      <div v-else class="flex-1 overflow-hidden rounded-card border border-line bg-card">
-        <table class="w-full text-body">
-          <thead>
-            <tr class="bg-fill text-left text-sub text-ink">
-              <th class="px-4 py-3 font-semibold">{{ S.account.tokenName }}</th>
-              <th class="px-4 py-3 font-semibold">{{ S.account.tokenScope }}</th>
-              <th class="px-4 py-3 font-semibold">{{ S.account.tokenKbs }}</th>
-              <th class="px-4 py-3 font-semibold">{{ S.account.colLastUsed }}</th>
-              <th class="px-4 py-3 font-semibold">{{ S.account.tokenExpires }}</th>
-              <th class="px-4 py-3 font-semibold">{{ S.account.colCreated }}</th>
-              <th class="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="t in rows"
-              :key="t.id"
-              :class="['border-t border-line', t.revoked_at && 'opacity-55']"
-            >
-              <td class="px-4 py-3">
-                <div class="flex items-center gap-2">
-                  <KeyRoundIcon width="13" height="13" class="shrink-0 text-ink-2" />
-                  <span class="truncate text-body text-ink">{{ t.name }}</span>
-                  <code class="shrink-0 font-mono text-aux text-ink-2">
-                    {{ t.token_prefix }}…
-                  </code>
-                </div>
-              </td>
-              <td class="px-4 py-3">
-                <span
-                  class="badge-soft"
-                  :class="t.scope === 'write' ? 'badge-soft-warning' : 'badge-soft-info'"
-                >
-                  {{ t.scope === "write" ? S.account.scopeWrite : S.account.scopeRead }}
-                </span>
-              </td>
-              <td
-                class="px-4 py-3 text-sub text-ink-2"
+      <!-- 表格卡（没有筛选条件，所以这一页没有搜索卡）：我发过的令牌，活的在前 -->
+      <div class="pagecont-bottom">
+        <el-table
+          v-loading="list.isLoading.value"
+          :data="paged"
+          row-key="id"
+          :row-class-name="rowClass"
+        >
+          <el-table-column
+            :label="S.account.tokenName"
+            min-width="280"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <KeyRoundIcon
+                width="13"
+                height="13"
+                class="align-[-1px] text-ink-2"
+              />
+              <span class="ml-1.5 text-ink">{{ row.name }}</span>
+              <code class="ml-2 font-mono text-aux text-ink-2">
+                {{ row.token_prefix }}…
+              </code>
+            </template>
+          </el-table-column>
+          <el-table-column :label="S.account.tokenScope" align="center" width="110">
+            <template #default="{ row }">
+              <span
+                class="badge-soft"
+                :class="row.scope === 'write' ? 'badge-soft-warning' : 'badge-soft-info'"
+              >
+                {{ row.scope === "write" ? S.account.scopeWrite : S.account.scopeRead }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="S.account.tokenKbs" min-width="140">
+            <template #default="{ row }">
+              <!-- 悬停看是哪几个库 -->
+              <span
                 :title="
-                  t.kb_ids?.length
-                    ? t.kb_ids.map(kbName).join(' · ')
-                    : undefined
+                  row.kb_ids?.length ? row.kb_ids.map(kbName).join(' · ') : undefined
                 "
               >
-                {{ t.kb_ids?.length ? S.account.nBases(t.kb_ids.length) : S.account.allBases }}
-              </td>
-              <td class="px-4 py-3 tabular-nums text-sub text-ink-2">
-                {{ t.last_used_at ? ymd(t.last_used_at) : S.account.neverUsed }}
-              </td>
-              <td class="px-4 py-3 tabular-nums text-sub text-ink-2">
-                {{ t.expires_at ? ymd(t.expires_at) : S.account.noExpiry }}
-              </td>
-              <td class="px-4 py-3 tabular-nums text-sub text-ink-2">
-                {{ ymd(t.created_at) }}
-              </td>
-              <td class="px-4 py-3 text-right">
-                <span v-if="t.revoked_at" class="badge-soft badge-soft-danger">
-                  {{ S.account.revokedOn(ymd(t.revoked_at)) }}
-                </span>
-                <el-button
-                  v-else-if="armed === t.id"
-                  type="danger"
-                  link
-                  :disabled="revoke.isPending.value"
-                  @click="revoke.mutate(t.id)"
-                  @blur="armed = null"
-                >
-                  {{ S.account.revokeConfirm }}
-                </el-button>
-                <el-button
-                  v-else
-                  type="primary"
-                  link
-                  :disabled="revoke.isPending.value"
-                  @click="armed = t.id"
-                >
-                  {{ S.account.revoke }}
-                </el-button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                {{
+                  row.kb_ids?.length
+                    ? S.account.nBases(row.kb_ids.length)
+                    : S.account.allBases
+                }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="S.account.colLastUsed" align="center" width="130">
+            <template #default="{ row }">
+              {{ row.last_used_at ? ymd(row.last_used_at) : S.account.neverUsed }}
+            </template>
+          </el-table-column>
+          <el-table-column :label="S.account.tokenExpires" align="center" width="130">
+            <template #default="{ row }">
+              {{ row.expires_at ? ymd(row.expires_at) : S.account.noExpiry }}
+            </template>
+          </el-table-column>
+          <el-table-column :label="S.account.colCreated" align="center" width="130">
+            <template #default="{ row }">{{ ymd(row.created_at) }}</template>
+          </el-table-column>
+          <el-table-column :label="S.ui.actions" align="center" width="180">
+            <template #default="{ row }">
+              <span v-if="row.revoked_at" class="badge-soft badge-soft-danger">
+                {{ S.account.revokedOn(ymd(row.revoked_at)) }}
+              </span>
+              <!-- 撤销是两下的事：第一下把按钮换成「确认撤销」，失焦即收回 -->
+              <el-button
+                v-else-if="armed === row.id"
+                type="danger"
+                link
+                :disabled="revoke.isPending.value"
+                @click="revoke.mutate(row.id)"
+                @blur="armed = null"
+              >
+                {{ S.account.revokeConfirm }}
+              </el-button>
+              <el-button
+                v-else
+                type="primary"
+                link
+                :disabled="revoke.isPending.value"
+                @click="armed = row.id"
+              >
+                {{ S.account.revoke }}
+              </el-button>
+            </template>
+          </el-table-column>
+          <template #empty>{{ S.account.noTokens }}</template>
+        </el-table>
+        <pagination
+          v-show="rows.length > 0"
+          :total="rows.length"
+          v-model:page="page"
+          v-model:limit="pageSize"
+        />
       </div>
     </div>
 

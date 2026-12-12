@@ -2187,6 +2187,9 @@ export const zh: Strings = {
     close: "关闭",
     noMatches: "没有匹配",
     actions: "操作",
+    search: "搜索",
+    reset: "重置",
+    edit: "编辑",
     retry: "重试",
     keepTyping: (n: number) => `还有 ${n} 项——继续输入以缩小范围`
   },

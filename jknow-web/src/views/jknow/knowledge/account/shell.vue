@@ -73,12 +73,12 @@ usePageTitle(S.app.name, S.account.titleTag as string);
 
 <style scoped>
 /* 页签条（antd Tabs 底线式）：高 44px、下分割线；选中 = 主色 + 2px 底线。
-   贴边（路由 meta.flush）后条的左缘就是侧栏右缘：左右各留 32px，第一个页签
-   与上面若依标签栏的首个标签对齐 */
+   贴边（路由 meta.flush）后条的左缘就是侧栏右缘：左右各留 16px，与全站内容区的
+   留白同一口径（原先 32px，四页的内容也跟着缩进 32px，比其余页面窄一圈） */
 .account-tabs {
   display: flex;
   gap: 4px;
-  padding: 0 32px;
+  padding: 0 16px;
   border-bottom: 1px solid var(--el-border-color-light, var(--color-border));
   background: var(--el-bg-color, var(--color-card));
 }

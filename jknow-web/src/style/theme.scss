@@ -258,6 +258,39 @@
   margin-bottom: 12px;
 }
 
+/* ===== 知识页里的列表页（个人中心：我的库 / 用户 / 令牌；基础配置：数据源 / 单点登录）
+   与若依、示例系统同一个骨架、同一个撑满模型：搜索卡（.pagecont-top）+ 表格卡
+   （.pagecont-bottom，表格 + 分页条）。
+   .list-page 是定高的纵向弹性层（页根 height:100%，不是 min-height）：页头 / 搜索卡按
+   内容高，表格卡吃掉余下高度（上方 .app-main-inner .pagecont-bottom 的 flex:1 +
+   min-height:0）——矮视口下一页放不下时表体在卡内滚、分页条钉在卡底，内容区不出
+   滚动条。页根若写成「至少占满」，表格卡会跟着内容长高，变回整页滚动（1366×768 下
+   一页 10 行就够把分页条顶出屏幕）。
+   卡片外观在 anivia.scss 里挂在 .app-container 下，知识页不在那一层——这里给 .list-page
+   下的两张卡同一副值（与 anivia.scss 的 .pagecont-top / .pagecont-bottom 逐值相同，
+   改那边时一并改这里） */
+.list-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.list-page .pagecont-top {
+  padding: 15px 15px 1px;
+  background-color: var(--el-bg-color);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  margin-bottom: 15px;
+  box-shadow: var(--shadow-card);
+}
+.list-page .pagecont-bottom {
+  padding: 13px 15px;
+  background-color: var(--el-bg-color);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
 /* 左树 + 右内容的自定义壳（用户管理）：它自己定的是横向排布，上面的纵向撑满链
    （.app-main-inner > .app-container）特异性更高，不改回来树会叠在表格上面。
    右内容层跟着内容区走：灰底 + 16px 留白 + 纵向弹性，搜索卡 / 表格卡与其它列表页同款 */
