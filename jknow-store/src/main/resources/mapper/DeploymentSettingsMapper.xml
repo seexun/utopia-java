@@ -10,11 +10,6 @@
          RETURNING jwt_secret
   </select>
 
-  <!-- access.rs:183-188（open_registration）：LIMIT 1；无行→null（Service 按 Rust 语义回落） -->
-  <select id="selectOpenRegistration" resultType="java.lang.Boolean">
-    SELECT open_registration FROM deployment_settings LIMIT 1
-  </select>
-
   <!-- access.rs:223-231（worker_concurrency）：与列缺省（迁移 0011 的 64）分开写——
        无行/null 由调用方兜底 64，函数自身报错（DB 不可达）也兜 64（main.rs:172-178 降级语义）。 -->
   <select id="selectWorkerConcurrency" resultType="java.lang.Integer">

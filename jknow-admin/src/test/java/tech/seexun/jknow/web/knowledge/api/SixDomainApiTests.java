@@ -193,7 +193,8 @@ class SixDomainApiTests extends ApiTestBase {
     void adminDeploymentReadsForAdmin() throws Exception {
         Resp d = get("/api/v1/admin/deployment", adminId);
         assertEquals(200, d.status());
-        assertTrue(d.body().has("open_registration"));
+        // open_registration 已退役（注册由若依参数 sys.account.registerUser 管，F.4）
+        assertTrue(!d.body().has("open_registration"));
         assertTrue(d.body().has("worker_concurrency"));
         assertTrue(d.body().has("model_limits"));
     }

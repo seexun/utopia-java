@@ -128,7 +128,10 @@ public class DatasourcesService {
 
     /**
      * datasources.rs:177-190 engine_and_conn：(engine, 明文连接串)——查询执行/测试/拉
-     * schema 用。凭据不出服务端；开封失败（换过钥匙）原样报错。
+     * schema 用。凭据不出服务端；密文打不开（换过钥匙）按 M14 的约定抛
+     * AppException(codedConflict, "secret_unopenable")——这是可重录的业务状态不是
+     * 服务器故障，管理面/库面据此回 409 + 可读原因（此前的 IllegalStateException 一律
+     * 变成 500，源成了僵尸：改设置/删除全中招）。
      */
     public EngineAndConn engineAndConn(UUID id) {
         DatasourcesMapper.EngineAndConn row = datasources.selectEngineAndConn(id);
@@ -137,8 +140,11 @@ public class DatasourcesService {
         }
         try {
             return new EngineAndConn(row.engine(), open(row.conn()));
+        } catch (tech.seexun.jknow.common.AppException e) {
+            throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("could not open the sealed connection string", e);
+            throw tech.seexun.jknow.common.AppException.codedConflict("secret_unopenable",
+                    "密钥已轮换，打不开这条连接串的密文，请重新录入数据源");
         }
     }
 

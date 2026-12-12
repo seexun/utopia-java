@@ -13,9 +13,6 @@ public interface DeploymentSettingsMapper {
      */
     String ensureJwtSecret(@Param("generated") String generated);
 
-    /** 注册开关（access.rs:183-188 open_registration）：无行时 null（调用方按 Rust 语义取缺省 true）。 */
-    Boolean selectOpenRegistration();
-
     /**
      * 任务 worker 并发数（access.rs:223-231 worker_concurrency）：无行 null（调用方兜底 64
      * ——与迁移 0011 列缺省分开写，改一处不会带上另一处）。
