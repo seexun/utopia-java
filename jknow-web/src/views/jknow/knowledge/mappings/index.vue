@@ -19,6 +19,7 @@ import {
   mappings as mappingsApi,
   reviseMapping,
   mappingRevisions,
+  createMapping,
   kbDataSources,
   kbDataSourcesAvailable,
   mountDataSource,
@@ -36,6 +37,8 @@ import { useKbScope } from "@/composables/useKbScope";
 import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { useKbRole } from "@/composables/useKbRole";
 import { USegmented } from "@/components/knowledge/kit";
+/* 新增口径的弹窗容器（与数据源登记/成员弹窗同一副） */
+import { UDialog } from "@/components/knowledge/dialog";
 /* PageHeader（reskin-b1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
 import PageHeader from "@/components/PageHeader/index.vue";
 
@@ -187,6 +190,69 @@ const statusLabel = (s: string) =>
       ? S.mapping.filterConfirmed
       : S.mapping.filterRejected;
 
+/* ---------- 新增口径（#562：人从零写一条，口径档工具行的入口） ---------- */
+const creating = ref(false);
+const nuForm = ref({
+  concept: "",
+  kind: "metric" as "metric" | "dimension",
+  source: "",
+  table: "",
+  expr: "",
+  sql: "",
+  unit: "",
+  summary: "",
+  derived: false
+});
+const nuErr = ref<string | null>(null);
+const nuSaving = ref(false);
+// 概念必填、源必选、表名/表达式/SQL 三选一——校验口径与行内编辑表单一致
+const nuValid = computed(
+  () =>
+    nuForm.value.concept.trim() !== "" &&
+    nuForm.value.source !== "" &&
+    (nuForm.value.table.trim() ||
+      nuForm.value.expr.trim() ||
+      nuForm.value.sql.trim()) !== ""
+);
+function openCreate() {
+  nuForm.value = {
+    concept: "",
+    kind: "metric",
+    source: "",
+    table: "",
+    expr: "",
+    sql: "",
+    unit: "",
+    summary: "",
+    derived: false
+  };
+  nuErr.value = null;
+  creating.value = true;
+}
+async function saveCreate() {
+  nuSaving.value = true;
+  nuErr.value = null;
+  try {
+    await createMapping(kbId.value, {
+      concept: nuForm.value.concept.trim(),
+      kind: nuForm.value.kind,
+      source: nuForm.value.source,
+      table_name: nuForm.value.table.trim(),
+      expr: nuForm.value.expr.trim(),
+      sql: nuForm.value.sql.trim(),
+      unit: nuForm.value.unit.trim(),
+      summary: nuForm.value.summary.trim(),
+      derived: nuForm.value.derived
+    });
+    creating.value = false;
+    toast.success(S.toast.created);
+    refresh();
+  } catch (e) {
+    nuErr.value = e instanceof Error ? e.message : String(e);
+  }
+  nuSaving.value = false;
+}
+
 /* ---------- 编辑表单（revise：改之前那一版自动进 revisions） ---------- */
 const editingId = ref<string | null>(null);
 const form = ref({
@@ -254,7 +320,10 @@ async function decideOne(m: ConceptMapping, decision: MappingDecision) {
 const mounted = useQuery({
   queryKey: computed(() => ["kbDataSources", kbId.value]),
   queryFn: () => kbDataSources(kbId.value),
-  enabled: computed(() => !!kbId.value && tab.value === "sources")
+  // 新增口径弹窗的源下拉也吃这份名单（源必须是本库已挂载的）
+  enabled: computed(
+    () => !!kbId.value && (tab.value === "sources" || creating.value)
+  )
 });
 const available = useQuery({
   queryKey: computed(() => ["kbDataSourcesAvail", kbId.value]),
@@ -384,13 +453,17 @@ const hasMounted = computed(() => mountedList.value.length > 0);
           </el-form>
         </div>
 
-        <!-- 表格卡。工具行放三样东西：勾选后的批量动作、最近一轮探索的账（#503）、
-             「已拒绝」档的说明——一样都没有时整行不出现，表格紧贴卡顶 -->
+        <!-- 表格卡。工具行放四样东西：新增口径（#562）、勾选后的批量动作、最近一轮
+             探索的账（#503）、「已拒绝」档的说明——一样都没有时整行不出现，表格紧贴卡顶 -->
         <div class="pagecont-bottom">
           <div
-            v-if="(selectedIds.length > 0 && canManage) || runNote || status === 'rejected'"
+            v-if="canManage || runNote || status === 'rejected'"
             class="mb8 flex flex-wrap items-center gap-2"
           >
+            <el-button v-if="canManage" type="primary" @click="openCreate">
+              <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
+              {{ S.mapping.newMapping }}
+            </el-button>
             <template v-if="selectedIds.length > 0 && canManage">
               <span class="text-sub text-ink-2">
                 {{ S.mapping.selected(selectedIds.length) }}
@@ -813,6 +886,113 @@ const hasMounted = computed(() => mountedList.value.length > 0);
           </el-table>
         </div>
       </div>
+
+      <!-- 新增口径弹窗（#562）：概念落成实体走同名归并，源必须是本库已挂载的。
+           字段与校验和行内编辑表单同一套（表名/表达式/SQL 三选一），九个键全发 -->
+      <UDialog
+        :open="creating"
+        :close-label="S.ui.close"
+        width="md"
+        @update:open="(o: boolean) => !o && (creating = false)"
+      >
+        <template #title>
+          <span>{{ S.mapping.newMappingTitle }}</span>
+        </template>
+        <template #default>
+          <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div class="form-row">
+                <div class="text-body font-bold text-ink">
+                  {{ S.mapping.fieldConcept }}
+                </div>
+                <el-input v-model="nuForm.concept" class="mt-1 w-full" />
+              </div>
+              <div class="form-row">
+                <div class="text-body font-bold text-ink">
+                  {{ S.mapping.fieldKind }}
+                </div>
+                <el-select v-model="nuForm.kind" class="mt-1 w-full">
+                  <el-option value="metric" :label="S.mapping.kindMetric" />
+                  <el-option value="dimension" :label="S.mapping.kindDimension" />
+                </el-select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="text-body font-bold text-ink">
+                {{ S.mapping.fieldSource }}
+              </div>
+              <el-select
+                v-model="nuForm.source"
+                filterable
+                class="mt-1 w-full"
+                :placeholder="S.mapping.sourcePlaceholder"
+              >
+                <el-option
+                  v-for="d in mountedList"
+                  :key="d.id"
+                  :value="d.name"
+                  :label="d.name"
+                >
+                  <span class="flex flex-col">
+                    <span>{{ d.name }}</span>
+                    <span class="text-aux text-ink-2">{{ d.summary }}</span>
+                  </span>
+                </el-option>
+              </el-select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="form-row">
+                <div class="text-body font-bold text-ink">
+                  {{ S.mapping.fieldTable }}
+                </div>
+                <el-input
+                  v-model="nuForm.table"
+                  class="mt-1 tabular-nums"
+                />
+              </div>
+              <div class="form-row">
+                <div class="text-body font-bold text-ink">
+                  {{ S.mapping.fieldUnit }}
+                </div>
+                <el-input v-model="nuForm.unit" class="mt-1" />
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="text-body font-bold text-ink">
+                {{ S.mapping.fieldExpr }}
+              </div>
+              <el-input v-model="nuForm.expr" class="tabular-nums" />
+            </div>
+            <div class="form-row">
+              <div class="text-body font-bold text-ink">
+                {{ S.mapping.fieldSql }}
+              </div>
+              <el-input v-model="nuForm.sql" class="tabular-nums" />
+            </div>
+            <div class="form-row">
+              <div class="text-body font-bold text-ink">
+                {{ S.mapping.fieldSummary }}
+              </div>
+              <el-input v-model="nuForm.summary" />
+            </div>
+            <el-checkbox v-model="nuForm.derived" :label="S.mapping.fieldDerived" />
+            <p v-if="!nuValid" class="text-sub text-danger">
+              {{ S.mapping.needOne }}
+            </p>
+            <p v-if="nuErr" class="text-sub text-danger">{{ nuErr }}</p>
+          </div>
+        </template>
+        <template #footer>
+          <el-button @click="creating = false">{{ S.mapping.cancel }}</el-button>
+          <el-button
+            type="primary"
+            :disabled="!nuValid || nuSaving"
+            @click="saveCreate"
+          >
+            {{ S.mapping.save }}
+          </el-button>
+        </template>
+      </UDialog>
     </div>
   </div>
 </template>

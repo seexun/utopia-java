@@ -36,6 +36,28 @@ export const mappings = (
     };
   }>(`/v1/kbs/${kbId}/mappings`, { params: { ...opts } });
 
+/** 人从零写一条口径（#562，POST /v1/kbs/{kbId}/mappings）。概念落成实体走同名
+ *  归并；源按名字点单，必须是本库已挂载的。九个键全发（后端旧包曾要求全字段
+ *  显式出现，新包缺省可省——全发两头都对） */
+export const createMapping = (
+  kbId: string,
+  body: {
+    concept: string;
+    kind: "metric" | "dimension";
+    source: string;
+    table_name: string;
+    expr: string;
+    sql: string;
+    unit: string;
+    summary: string;
+    derived: boolean;
+  }
+) =>
+  http.request<{ id: string; concept_id: string }>(`/v1/kbs/${kbId}/mappings`, {
+    method: "post",
+    data: body
+  });
+
 /** 改一条口径。改之前那一版自动进 revisions */
 export const reviseMapping = (
   kbId: string,
