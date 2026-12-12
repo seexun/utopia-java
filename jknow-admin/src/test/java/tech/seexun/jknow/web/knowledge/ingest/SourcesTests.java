@@ -167,4 +167,75 @@ class SourcesTests extends ApiTestBase {
         assertEquals(404, delete("/api/v1/kbs/" + kbId + "/sources/" + id, userId).status(),
                 "删过的再删 404");
     }
+
+    /**
+     * 换过 secret.key 之后，旧密钥封的密文打不开（M14）：不碰密文的操作（列表、运行
+     * 历史、改名、同步排程、删除）照常工作；看令牌回 409 secret_unopenable；轮换令牌
+     * 是自救出口——换完推送即恢复；推送鉴权对打不开的密文回 401 而不是 500。
+     */
+    @Test
+    void staleKeySealedSourceStaysManageableAndRotatable() throws Exception {
+        Resp created = post("/api/v1/kbs/" + kbId + "/sources",
+                "{\"kind\":\"api\",\"name\":\"stale-key-api\"}");
+        assertEquals(200, created.status(), created.raw());
+        UUID api = UUID.fromString(created.body().path("source").path("id").asText());
+        // 用「换掉的旧钥匙」封一份密文，覆盖 ingest_token 与 config.token
+        SecretsBox oldBox = SecretsBox.armed(SecretsBox.generateKey());
+        String stale = oldBox.seal("utp_sealed-by-the-old-key");
+        jdbc.update("UPDATE sources SET ingest_token = ?, "
+                        + "config = jsonb_set(config, '{token}', to_jsonb(?::text)) WHERE id = ?",
+                stale, stale, api);
+
+        // 不碰密文的接口照常工作
+        assertEquals(200, get("/api/v1/kbs/" + kbId + "/sources", userId).status(), "列表");
+        assertEquals(200, get("/api/v1/kbs/" + kbId + "/sources/" + api + "/runs", userId)
+                .status(), "运行历史");
+        Resp renamed = patch("/api/v1/kbs/" + kbId + "/sources/" + api, userId,
+                "{\"name\":\"stale-key-api-renamed\"}");
+        assertEquals(200, renamed.status(), "改名不受密文影响：" + renamed.raw());
+        assertEquals("stale-key-api-renamed",
+                renamed.body().path("source").path("name").asText());
+        assertEquals(200, post("/api/v1/kbs/" + kbId + "/sources/" + api + "/sync", "{}")
+                .status(), "同步排程只入队，不开封");
+
+        // 需要密文的：看令牌 409 + 稳定 code + 可读中文原因
+        Resp token = get("/api/v1/kbs/" + kbId + "/sources/" + api + "/token", userId);
+        assertEquals(409, token.status(), token.raw());
+        assertEquals("secret_unopenable", token.body().path("code").asText());
+        assertTrue(!token.body().path("error").asText().isBlank(), "错误文案不空");
+
+        // 轮换令牌是自救出口：旧密文打不开也照样换新
+        Resp rotated = post("/api/v1/kbs/" + kbId + "/sources/" + api + "/rotate-token", "{}");
+        assertEquals(200, rotated.status(), rotated.raw());
+        String fresh = rotated.body().path("ingest_token").asText();
+        assertTrue(fresh.startsWith("utp_"));
+        assertEquals(fresh, get("/api/v1/kbs/" + kbId + "/sources/" + api + "/token", userId)
+                .body().path("ingest_token").asText(), "换完就能看");
+
+        // 推送鉴权：瞎写的令牌与打不开的密文都 401（不是 500/404）；轮换后的令牌可用
+        assertEquals(401, pushBearer(api, "utp_wrong").status(), "令牌不符 401");
+        Resp stalePush = pushBearer(api, "utp_sealed-by-the-old-key");
+        assertEquals(401, stalePush.status(), "旧密文打不开按 401：" + stalePush.raw());
+        Resp okPush = pushBearer(api, fresh);
+        assertEquals(200, okPush.status(), okPush.raw());
+        assertEquals("created", okPush.body().path("action").asText());
+
+        // 删除（自救失败的最后一道出口）照常工作
+        assertEquals(200, delete("/api/v1/kbs/" + kbId + "/sources/" + api, userId).status());
+    }
+
+    /** 无会话推送（与 ApiPushTests.push 同形，Bearer 由调用方给）。 */
+    private Resp pushBearer(UUID source, String token) throws Exception {
+        var result = mockMvc.perform(
+                        org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                                .post("/api/v1/sources/" + source + "/ingest")
+                                .header("Authorization", "Bearer " + token)
+                                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                                .content("{\"filename\":\"a.txt\",\"content\":\"hi\"}"))
+                .andReturn();
+        String raw = result.getResponse().getContentAsString(
+                java.nio.charset.StandardCharsets.UTF_8);
+        return new Resp(result.getResponse().getStatus(),
+                raw.isEmpty() ? null : mapper.readTree(raw), raw);
+    }
 }

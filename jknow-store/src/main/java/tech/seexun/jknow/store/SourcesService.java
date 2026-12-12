@@ -119,13 +119,26 @@ public class SourcesService {
                 row.createdAt());
     }
 
-    /** sources.rs:153-159 get。 */
+    /** sources.rs:153-159 get：出库即开封——密文打不开（如换过钥匙）按 409 secret_unopenable 上抛。 */
     public SourceRow get(UUID id) {
+        return opened(require(id));
+    }
+
+    /**
+     * 只取行不开封：存在性 / 归属 / kind 这类判定不需要密文，也正是不需要密文的操作
+     * （删除、改名、看运行历史……）在密文打不开时还能照常工作的前提。
+     */
+    public SourceRow require(UUID id) {
         SourceRow row = sources.selectById(id);
         if (row == null) {
             throw AppException.NOT_FOUND;
         }
-        return opened(row);
+        return row;
+    }
+
+    /** 推送密钥出库即开封（查看 / 推送鉴权比对用）；打不开按 409 secret_unopenable 上抛。 */
+    public String openIngestToken(SourceRow raw) {
+        return box.openOpt(raw.ingestToken());
     }
 
     /**
@@ -190,6 +203,8 @@ public class SourcesService {
      * 更新：schedule 字段出现即整体覆盖（cron 优先互斥同 create）；config 无论传没传都
      * 走「新值（已 keep_secrets 合并）或现值 → 封印幂等」；rss 全文模式从关到开或
      * feed_url 变了 → 代际自增重发现。现值行锁（FOR UPDATE）保证判定与写同一瞬间的库。
+     * 返回未开封的行：响应的 config 本来就要剔除凭据（路由层 mask），开封只会让
+     * 「保留库里打不开的旧值」这条正常路径凭空失败。
      */
     @Transactional
     public SourceRow update(UUID id, String name, JsonNode config, String icon,
@@ -226,7 +241,7 @@ public class SourcesService {
         if ((!oldFull && newFull) || feedUrlChanged) {
             sources.advanceRssGeneration(id);
         }
-        return opened(row);
+        return row;
     }
 
     /** sources.rs:236-242：feed_url 去空白，空串当没配。 */
@@ -299,13 +314,13 @@ public class SourcesService {
     /**
      * 到期待同步的来源（sources.rs:324-352 逐字语义）：interval 型 SQL 里已判定；
      * cron 型这里求下一次触发时刻（基准=上次同步时刻，没同步过取创建时刻——错过的
-     * 触发点在下一轮扫描补上）。
+     * 触发点在下一轮扫描补上）。不开封：tick 只判「谁到期」，凭据开封留给同步任务
+     * 自己——一个密文打不开的来源不该让整轮扫描停摆。
      */
     public List<SourceRow> dueSources() {
         List<SourceRow> due = new ArrayList<>();
         OffsetDateTime now = OffsetDateTime.now();
-        for (SourceRow raw : sources.selectDueSources()) {
-            SourceRow row = opened(raw);
+        for (SourceRow row : sources.selectDueSources()) {
             if (row.syncCron() == null || cronDue(row, now)) {
                 due.add(row);
             }

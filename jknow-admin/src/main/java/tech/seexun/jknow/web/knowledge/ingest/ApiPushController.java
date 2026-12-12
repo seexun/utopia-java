@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import tech.seexun.jknow.common.AppException;
+import tech.seexun.jknow.store.secrets.SecretsBox;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
 import tech.seexun.jknow.store.SourcesService;
 import tech.seexun.jknow.store.entity.SourceRow;
@@ -100,12 +101,7 @@ public class ApiPushController {
 
     /** 源不存在或 kind 不符 → 404（与其它来源端点同一「当不存在」口径）。 */
     private SourceRow requirePushSource(UUID sourceId, String kind) {
-        SourceRow source;
-        try {
-            source = sources.get(sourceId);
-        } catch (AppException e) {
-            throw AppException.NOT_FOUND;
-        }
+        SourceRow source = sources.require(sourceId);
         if (!kind.equals(source.kind())) {
             throw AppException.NOT_FOUND;
         }
@@ -113,14 +109,25 @@ public class ApiPushController {
     }
 
     /** Bearer 密钥校验（常量时间比对）：缺失/空/不符一律 401。 */
-    private static void requireBearer(SourceRow source, HttpServletRequest request) {
+    private void requireBearer(SourceRow source, HttpServletRequest request) {
         String header = request.getHeader("Authorization");
         String token = header != null && header.startsWith("Bearer ")
                 ? header.substring("Bearer ".length()).trim() : null;
         if (token == null || token.isEmpty()) {
             throw AppException.UNAUTHORIZED;
         }
-        if (!PushTokens.pushKeyMatches(source.ingestToken(), token)) {
+        String stored;
+        try {
+            stored = sources.openIngestToken(source);
+        } catch (AppException e) {
+            if (!SecretsBox.UNOPENABLE_CODE.equals(e.code().orElse(null))) {
+                throw e;
+            }
+            // 密文打不开（例：令牌是用换掉的旧密钥封的）对推送方来说就是凭据无效：
+            // 按外部鉴权口径回 401，原因细节不出去。自救出口是已登录的 rotate-token
+            throw AppException.UNAUTHORIZED;
+        }
+        if (!PushTokens.pushKeyMatches(stored, token)) {
             throw AppException.UNAUTHORIZED;
         }
     }

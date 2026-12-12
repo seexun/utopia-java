@@ -52,11 +52,31 @@ class SecretsBoxTests {
         String sealed = box.seal("secret");
         String broken = sealed.substring(0, sealed.length() - 1)
                 + (sealed.endsWith("A") ? "B" : "A");
-        assertThrows(AppException.class, () -> box.open(broken));
+        AppException tampered = assertThrows(AppException.class, () -> box.open(broken));
+        assertEquals("secret_unopenable", tampered.code().orElse(null),
+                "稳定 code：调用方（测试连接等）据此做专门出口");
+        assertEquals(409, httpKindOf(tampered), "409 冲突，不是 500");
+        // 换过钥匙封的值（最常见的「僵尸来源」成因）同一 code
+        AppException otherKey = assertThrows(AppException.class,
+                () -> SecretsBox.armed(SecretsBox.generateKey()).open(sealed));
+        assertEquals("secret_unopenable", otherKey.code().orElse(null));
         assertThrows(AppException.class, () -> box.open("enc:v1:not-base64!"));
         // 太短（不足 12 字节 nonce）
         assertThrows(AppException.class, () -> box.open(
                 "enc:v1:" + java.util.Base64.getEncoder().encodeToString(new byte[5])));
+    }
+
+    /** AppException 的 HTTP 语义（Kind → 状态码，对齐 AppExceptionHandler 全表）。 */
+    private static int httpKindOf(AppException e) {
+        return switch (e.kind()) {
+            case INVALID, VALIDATION -> 422;
+            case NOT_FOUND -> 404;
+            case UNAUTHORIZED -> 401;
+            case FORBIDDEN -> 403;
+            case CONFLICT, CODED_CONFLICT -> 409;
+            case PAYLOAD_TOO_LARGE -> 413;
+            case INTERNAL -> 500;
+        };
     }
 
     /** secrets.rs:180-189 json_keys_are_sealed_in_place（非字符串值不动、缺键不动）。 */

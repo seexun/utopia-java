@@ -28,6 +28,8 @@ public final class SecretsBox {
 
     /** 封印前缀（secrets.rs:25）。 */
     public static final String PREFIX = "enc:v1:";
+    /** 开封失败的稳定 code（409）：调用方据此做专门出口（如「测试连接」提示重录凭据）。 */
+    public static final String UNOPENABLE_CODE = "secret_unopenable";
     /** nonce 长度（secrets.rs:26 NONCE_LEN）。 */
     private static final int NONCE_LEN = 12;
     /** GCM tag 位数——aes-gcm crate 默认 16 字节 tag。 */
@@ -128,26 +130,27 @@ public final class SecretsBox {
     }
 
     /**
-     * 开封。没有前缀的按明文原样返回；有前缀而钥匙不对或被改过，报错不回乱码
-     * （secrets.rs:87-105）。错误文案对齐 Rust（进日志/last_error 的可读原因）。
+     * 开封。没有前缀的按明文原样返回；有前缀而解不开（钥匙不对/被改/未装钥匙）按
+     * 409 {@code secret_unopenable} 上抛——打不开的密文不该把整条接口拖成 500：不碰
+     * 密文的操作（删除、改名、看历史）照常工作，要密文的操作拿到可读的中文原因，
+     * 「数据源 → 测试连接」等调用方按 code 做专门出口。
      */
     public String open(String stored) {
         if (stored == null || !stored.startsWith(PREFIX)) {
             return stored;
         }
         if (key == null) {
-            throw AppException.other(
-                    "a sealed secret was read before the secret key was loaded", null);
+            throw unopenable("密钥尚未加载，无法开封已封印的密文", null);
         }
         String body = stored.substring(PREFIX.length());
         byte[] bytes;
         try {
             bytes = Base64.getDecoder().decode(body);
         } catch (IllegalArgumentException e) {
-            throw AppException.other("a sealed secret is not valid base64", e);
+            throw unopenable("封印的密文不是合法 Base64，无法开封", e);
         }
         if (bytes.length < NONCE_LEN) {
-            throw AppException.other("a sealed secret is too short", null);
+            throw unopenable("封印的密文数据不完整，无法开封", null);
         }
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -156,10 +159,19 @@ public final class SecretsBox {
             byte[] plain = cipher.doFinal(bytes, NONCE_LEN, bytes.length - NONCE_LEN);
             return new String(plain, StandardCharsets.UTF_8);
         } catch (java.security.GeneralSecurityException e) {
-            // AEADBadTagException（钥匙不对/被改）是其中最常见的形态，统一一句可读原因
-            throw AppException.other("a sealed secret does not open with this key "
-                    + "(wrong JKNOW_SECRET_KEY, or the value was tampered with)", e);
+            // AEADBadTagException（钥匙不对/被改，如换过 secret.key）是最常见的形态
+            throw unopenable("这条密文是用别的密钥封的，当前密钥打不开；"
+                    + "请重新录入凭据或轮换令牌后重试", e);
         }
+    }
+
+    /** 开封失败的统一出口：409 + 稳定 code（原值带在 cause 上，只进日志）。 */
+    private static AppException unopenable(String message, Throwable cause) {
+        AppException e = AppException.codedConflict(UNOPENABLE_CODE, message);
+        if (cause != null) {
+            e.initCause(cause);
+        }
+        return e;
     }
 
     public String sealOpt(String plain) {
