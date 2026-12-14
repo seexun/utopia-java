@@ -55,13 +55,39 @@ export const saveSettings = (
     data: body
   });
 
+/** 四套模型设置：路径里的 {kind} */
+export type SettingKind = "chat" | "embed" | "ocr" | "transcribe";
+
+/** 一套的连通性测试结果（四套同形）：ok 时各带自己那一项，失败带 error；
+ *  没配地址或模型带 code = not_configured（界面按「未配置」显示，不算连接失败） */
+export type SettingTestResult = {
+  ok: boolean;
+  reply?: string;
+  dim?: number;
+  version?: string | null;
+  error?: string;
+  code?: string;
+  /** 这一套没有可测的东西（转写执行器尚未迁移）——界面不给测试入口 */
+  unsupported?: boolean;
+};
+
+/** 测**已保存**的四套（页头「全部测试」） */
 export const testSettings = (workspaceId: string) =>
-  http.request<{
-    chat: { ok: boolean; reply?: string; error?: string };
-    embed: { ok: boolean; dim?: number; error?: string };
-    ocr?: { ok: boolean; version?: string | null; error?: string };
-    transcribe?: { ok: boolean; error?: string };
-  }>(`/v1/workspaces/${workspaceId}/settings/test`, { method: "post" });
+  http.request<Record<SettingKind, SettingTestResult>>(
+    `/v1/workspaces/${workspaceId}/settings/test`,
+    { method: "post" }
+  );
+
+/** 只测一套，测的是**屏幕上**的值（不用先保存）：api_key 留空 = 用已保存的 */
+export const testSetting = (
+  workspaceId: string,
+  kind: SettingKind,
+  body: { base_url: string; api_key: string; model: string; reasoning_effort?: string }
+) =>
+  http.request<SettingTestResult>(
+    `/v1/workspaces/${workspaceId}/settings/${kind}/test`,
+    { method: "post", data: body }
+  );
 
 /** 读扫描件的服务：存它不碰对话与嵌入那几列。
  *  `requeued`：因为缺它而等着的文件，这一存重新排进了处理队列几份 */

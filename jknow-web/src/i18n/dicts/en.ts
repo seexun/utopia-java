@@ -1382,16 +1382,13 @@ export const en = {
     },
     modelsIntro:
       "OpenAI-compatible protocol — DeepSeek, Qwen, GLM, Ollama, vLLM all work. Fully on-prem friendly.",
-    chatModel: "Chat model",
     reasoningEffort: "Reasoning effort",
     reasoningDefault: "endpoint default",
     reasoningHint:
       "Reasoning models think before they answer, and most of what they output is that thinking. Every call uses this one setting. Which value turns thinking off depends on the endpoint: minimal on some, none on others (DeepSeek).",
-    embedModel: "Embedding model (optional, enables semantic search)",
     baseUrl: "Base URL",
     model: "Model",
     apiKey: "API key",
-    keyConfigured: "(configured — leave blank to keep)",
     save: "Save",
     saving: "Saving…",
     saved: "Saved",
@@ -1399,13 +1396,9 @@ export const en = {
     testing: "Testing…",
     chatLabel: "Chat",
     embedLabel: "Embedding",
-    ok: (reply: string) => `Reachable and authenticated (${reply})`,
-    okDim: (dim: number) => `Reachable and authenticated (dim ${dim})`,
-    unsaved: "Unsaved changes. Save this card to test them.",
     readersTitle: "Reading scans and recordings",
     readersIntro:
       "Scanned PDFs, images and recordings have no text to parse, so each needs its own reader. They are set apart from chat so that sensitive files can stay on your own servers. A file that arrives before its reader waits, and the message center says so; saving the reader reads it.",
-    ocrService: "Document reading (OCR)",
     ocrHint:
       "A MinerU service (mineru-api). It reads each page's layout first, so every passage keeps its page and position.",
     ocrHintArk:
@@ -1414,13 +1407,62 @@ export const en = {
     arkProvider: "Volcengine Ark",
     serviceUrl: "Service URL",
     backend: "Backend (optional)",
-    transcribeModel: "Transcription",
     transcribeHint:
-      "An OpenAI-compatible endpoint that labels speakers (diarized_json), such as gpt-4o-transcribe-diarize. A transcript that cannot say who spoke is not used.",
-    okVersion: (version: string) => `Reachable (${version})`,
-    okReachable: "Reachable and authenticated",
-    savedRequeued: (n: number) =>
-      `Saved. ${n} waiting ${n === 1 ? "file is" : "files are"} being read.`
+      "An OpenAI-compatible endpoint that labels speakers (diarized_json), such as gpt-4o-transcribe-diarize. A transcript that cannot say who spoke is not used."
+  },
+  /* Model settings page (2026-12-14 interaction rework): names, statuses, form and test copy for the four endpoints */
+  models: {
+    chat: "Chat model",
+    embed: "Embedding model",
+    ocr: "Document reading (OCR)",
+    transcribe: "Transcription",
+    chatNote: "Chat, document extraction and review adjudication all call this model.",
+    embedNote:
+      "Optional. Semantic search needs it; ingesting documents and indexing the ontology add an embedding step.",
+    ocrNote: "Reads the text on scans and images.",
+    transcribeNote: "Turns recordings into text with speaker labels.",
+    /* The reader executors are not migrated in the Java build: say so instead of promising "saving reads it" */
+    ocrNotWired:
+      "This build has not wired up document reading yet: the settings can be saved, but scans and images you upload stay at \"waiting for a reader\" and are not read automatically.",
+    transcribeNotWired:
+      "This build has not wired up transcription yet: the settings can be saved, but recordings you upload are not transcribed automatically.",
+    /* Per-endpoint status in the left column */
+    statusOk: "Connected",
+    statusFail: "Connection failed",
+    statusConfigured: "Configured",
+    statusNone: "Not configured",
+    statusUnsaved: "Unsaved",
+    statusUnwired: "Not wired up",
+    notWiredShort: "Saved, not in effect yet",
+    /* Form */
+    provider: "Provider",
+    providerCustom: "Custom",
+    mineruProvider: "MinerU",
+    changeKey: "Change",
+    cancelChange: "Cancel",
+    keyPlaceholder: "sk-…",
+    keyKeepHint: "Leave blank to keep the saved key.",
+    advanced: "Advanced settings",
+    advancedHide: "Hide advanced settings",
+    revert: "Revert",
+    /* Testing. An empty seconds is the "Test all" run — four requests go out together, no per-request timing */
+    testAll: "Test all",
+    testFailed: (error: string) => `Connection failed: ${error}`,
+    okReply: (reply: string, seconds: string) =>
+      `Connected, the model replied "${reply}"${seconds ? ` in ${seconds}s` : ""}`,
+    okDim: (dim: number, seconds: string) =>
+      `Connected, ${dim} dimensions${seconds ? `, in ${seconds}s` : ""}`,
+    okVersion: (version: string, seconds: string) =>
+      `Connected, service version ${version}${seconds ? `, in ${seconds}s` : ""}`,
+    okReachable: (seconds: string) =>
+      `Connected${seconds ? ` in ${seconds}s` : ""}`,
+    testAllDone: (ok: number, failed: number, skipped: number) =>
+      `Tested ${ok + failed}: ${ok} connected${failed ? `, ${failed} failed` : ""}${skipped ? `; ${skipped} not configured` : ""}.`,
+    /* Leaving with unsaved changes */
+    leaveTitle: "Unsaved changes",
+    leaveHint: "Changes on this page that you have not saved will be lost.",
+    leave: "Leave",
+    stay: "Stay on this page"
   },
   ontology: {
     casesShort: "Regression cases",

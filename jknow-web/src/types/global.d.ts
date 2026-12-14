@@ -40,6 +40,7 @@ declare module 'vue' {
   // jknow T3：页面/组件族随迁代码的 ESM 具名导入面（同上口径：泛型 + any 闭合）
   export function createApp<T>(...args: any[]): any
   export function shallowRef<T>(...args: any[]): any
+  export function reactive<T>(...args: any[]): any
   export function nextTick(...args: any[]): any
   export function onMounted(...args: any[]): any
   export function onBeforeUnmount(...args: any[]): any

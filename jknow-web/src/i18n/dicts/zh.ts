@@ -1211,16 +1211,13 @@ export const zh: Strings = {
     },
     modelsIntro:
       "OpenAI 兼容协议——DeepSeek、Qwen、GLM、Ollama、vLLM 都可用。完全内网友好。",
-    chatModel: "对话模型",
     reasoningEffort: "推理强度",
     reasoningDefault: "端点默认",
     reasoningHint:
       "推理模型先想再答，输出的大半是思考。每一种调用都用这一个值；哪个值关得掉思考看端点：有的认 minimal，有的（DeepSeek）只认 none。",
-    embedModel: "向量模型（可选，启用语义检索）",
     baseUrl: "接口地址",
     model: "模型",
     apiKey: "API 密钥",
-    keyConfigured: "（已配置——留空即保持不变）",
     save: "保存",
     saving: "保存中…",
     saved: "已保存",
@@ -1228,13 +1225,9 @@ export const zh: Strings = {
     testing: "测试中…",
     chatLabel: "对话",
     embedLabel: "向量",
-    ok: (reply: string) => `已连通，认证通过（${reply}）`,
-    okDim: (dim: number) => `已连通，认证通过（维度 ${dim}）`,
-    unsaved: "有未保存的修改。先保存这张卡，再测试。",
     readersTitle: "读扫描件与录音",
     readersIntro:
       "扫描件、图片和录音没有可以直接解析的文字，各要一个读取模型。它们和对话模型分开配置，敏感文件可以留在自己的服务器上。读取模型配好之前传上来的文件会先等着，消息中心会提示；存好之后自动读。",
-    ocrService: "文档识别（OCR）",
     ocrHint:
       "MinerU 服务（mineru-api）。先识别每页版面再认字，每段文字都记着所在的页和位置。",
     ocrHintArk:
@@ -1243,12 +1236,61 @@ export const zh: Strings = {
     arkProvider: "火山方舟",
     serviceUrl: "服务地址",
     backend: "后端（可选）",
-    transcribeModel: "录音转写",
     transcribeHint:
-      "会标注说话人的 OpenAI 兼容转写接口（diarized_json），例如 gpt-4o-transcribe-diarize。分不出谁说的转写不会采用。",
-    okVersion: (version: string) => `已连通（${version}）`,
-    okReachable: "已连通，认证通过",
-    savedRequeued: (n: number) => `已保存。${n} 个等待中的文件开始读取。`
+      "会标注说话人的 OpenAI 兼容转写接口（diarized_json），例如 gpt-4o-transcribe-diarize。分不出谁说的转写不会采用。"
+  },
+  /* 模型配置页（2026-12-14 交互重做）：四套端点的名称、状态、表单与测试文案 */
+  models: {
+    chat: "对话模型",
+    embed: "向量模型",
+    ocr: "文档识别（OCR）",
+    transcribe: "录音转写",
+    chatNote: "智能对话、文档抽取和审核裁决都调用这一套。",
+    embedNote: "可选。配上之后才有语义检索；文档入库和本体索引会多一步向量化。",
+    ocrNote: "识别扫描件和图片上的文字。",
+    transcribeNote: "把录音转成带说话人的文字。",
+    /* 读取执行器 Java 版尚未迁移：如实说明，不承诺「存好之后自动读」 */
+    ocrNotWired:
+      "当前版本还没有接入文档识别服务：这里的配置可以保存，但上传的扫描件和图片会停在「等待读取」，不会被自动识别。",
+    transcribeNotWired:
+      "当前版本还没有接入录音转写服务：这里的配置可以保存，但上传的录音不会被自动转写。",
+    /* 左栏每套的状态 */
+    statusOk: "已连接",
+    statusFail: "连接失败",
+    statusConfigured: "已配置",
+    statusNone: "未配置",
+    statusUnsaved: "未保存",
+    statusUnwired: "未接通",
+    notWiredShort: "保存后暂不生效",
+    /* 表单 */
+    provider: "服务商",
+    providerCustom: "自定义",
+    mineruProvider: "MinerU",
+    changeKey: "更换",
+    cancelChange: "取消",
+    keyPlaceholder: "sk-…",
+    keyKeepHint: "留空则继续使用已保存的密钥。",
+    advanced: "高级设置",
+    advancedHide: "收起高级设置",
+    revert: "还原",
+    /* 测试。seconds 为空是「全部测试」那次——四个请求一起发，不报单个耗时 */
+    testAll: "全部测试",
+    testFailed: (error: string) => `连接失败：${error}`,
+    okReply: (reply: string, seconds: string) =>
+      `已连通，模型回复「${reply}」${seconds ? `，用时 ${seconds} 秒` : ""}`,
+    okDim: (dim: number, seconds: string) =>
+      `已连通，向量维度 ${dim}${seconds ? `，用时 ${seconds} 秒` : ""}`,
+    okVersion: (version: string, seconds: string) =>
+      `已连通，服务版本 ${version}${seconds ? `，用时 ${seconds} 秒` : ""}`,
+    okReachable: (seconds: string) =>
+      `已连通${seconds ? `，用时 ${seconds} 秒` : ""}`,
+    testAllDone: (ok: number, failed: number, skipped: number) =>
+      `已测试 ${ok + failed} 套：${ok} 套已连通${failed ? `，${failed} 套连接失败` : ""}${skipped ? `；另有 ${skipped} 套未配置` : ""}。`,
+    /* 离开确认 */
+    leaveTitle: "有未保存的修改",
+    leaveHint: "离开后，这一页没保存的修改会丢失。",
+    leave: "离开",
+    stay: "留在此页"
   },
   ontology: {
     casesShort: "回归案例",

@@ -218,19 +218,24 @@ export interface LlmSettingsView {
   /** 推理强度：none | minimal | low | medium | high；空 = 端点默认 */
   chat_reasoning_effort?: string | null;
   has_chat_key?: boolean;
+  /** 已保存密钥的末 4 位（界面打码显示）；没配为 null（四把同此） */
+  chat_api_key_hint?: string | null;
   embed_base_url?: string | null;
   embed_model?: string | null;
   embed_dim?: number | null;
   has_embed_key?: boolean;
+  embed_api_key_hint?: string | null;
   /** mineru | ark（0065） */
   ocr_provider?: string;
   ocr_base_url?: string | null;
   ocr_backend?: string | null;
   ocr_model?: string | null;
   has_ocr_key?: boolean;
+  ocr_api_key_hint?: string | null;
   transcribe_base_url?: string | null;
   transcribe_model?: string | null;
   has_transcribe_key?: boolean;
+  transcribe_api_key_hint?: string | null;
 }
 
 export interface Member {
