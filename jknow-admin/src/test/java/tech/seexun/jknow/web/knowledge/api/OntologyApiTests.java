@@ -8,23 +8,32 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
 import tech.seexun.jknow.common.uuids.Uuids;
+import tech.seexun.jknow.store.GraphWriteService;
 
 /**
  * ontology HTTP 面重建（P1 任务 8；源 OntologyApiTests+OntologyReadFamilyApiTests 核心
  * 语义合并——MockMvc+LoginUser 重建）：双视图字段集、实例分页钳位、未知类空形、
- * 401/404 面 + 读族（uniqueness/questions/rules 的形状主路径）。
+ * 401/404 面 + 读族（uniqueness/questions/rules 的形状主路径）+ 回归用例的工作台读写
+ * （2026-12-14 接上；此前与参照二进制同形落 404）。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OntologyApiTests extends ApiTestBase {
 
     private static final String RUN = UUID.randomUUID().toString().substring(0, 8);
 
+    @Autowired
+    private GraphWriteService writes;
+
     private UUID orgId;
     private UUID adminId;
     private UUID wsId;
     private UUID kbId;
     private UUID orgType;
+    private UUID employs;
+    private UUID acme;
+    private UUID beta;
 
     @BeforeAll
     void fixture() {
@@ -48,11 +57,18 @@ class OntologyApiTests extends ApiTestBase {
         UUID personType = Uuids.nowV7();
         jdbc.update("INSERT INTO entity_types (id, kb_id, key, label) VALUES (?, ?, 'person', 'Person')",
                 personType, kbId);
+        employs = Uuids.nowV7();
         jdbc.update("INSERT INTO relation_types (id, kb_id, key, label) VALUES (?, ?, 'employs', 'Employs')",
-                Uuids.nowV7(), kbId);
+                employs, kbId);
         for (String name : new String[]{"Acme", "Beta", "Gamma"}) {
+            UUID id = Uuids.nowV7();
             jdbc.update("INSERT INTO entities (id, kb_id, canonical_name, type_id, created_at) "
-                    + "VALUES (?, ?, ?, ?, now())", Uuids.nowV7(), kbId, name, orgType);
+                    + "VALUES (?, ?, ?, ?, now())", id, kbId, name, orgType);
+            if (name.equals("Acme")) {
+                acme = id;
+            } else if (name.equals("Beta")) {
+                beta = id;
+            }
         }
     }
 
@@ -129,5 +145,71 @@ class OntologyApiTests extends ApiTestBase {
     @Test
     void unknownKbIs404() throws Exception {
         assertEquals(404, get("/api/v1/kbs/" + UUID.randomUUID() + "/ontology", adminId).status());
+    }
+
+    /**
+     * 回归用例：新库空形 → 工作台留一例（POST）→ 读面字段一个不少；陈述不存在回 404
+     * （契约剧本 regressions-create-route-absent 的请求与期望，和参照实例同形）。
+     */
+    @Test
+    void regressionCasesAreAddedAndReadFromTheWorkbench() throws Exception {
+        String path = "/api/v1/kbs/" + kbId + "/ontology/regressions";
+        Resp fresh = get(path, adminId);
+        assertEquals(200, fresh.status(), fresh.raw());
+        assertTrue(fresh.body().get("cases").isArray(), "cases 数组");
+        assertEquals(0, fresh.body().get("cases").size(), "新库没有用例");
+
+        UUID statement = writes.insertOpenStatement(kbId, acme, "employs", beta, null, null, 1.0f)
+                .id();
+        Resp added = post(path, adminId, "{\"statement_id\": \"" + statement
+                + "\", \"relation_type_id\": \"" + employs + "\", \"direction\": \"forward\"}");
+        assertEquals(200, added.status(), added.raw());
+        UUID caseId = UUID.fromString(added.body().get("id").asText());
+
+        Resp resp = get(path, adminId);
+        assertEquals(200, resp.status(), resp.raw());
+        assertEquals(1, resp.body().get("cases").size(), resp.raw());
+        var view = resp.body().get("cases").get(0);
+        for (String f : new String[]{"id", "kb_id", "statement_id", "expected_property_id",
+                "expected_direction", "created_by", "created_at", "origin", "last_checked_at",
+                "last_result", "subject_id", "subject_label", "phrase", "object_id",
+                "object_label", "object_value", "expected_property_label",
+                "expected_property_key", "actual_property_label", "actual_property_key",
+                "created_by_label"}) {
+            assertTrue(view.has(f), "cases 字段集含 " + f + "：" + resp.raw());
+        }
+        assertEquals(caseId.toString(), view.get("id").asText());
+        assertEquals("Acme", view.get("subject_label").asText(), "活的源标签");
+        assertEquals("Beta", view.get("object_label").asText());
+        assertEquals("employs", view.get("expected_property_key").asText());
+        assertEquals("forward", view.get("expected_direction").asText());
+        assertEquals("person", view.get("origin").asText());
+        assertEquals("Onto Api Admin", view.get("created_by_label").asText());
+        assertTrue(view.get("last_result").isNull(), "没有短语判定就没有结果");
+        assertTrue(view.get("actual_property_key").isNull(), "没判过就没有实际属性");
+
+        // 契约剧本里的那条请求：陈述不存在 → 404 {"error":"Not found"}（参照实例因路由缺失也是这个形状）
+        Resp missing = post(path, adminId, "{\"statement_id\": \""
+                + "00000000-0000-0000-0000-000000000000\", \"relation_type_id\": \""
+                + "00000000-0000-0000-0000-000000000000\", \"direction\": \"forward\"}");
+        assertEquals(404, missing.status(), missing.raw());
+        assertEquals("Not found", missing.body().get("error").asText());
+        // 同一例再留一次是幂等的（撞键捡回原例），不是 500
+        Resp again = post(path, adminId, "{\"statement_id\": \"" + statement
+                + "\", \"relation_type_id\": \"" + employs + "\", \"direction\": \"forward\"}");
+        assertEquals(200, again.status(), again.raw());
+        assertEquals(caseId.toString(), again.body().get("id").asText());
+        // 方向乱写 → 422
+        Resp sideways = post(path, adminId, "{\"statement_id\": \"" + statement
+                + "\", \"relation_type_id\": \"" + employs + "\", \"direction\": \"sideways\"}");
+        assertEquals(422, sideways.status(), sideways.raw());
+    }
+
+    @Test
+    void regressionsGuardsMatchTheReadFamily() throws Exception {
+        assertEquals(401, get("/api/v1/kbs/" + kbId + "/ontology/regressions", null).code(),
+                "无凭据拒之门外");
+        assertEquals(404, get("/api/v1/kbs/" + UUID.randomUUID() + "/ontology/regressions", adminId)
+                .status(), "未知的库");
     }
 }

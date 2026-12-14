@@ -27,6 +27,7 @@ import tech.seexun.jknow.store.JobsService;
 import tech.seexun.jknow.web.knowledge.jobs.ProposeOntologyJob;
 import tech.seexun.jknow.web.knowledge.jobs.ResolveTypesJob;
 import tech.seexun.jknow.store.ResolutionService;
+import tech.seexun.jknow.store.OntologyRegressionsService;
 import tech.seexun.jknow.store.OntologyService;
 import tech.seexun.jknow.store.temporal.TemporalService;
 import tech.seexun.jknow.store.OntologyService.RelationAxioms;
@@ -57,6 +58,7 @@ public class OntologyController {
     private final ProposeOntologyJob proposeOntology;
     private final ResolveTypesJob resolveTypes;
     private final ResolutionService resolution;
+    private final OntologyRegressionsService regressions;
     private final com.fasterxml.jackson.databind.ObjectMapper mapper =
             new com.fasterxml.jackson.databind.ObjectMapper();
 
@@ -64,7 +66,8 @@ public class OntologyController {
                               AuditService audit, AppEventBus events, TemporalService temporal,
                               ProposeOntologyJob proposeOntology,
                               ResolveTypesJob resolveTypes,
-                              ResolutionService resolution) {
+                              ResolutionService resolution,
+                              OntologyRegressionsService regressions) {
         this.rbac = rbac;
         this.ontology = ontology;
         this.jobs = jobs;
@@ -74,6 +77,7 @@ public class OntologyController {
         this.proposeOntology = proposeOntology;
         this.resolveTypes = resolveTypes;
         this.resolution = resolution;
+        this.regressions = regressions;
     }
 
     /**
@@ -223,8 +227,8 @@ public class OntologyController {
                                                            HttpServletRequest request) {
         UserRow user = user(request);
         rbac.requireKb(user, kbId, Role.EDITOR);
-        UUID fromTypeId = refinementTypeId(body, "from_type_id");
-        UUID toTypeId = refinementTypeId(body, "to_type_id");
+        UUID fromTypeId = requiredUuid(body, "from_type_id");
+        UUID toTypeId = requiredUuid(body, "to_type_id");
         resolution.approveRefinement(kbId, fromTypeId, toTypeId, user.id());
         // entity_ids 缺省空（只认可规则不动实体）；格式坏的条目按 serde 拒（invalid_uuid）
         java.util.List<tech.seexun.jknow.store.ResolutionService.EntityRetype> picks =
@@ -283,6 +287,45 @@ public class OntologyController {
         OntologyService.Misses m = ontology.misses(kbId);
         return new OntologyResponse(ontology.entityTypes(kbId), ontology.relationTypes(kbId),
                 m.misses(), m.dismissedMisses());
+    }
+
+    // ---- /api/v1/kbs/{kbId}/ontology/regressions（ontology_regressions.rs:51-71 读、95-100 留例） ----
+
+    /**
+     * 回归用例的工作台读：保存的结果与活的源标签。参照二进制没有装配这组路由（契约台账
+     * D10），此前 Java 同形落 404；服务层早已移植（{@link OntologyRegressionsService}），
+     * 前端「回归案例」面板在用，所以按 Java 独有端点接上（剧本 target: java，单侧录）。
+     */
+    public record RegressionsResponse(List<JsonNode> cases) {
+    }
+
+    @GetMapping("/api/v1/kbs/{kbId}/ontology/regressions")
+    public RegressionsResponse regressions(@PathVariable UUID kbId, HttpServletRequest request) {
+        rbac.requireKb(user(request), kbId, Role.VIEWER);
+        return new RegressionsResponse(regressions.views(kbId));
+    }
+
+    /**
+     * ontology_regressions.rs:95-100 add：人在工作台留一例（origin=person）。只接读面的话，
+     * 同一路径的 POST 会从 404 变成 405，反而与参照实例多出一处不一致；接上之后陈述不存在
+     * 回 404，与参照实例「路由缺失」的 404 同形——契约剧本里那一步（both / 404）因此不用动。
+     */
+    @PreAuthorize("@ss.hasPermi('knowledge:ontology:edit')")
+    @PostMapping("/api/v1/kbs/{kbId}/ontology/regressions")
+    public java.util.Map<String, Object> addRegression(@PathVariable UUID kbId,
+                                                       @RequestBody JsonNode body,
+                                                       HttpServletRequest request) {
+        UserRow user = user(request);
+        rbac.requireKb(user, kbId, Role.EDITOR);
+        UUID statementId = requiredUuid(body, "statement_id");
+        UUID propertyId = requiredUuid(body, "relation_type_id");
+        String direction = requiredText(body, "direction");
+        UUID id = regressions.add(kbId, new OntologyRegressionsService.NewCase(statementId, propertyId,
+                direction, user.id(), "person"));
+        audit.record(client(request), kbId, user.id(), "ontology.regression_case_added", "statement",
+                statementId, "{\"id\": \"" + id + "\", \"relation_type_id\": \"" + propertyId
+                        + "\", \"direction\": \"" + direction + "\"}");
+        return java.util.Map.of("id", id.toString());
     }
 
     // ---- GET /api/v1/kbs/{kbId}/ontology/entity-types/{typeId}/entities ----
@@ -550,8 +593,9 @@ public class OntologyController {
         return n.isTextual() ? n.asText().trim() : null;
     }
 
-    /** approve 配对的两端必须是合法 UUID：空 body / 缺键 / 非串 / 乱串 → 422，不再 500。 */
-    private static UUID refinementTypeId(JsonNode body, String field) {
+    /** 路径里的 id 必须是合法 UUID（approve 的配对两端、回归用例的陈述与属性）：空 body / 缺键 /
+     *  非串 / 乱串 → 422，不再 500。 */
+    private static UUID requiredUuid(JsonNode body, String field) {
         JsonNode n = body.get(field);
         if (n == null || !n.isTextual()) {
             throw AppException.invalid("bad_type_id", "missing field `" + field + "`");
