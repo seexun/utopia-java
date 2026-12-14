@@ -502,6 +502,9 @@ export const en = {
     // 全库重建：毁灭性——打字级确认
     rebuild: "Rebuild graph",
     rebuildTitle: "Rebuild the knowledge graph?",
+    // 「重建」二字说不出会清掉什么——全站唯一留了后果说明的确认框
+    rebuildWarning:
+      "Every entity, fact, merge and pending review in this knowledge base is permanently removed, then all documents are re-extracted from scratch. Documents, search indexes, the ontology and the decision ledger are untouched.",
     rebuildConfirm: "Rebuild permanently",
     rebuildDone: (e: number, f: number, q: number) =>
       `Cleared ${e} entities and ${f} facts · ${q} documents queued`,
@@ -1679,6 +1682,8 @@ export const en = {
     close: "Close",
     noMatches: "No matches",
     actions: "Actions",
+    /** 打字解锁的确认框：解锁输入框的占位 */
+    typeToConfirm: (name: string) => `Type “${name}” to confirm`,
     search: "Search",
     reset: "Reset",
     edit: "Edit",

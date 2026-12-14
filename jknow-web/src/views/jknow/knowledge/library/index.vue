@@ -1173,10 +1173,12 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       @cancel="purging = null"
     />
     <!-- 全库重建：打字级确认（清空图层不可逆）。解锁文本是**库名**（旧仓 kb.name）——
-        all 视图标题是静态词「文库」，用它等于没有解锁 -->
+        all 视图标题是静态词「文库」，用它等于没有解锁。
+        全站唯一带后果说明的确认框：「重建」二字说不出会清掉待审核项与合并 -->
     <DangerConfirm
       v-if="rebuilding"
       :title="S.library.rebuildTitle"
+      :hint="S.library.rebuildWarning"
       :require-text="kbName"
       :confirm-label="S.library.rebuildConfirm"
       :cancel-label="S.library.cancel"

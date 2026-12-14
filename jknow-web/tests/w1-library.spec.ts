@@ -257,3 +257,27 @@ describe("Library 页权限闸：左栏「新建来源」是写动作", () => {
     }
   });
 });
+
+describe("Library 页危险确认：重建图谱", () => {
+  it("确认框说明会清掉什么；解锁提示写明要输入库名，输对之前不可确认", async () => {
+    vi.mocked(kbDetail).mockResolvedValue({ id: "kb1", name: "Demo KB", my_role: "owner" } as never);
+    try {
+      const w = await mountLibrary();
+      await flushPromises();
+      const rebuild = w.findAll("button").find(b => b.text().includes(S.library.rebuild));
+      expect(rebuild).toBeTruthy();
+      await rebuild!.trigger("click");
+      await flushPromises();
+      const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
+      expect(dialog.textContent).toContain(S.library.rebuildWarning);
+      const input = dialog.querySelector("input") as HTMLInputElement;
+      expect(input.getAttribute("placeholder")).toBe(S.ui.typeToConfirm("Demo KB"));
+      const confirm = [...dialog.querySelectorAll("button")].find(
+        b => (b.textContent ?? "").trim() === S.library.rebuildConfirm
+      ) as HTMLButtonElement;
+      expect(confirm.disabled).toBe(true);
+    } finally {
+      vi.mocked(kbDetail).mockResolvedValue({ id: "kb1", my_role: "owner" } as never);
+    }
+  });
+});

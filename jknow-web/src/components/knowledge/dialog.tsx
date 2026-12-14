@@ -14,6 +14,7 @@ import {
   onMounted,
   onScopeDispose
 } from "vue";
+import { S } from "@/i18n";
 
 export type DialogWidth = "sm" | "md" | "lg";
 const WIDTH: Record<DialogWidth, string> = {
@@ -128,7 +129,8 @@ export const DangerConfirm = defineComponent({
                 <el-input
                   ref={unlockInput}
                   class="w-full"
-                  placeholder={props.requireText}
+                  // 要打字就得说清打什么——解锁提示做在组件里，不逐页写文案
+                  placeholder={S.ui.typeToConfirm(props.requireText)}
                   modelValue={text.value}
                   {...{
                     "onUpdate:modelValue": (v: string) => (text.value = v)

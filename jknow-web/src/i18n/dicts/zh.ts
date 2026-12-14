@@ -448,6 +448,9 @@ export const zh: Strings = {
     queuedDocs: (n: number) => `已排队 ${n} 篇文档`,
     rebuild: "重建图谱",
     rebuildTitle: "重建知识图谱？",
+    // 「重建」二字说不出会清掉什么——全站唯一留了后果说明的确认框
+    rebuildWarning:
+      "本知识库的全部实体、事实、合并与待审核项会被永久移除，随后所有文档从头重新抽取；文档、检索索引、本体与决策台账不受影响。",
     rebuildConfirm: "永久重建",
     rebuildDone: (e: number, f: number, q: number) =>
       `已清除 ${e} 个实体与 ${f} 条事实 · ${q} 篇文档已排队`,
@@ -1494,6 +1497,8 @@ export const zh: Strings = {
     close: "关闭",
     noMatches: "没有匹配",
     actions: "操作",
+    /** 打字解锁的确认框：解锁输入框的占位 */
+    typeToConfirm: (name: string) => `输入「${name}」以确认`,
     search: "搜索",
     reset: "重置",
     edit: "编辑",
