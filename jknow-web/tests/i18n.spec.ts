@@ -1,11 +1,9 @@
 // i18n 词典真断言：旧仓 web/src/i18n/ 搬运后的键存在性抽检。
 // ①结构同构：en 定结构（Strings = typeof en），zh 的键集合与之完全一致（深度）；
-// ②审定领域术语抽检：关键键在两个语言的取值与旧仓一致；
-// ③vue-i18n 投影：字符串值条目在，函数值条目不进投影。
+// ②审定领域术语抽检：关键键在两个语言的取值与旧仓一致。
 import { describe, it, expect } from "vitest";
 import { en } from "@/i18n/dicts/en";
 import { zh } from "@/i18n/dicts/zh";
-import { stringsProjection } from "@/i18n";
 import { S } from "@/i18n";
 
 /** 深度收集对象的所有叶键路径（函数视为叶） */
@@ -91,22 +89,5 @@ describe("i18n 词典：审定术语抽检（zh 取值与旧仓一致）", () =>
     expect(S.library.deletedWithFacts(3)).toContain("3 条事实");
     expect(typeof S.errDetail).toBe("function");
     expect(S.errDetail("没有配模型", "timeout")).toContain("timeout");
-  });
-});
-
-describe("i18n → vue-i18n 投影（stringsProjection）", () => {
-  it("字符串条目进投影，函数条目不进（vue-i18n 消息只能是字符串）", () => {
-    const proj = stringsProjection(zh);
-    const paths = leafPaths(proj);
-    expect(paths).toContain("login.signIn");
-    expect(paths).toContain("err.password_too_short");
-    expect(paths.some(p => p.startsWith("library.deletedWithFacts"))).toBe(false);
-    expect(paths.some(p => p.startsWith("errDetail"))).toBe(false);
-  });
-
-  it("两语言投影的字符串键集合一致", () => {
-    const zhKeys = leafPaths(stringsProjection(zh)).sort();
-    const enKeys = leafPaths(stringsProjection(en)).sort();
-    expect(zhKeys).toEqual(enKeys);
   });
 });

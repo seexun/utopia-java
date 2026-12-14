@@ -4,11 +4,9 @@
 // 词典真源在 `./dicts/`（旧仓 web/src/i18n/ 原样搬运：en 定结构，zh 补中文）。
 // 本文件只做三件事：解析语言、给出当前语言包 `S`、提供切换。
 //
-// **函数值条目**（如 `S.library.deletedWithFacts(n)`）保留为函数——vue-i18n
-// 的消息只能是字符串，表达不了旧词典里的三元组/复数逻辑。所以领域页面的
-// 取词一律走 `S`（与旧仓 React 页面逐行同构，搬运零改写）；vue-i18n 实例
-// （plugins/i18n.ts）额外装了词典的字符串子集，供基座 `$t`/`transformI18n`
-// 与纯字符串键的场景使用。两处的键来自同一份词典，不会分叉。
+// **函数值条目**（如 `S.library.deletedWithFacts(n)`）保留为函数——旧词典里的
+// 三元组/复数逻辑只有函数表达得了。所以取词一律走 `S`（与旧仓 React 页面逐行
+// 同构，搬运零改写）：页面词典只有 `S` 这一个出口，没有翻译实例，也不投影出第二份键。
 import { en, type Strings } from "./dicts/en";
 import { zh } from "./dicts/zh";
 
@@ -56,24 +54,4 @@ export function setLang(next: Lang) {
     // 存不下就只对本次会话生效，好过什么都不发生
   }
   location.reload();
-}
-
-/** 给 vue-i18n 用的消息投影：词典里所有**字符串值**条目的嵌套对象；
- *  函数值条目跳过（vue-i18n 消息只能是字符串）。两个语言投影成对生成，
- *  键集合一致（zh 的结构由 en 定型，编译期保证）。 */
-export function stringsProjection(bundle: Strings): Record<string, unknown> {
-  const walk = (node: unknown): Record<string, unknown> | string => {
-    if (typeof node === "string") return node;
-    if (node && typeof node === "object") {
-      const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-        if (typeof v === "string" || typeof v === "number") out[k] = v;
-        else if (v && typeof v === "object") out[k] = walk(v);
-        // 函数值条目：不进 vue-i18n（走 S 取）
-      }
-      return out;
-    }
-    return "";
-  };
-  return walk(bundle) as Record<string, unknown>;
 }

@@ -18,29 +18,11 @@ import 'element-plus/theme-chalk/dark/css-vars.css'
 import zhCnLocale from 'element-plus/es/locale/lang/zh-cn'
 import enLocale from 'element-plus/es/locale/lang/en'
 
-// 知识库词条 i18n（对齐源仓 utopia-web：词典在 src/i18n/dicts，en 定结构 zh 补齐；
-// locale 从 localStorage 读（src/i18n 的 detect()，键 utopia.lang，默认 zh），fallback zh）。
-// 若依原生页面文本不经过 t()，此实例只服务 knowledge 页面。
-import { createI18n } from 'vue-i18n'
-import { lang, stringsProjection } from '@/i18n'
-import { en as dictEn } from '@/i18n/dicts/en'
-import { zh as dictZh } from '@/i18n/dicts/zh'
-
-// vue-i18n 消息树叶子（对齐 @intlify 的 LocaleMessage 约定：叶子只能是 string，
-// 嵌套只能是词典；stringsProjection 返回的 Record<string, unknown> 过宽，收窄后
-// createI18n 的泛型推断才能成立。number 叶子运行时可用，类型面按 string 记）
-type MessageTree = { [key: string]: string | MessageTree }
-
-const i18n = createI18n({
-  legacy: false,
-  locale: lang,
-  fallbackLocale: 'zh',
-  // 函数值词条 vue-i18n 表达不了，走 S（见 src/i18n/index.ts）；这里只装字符串子集
-  messages: {
-    en: stringsProjection(dictEn) as MessageTree,
-    zh: stringsProjection(dictZh) as MessageTree
-  }
-})
+// 知识页面的词条（对齐源仓 utopia-web：词典在 src/i18n/dicts，en 定结构 zh 补齐）。
+// 页面一律直接读 S（src/i18n），没有翻译实例。这里取当前语言只为两件事：
+// <html lang>（下面）与 Element Plus 的内建文案（文件末尾）。
+// locale 从 localStorage 读（src/i18n 的 detect()，键 utopia.lang，默认 zh）。
+import { lang } from '@/i18n'
 // <html lang> 跟着界面语言走：样式按语言取值的唯一钩子（如左标签列宽——英文词条更宽）。
 // 切语言是整页重载（src/i18n 的 setLang），所以启动时写一次就够
 document.documentElement.lang = lang
@@ -126,7 +108,6 @@ app.component('Editor', Editor)
 
 app.use(router)
 app.use(store)
-app.use(i18n)
 // 知识页面族的服务端状态层（views 里不带显式 client 的 useQuery 走它）
 app.use(VueQueryPlugin, { queryClient })
 app.use(plugins)
@@ -136,12 +117,12 @@ app.component('svg-icon', SvgIcon)
 directive(app)
 
 // 使用element-plus 并且设置全局的大小
-// EP 内建文案（分页/空态/日期面板等）随界面语言：启动时按 i18n 当前 locale
+// EP 内建文案（分页/空态/日期面板等）随界面语言：启动时按当前词典语言
 // 取值——user-menu 切语言是整页 reload（源语义），reload 后这里取到新值即闭环，
 // 无需 watch。词典语言默认 zh（src/i18n 的 detect），非 en 一律回落 zh-cn 包。
 // @ts-ignore
 app.use(ElementPlus, {
-  locale: i18n.global.locale.value === 'en' ? enLocale : zhCnLocale,
+  locale: lang === 'en' ? enLocale : zhCnLocale,
   // 支持 large、default、small
   size: Cookies.get('size') || 'default'
 })
