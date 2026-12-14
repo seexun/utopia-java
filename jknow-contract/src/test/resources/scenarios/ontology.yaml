@@ -1,8 +1,9 @@
 # 域：ontology——本体（实体类/关系类 CRUD、唯一性候选、类型消解三段、提案存取、本体代理排队、
 # OWL 导入预览/落库、回归用例）+ 能力问题 CRUD/报告 + 业务规则全生命周期 + 规则运行。
 # P3 golden 复活批（T2）：setup 换 ruoyi_login（若依 admin，Bearer 会话引擎默认注入）；T1 已对
-# 五读步实录对表（graph/ontology spike 形态 5/5 一致）。 regressions 两步 jknow 同为 404 路由缺失，
-# 忠实记录。幂等：自建专属库 kb-contract-onto，全部对象在剧本内自建自删；OWL 导入用最小合法 turtle。
+# 五读步实录对表（graph/ontology spike 形态 5/5 一致）。 regressions 读面 2026-12-14 起按 Java 独有
+# 端点录（target: java）；创建那步两端同形 404（理由不同，见步骤注）。幂等：自建专属库 kb-contract-onto，
+# 全部对象在剧本内自建自删；OWL 导入用最小合法 turtle。
 name: ontology
 desc: 本体 CRUD+类型消解+提案+OWL 导入+问题 CRUD+规则全周期（自建 kb-contract-onto）
 setup:
@@ -107,11 +108,13 @@ steps:
     call: 'POST /api/v1/kbs/${kb_id}/ontology/proposals/adopt { "section": "entity_types", "key": "no-such-proposal" }'
     target: rust                # 写路径端点（采纳，M2）
     expect: { status: 404 }
-  # ---- 回归用例（参照实例未装配该路由，404 现状；Java 未配路由同形，双打）----
-  - id: regressions-list-route-absent
+  # ---- 回归用例：参照二进制没有装配这组路由（台账 D10），Java 已按独有端点接上。读面只录 Java 侧；
+  #      创建这一步两端同形 404（参照：路由缺失；Java：陈述不存在），双打照旧 ----
+  - id: regressions-list
     call: GET /api/v1/kbs/${kb_id}/ontology/regressions
-    expect: { status: 404 }
-  - id: regressions-create-route-absent
+    target: java               # OntologyController.regressions；参照实例此路由 404，无 rust 侧样本
+    expect: { status: 200 }
+  - id: regressions-create-route-absent    # 「路由缺失」说的是参照实例那一侧
     call: 'POST /api/v1/kbs/${kb_id}/ontology/regressions { "statement_id": "00000000-0000-0000-0000-000000000000", "relation_type_id": "00000000-0000-0000-0000-000000000000", "direction": "forward" }'
     expect: { status: 404 }
   # ---- 能力问题 ----

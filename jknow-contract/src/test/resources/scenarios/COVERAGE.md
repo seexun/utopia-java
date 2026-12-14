@@ -166,7 +166,7 @@ derived/violations proof、graph/neighborhood、jobs/noop。
 | D7 | admin 全家 happy（deployment/users/oidc/data-sources/grants、users/deactivated、POST /jobs/requeue 全局） | 403 已录 | 参照实例种子 admin 账号后补录 |
 | D8 | GET /kbs/{id}/jobs/{job_id} 真实任务 | 404（不存在）已录 | 任务状态含重试退避时序；用固定 noop 任务+等终态原语补 |
 | D9 | GET /documents/{id}/content 200 | **M2 任务 3 已清偿**：Java 上传路径消除 D9（写台账版本 1），documents 写步转 target:java 后双侧读同一共享台账——200 双录一致（原 500 挂账 d9-upload-no-version-ledger 随之核销，见 WAIVERS.md 已核销节） | 完成（2026-11-11） |
-| D10 | /kbs/{id}/ontology/regressions 两端点 | 404 已录（参照二进制未装配该路由，仓库源码有） | 升级参照服务后补录 |
+| D10 | /kbs/{id}/ontology/regressions 两端点 | **Java 已接（2026-12-14）**：读面按独有端点接上（剧本步 regressions-list，`target: java`，golden-java 单侧样本）；参照二进制仍未装配这组路由，无 rust 侧读面样本。创建路由 Java 也已接：剧本请求里的陈述不存在 → 404，与参照实例（路由缺失）同形，该步双打照旧 | 参照服务装配这组路由后把读面那步改回 both、补录 rust 侧 |
 | D11 | mappings/preview 挂载 happy、mount/sync-schema happy | 422（未授权/未挂载）已录 | 并入 D7（admin 建源授权后挂载补录） |
 | D12 | search 向量通道（embeddings） | BM25 命中路径 M1 任务 6 已录绿（ES+IK 双打一致）；无嵌入模型=纯 BM25 现状 | 配假 embed 端点后补录向量通道（RRF 第二路） |
 | D13 | POST /auth/register 200 黄金 | 409/422 已录；200 由 setup 承担（不进黄金） | 干净实例首录时补 200 样本（或在 M1 双打以 Replayer 现场注册对照） |
