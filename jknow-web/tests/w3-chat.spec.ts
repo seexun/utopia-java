@@ -15,6 +15,8 @@ import { queryClient } from "@/store/knowledge/query";
 import { store as globalPinia } from "@/store/knowledge";
 import { useKbContextHook } from "@/store/knowledge/modules/kb";
 import { S } from "@/i18n";
+/* 轨迹步骤的话（stepLabel/stepDetail）取自领域层词典，不是页面词典 */
+import { S as SSteps } from "@/domain/i18n";
 import Chat from "@/views/jknow/knowledge/chat/index.vue";
 import type { ConversationMessage, ConversationRow } from "@/api/knowledge/types";
 
@@ -339,7 +341,7 @@ describe("W3 聊天页：脚本 SSE 注入", () => {
     );
 
     /* steps 轨迹：话按读者的语言说（stepLabel/stepDetail） */
-    expect(bodyText(w)).toContain(S.ask.step.sources(2));
+    expect(bodyText(w)).toContain(SSteps.ask.step.sources(2));
 
     /* markdown 管线（PoC）：粗体与围栏代码高亮，且挂在 .chat-prose 壳内
        （C-1，审查收口：皮肤全族挂在 .chat-prose 祖先上，壳丢了=样式全灭） */

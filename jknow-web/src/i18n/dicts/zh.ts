@@ -10,44 +10,8 @@
 import type { Strings } from "./en";
 
 export const zh: Strings = {
-  expressionDraft: {
-    title: "表达式草稿探索",
-    unsaved: "仅为未保存的草稿，不会写入知识库，也不检查单位兼容性。",
-    undeclared: "未声明",
-    attribute: "属性",
-    constant: "数字",
-    add: "加 (+)",
-    sub: "减 (−)",
-    mul: "乘 (×)",
-    div: "除 (÷)",
-    expression: "表达式",
-    left: "左操作数",
-    right: "右操作数",
-    kind: "节点类型",
-    depthLimit: "已达嵌套深度上限，请选择属性或数字。",
-    choose: "搜索并选择…",
-    missing: "属性已不可用",
-    loading: "正在读取属性和规则…",
-    loadError: "无法读取此知识库，请检查访问权限后重试。",
-    retry: "重试",
-    empty: "此知识库尚无属性。",
-    conclusion: "结论",
-    condition: "条件",
-    existing: "探索已有表达式",
-    unsupported:
-      "此表达式结构尚不支持，未对其进行转换。名称和说明仍可在原规则编辑器中修改。",
-    preview: "草稿预览（未保存）",
-    incomplete: "请为每个操作数选择可用属性或填写有限数字以预览。",
-    reset: "新建草稿",
-    count: (n: number) => `已读取此知识库的 ${n} 个属性`
-  },
   app: {
     name: "Utopia",
-    /* 标语与出处都与 Utopia / Persona / Charter 同类：品牌的一部分，两种语言同值 */
-    tagline: "We rather wish than hope to see.",
-    taglineSource: "— Thomas More, 1516",
-    siteUrl: "https://utopia.bi",
-    docsUrl: "https://utopia.bi/docs"
   },
   err: {
     // 5xx 的统一口径：服务端原文（"Internal server error" 之类）对人没有信息量
@@ -142,11 +106,9 @@ export const zh: Strings = {
     saved: "已保存",
     created: "已创建",
     deleted: "已删除",
-    added: "已加入本体",
     copyFailed: "无法复制，请选中文字后手动复制。"
   },
   account: {
-    brand: "Utopia Persona",
     /* 侧边栏账户分组标题（规格定名，终审 I-3） */
     groupPersonal: "个人中心",
     titleTag: "Persona",
@@ -154,7 +116,6 @@ export const zh: Strings = {
     cancel: "取消",
     colLastUsed: "上次使用",
     colCreated: "创建于",
-    pickBases: "搜索知识库…",
     usersNav: "用户",
     adminChip: "管理员",
     backToApp: "← 返回",
@@ -194,7 +155,6 @@ export const zh: Strings = {
     joinedOn: (date: string) => `${date} 加入`,
     openToEveryone: "对所有人开放",
     openKb: "打开",
-    kbSettingsBtn: "设置",
     tokensNav: "Agent 与令牌",
     tokensTitle: "个人访问令牌",
     newToken: "新令牌",
@@ -213,15 +173,11 @@ export const zh: Strings = {
     copied: "已复制",
     mcpTitle: "MCP 客户端配置",
     mcpBase: "库",
-    yourTokens: "你的令牌",
     noTokens: "还没有令牌。",
     allBases: "全部库",
     nBases: (n: number) => `${n} 个库`,
-    lastUsed: (d: string) => `最近使用 ${d}`,
     neverUsed: "从未使用",
-    expiresOn: (d: string) => `${d} 过期`,
     noExpiry: "不过期",
-    createdOn: (d: string) => `${d} 创建`,
     revoke: "撤销",
     revokeConfirm: "确认撤销？",
     revokedOn: (d: string) => `${d} 已撤销`,
@@ -244,7 +200,6 @@ export const zh: Strings = {
     badgeLabel: "告警",
     empty: "没有需要处理的",
     markAllRead: "全部标为已读",
-    close: "关闭",
     searchPlaceholder: "搜索来源、知识库、报错",
     noMatch: "没有匹配的",
     andMore: (n: number) => `还有 ${n} 条`,
@@ -309,18 +264,9 @@ export const zh: Strings = {
     retry: "重新加载"
   },
   nav: {
-    workspaceLabel: "工作区",
-    kbLabel: "知识库",
-    findKb: "查找知识库…",
-    noKbMatch: "没有匹配的知识库",
     ask: "对话",
     search: "检索",
     graph: "图谱",
-    library: "文库",
-    settings: "设置",
-    groupWorkbench: "工作台",
-    groupKnowledge: "知识管理",
-    groupConfig: "基础配置",
     signOut: "退出登录",
     docs: "文档",
     loading: "加载中…",
@@ -345,44 +291,11 @@ export const zh: Strings = {
   },
   login: {
     signIn: "登录",
-    signUp: "注册",
     displayName: "显示名称",
     email: "邮箱",
-    password: "密码（至少 8 位）",
-    submitting: "稍候…",
-    createAccount: "创建账户",
-    networkError: "网络异常，请重试",
-    orDivider: "或",
-    ssoButton: "使用单点登录",
-    ssoErrors: {
-      unlinked: "这个身份还没绑定任何账号。先用密码登录，再到账户页绑定。",
-      cancelled: "单点登录已取消。",
-      denied: "身份提供方的应答没能通过校验。",
-      session: "这次登录是在另一个浏览器会话里开始的，请重试。",
-      expired: "登录耗时太久，请重试。",
-      busy: "同时进行的登录太多，请稍后再试。",
-      unavailable: "单点登录暂时不可用。",
-      invalid: "登录请求不完整，请重试。",
-      taken: "这个身份已经绑定到另一个账号。",
-      already_linked: "你的账号已经绑定了一个身份，请先解绑。"
-    } as Record<string, string>,
-    ssoErrorOther: "单点登录失败，请重试。",
-    agreePrefix: "继续即表示你同意",
-    agreeAnd: "，并已知悉",
-    agreeSuffix: "。",
     githubUrl: "https://github.com/deeplethe/utopia",
-    /* 左右分栏品牌区（企业 SaaS 重设计）：左侧 slogan/副题/页脚版权 + 右侧表单标题 */
-    brandSlogan: "让企业知识，长成一张图谱",
-    brandSub: "本体 · 事实 · 推断 · 溯源 —— 企业的知识基础设施",
-    titleSignIn: "欢迎回来",
-    titleSignUp: "创建账号",
-    subSignIn: "登录你的账号，继续构建图谱",
-    subSignUp: "填写资料，几分钟开始使用",
-    copyright: (year: number) => `© ${year} Utopia`
   },
   legal: {
-    privacyTitle: "隐私政策",
-    termsTitle: "使用条款",
     backToSignIn: "← 返回登录",
     privacy: {
       title: "隐私政策",
@@ -702,7 +615,6 @@ export const zh: Strings = {
     conversationsLoadFailed: "无法读取会话列表。",
     retryConversations: "重试",
     greeting: "问问 Utopia 都记住了什么",
-    emptyTitle: "对话",
     placeholder: "问点什么…",
     scopeLabel: "知识库",
     send: "发送",
@@ -711,36 +623,6 @@ export const zh: Strings = {
     stopped: "已停止",
     thinking: "思考中…",
     step: {
-      failed: "失败",
-      documentNotFound: "未找到文档",
-      entityNotFound: "未找到实体",
-      sourceNotFound: "没有这个数据源",
-      unknownTool: "未知工具",
-      unparsed: "参数不完整",
-      missing: (param: string) => `缺少 ${param}`,
-      invalid: (param: string) => `${param} 无效`,
-      sources: (n: number) => `${n} 个来源`,
-      sections: (n: number) => `${n} 段`,
-      matches: (n: number, total?: number) =>
-        total === undefined ? `${n} 个匹配` : `${n} 个匹配（共 ${total} 个）`,
-      facts: (n: number, at: string | null, recorded: string | null) =>
-        `${at ? `${at} 时的 ` : ""}${n} 条事实${recorded ? `，${recorded}` : ""}`,
-      recordedBy: (t: string) => `按 ${t} 时的记录`,
-      recordedBefore: (t: string) => `按 ${t} 之前的记录`,
-      linked: (n: number, total: number) =>
-        n === total ? `关联 ${n} 个` : `关联 ${total} 个，列出 ${n} 个`,
-      dated: (n: number, total: number) =>
-        n === total
-          ? `${n} 条有日期的事实`
-          : `${total} 条有日期的事实，列出 ${n} 条`,
-      paths: (n: number, more: boolean, hops: number) =>
-        n === 0 ? "没有路径" : `${n}${more ? "+" : ""} 条路径，最短 ${hops} 跳`,
-      changes: (n: number, more: boolean) =>
-        n === 0 ? "没有变更" : `${n}${more ? "+" : ""} 处变更`,
-      now: "现在",
-      rows: (n: number, more: boolean) => `${n}${more ? "+" : ""} 行`,
-      rules: (n: number) => (n === 0 ? "无" : `${n} 条规则`),
-      marked: (n: number) => `标出 ${n} 处`,
       sql: "SQL"
     },
     newChat: "新对话",
@@ -763,7 +645,6 @@ export const zh: Strings = {
   },
   graph: {
     untyped: "未分类",
-    legendMore: (n: number) => `全部 ${n} 个类`,
     nodeBudget: "画多少个实体",
     nodeBudgetMore: "多画一些",
     nodeBudgetLess: "少画一些",
@@ -778,14 +659,6 @@ export const zh: Strings = {
     nodeBudgetLabel: "节点档位",
     panelCollapse: "收起面板",
     panelExpand: "展开面板",
-    legendSearch: "筛选类",
-    legendNone: "没有匹配的类",
-    legendOnly: "只看",
-    legendShowAll: (n: number) => `显示全部（隐藏了 ${n} 个）`,
-    legendHideAll: "全部隐藏",
-    /* 边语义图例（规格 graph-edge-legend.md）：粗细/颜色是边的语言，
-       这一行把它说破。常显，不藏弹层 */
-    edgeLegend: "边样式",
     showAllEdgeLabels: "显示全部标签",
     edgeFact: "事实",
     edgeInferred: "推断",
@@ -805,7 +678,6 @@ export const zh: Strings = {
     facts: "条事实",
     noFacts: "这个实体还没有事实",
     confidence: "置信度",
-    evidence: "证据",
     noEvidence: "没有记录证据",
     noQuote: "（无引文）",
     openInDoc: "在文档里看这一段",
@@ -820,15 +692,7 @@ export const zh: Strings = {
     fromVersion: (v: number) => `v${v}`,
     sourceDeleted: "出处已删",
     staleFactChip: "未确认",
-    edit: "编辑",
-    editName: "名称",
-    editType: "类型",
-    editSave: "保存",
-    editCancel: "取消",
-    editSaved: "实体已更新",
-    editEmptyName: "名称不能为空",
     viewRelations: "关系",
-    viewTimeline: "时间线",
     viewHistory: "记录历史",
     viewDerived: "推出来的",
     derivedEdges: (n: number) => `推出来的 ${n}`,
@@ -840,28 +704,6 @@ export const zh: Strings = {
     proofStep: (n: number) => `第 ${n} 步`,
     proofRetracted: "后来撤了",
     proofLoading: "正在展开证明…",
-    derivedPanel: "推理",
-    derivedRunAsk: "对整个库重跑一遍推理？",
-    derivedRunGo: "跑",
-    derivedRunCancel: "取消",
-    derivedCountLabel: "推出来的边",
-    derivedStateLabel: "定时",
-    derivedLastLabel: "上次推理",
-    derivedOn: (mins: number) => `每 ${mins} 分钟`,
-    derivedOff: "已关闭",
-    derivedNever: "从未",
-    derivedAgo: (mins: number) =>
-      mins < 1
-        ? "刚刚"
-        : mins < 60
-          ? `${mins} 分钟前`
-          : `${Math.round(mins / 60)} 小时前`,
-    derivedRun: "现在跑一遍",
-    derivedRunning: "推理中…",
-    derivedNoChange: "没有变化。",
-    derivedChanged: (added: number, gone: number) =>
-      `新增 ${added} · 作废 ${gone}`,
-    derivedCapped: (n: number) => `${n} 个谓词没推完`,
     close: "关闭",
     ruleNames: {
       transitive: "传递",
@@ -897,29 +739,6 @@ export const zh: Strings = {
     names: "名字",
     shownName: "显示名",
     nameUntil: d => `至 ${d}`,
-    removeName: "移除",
-    removeNameAsk: "移除这个名字？",
-    removeNameCancel: "留着",
-    removeNameGo: "移除",
-    nameRemoved: "已移除这个名字",
-    timelineEmpty: "还没有带日期的事实。",
-    lastConfirmed: (d: string) => `${d} 确认`,
-    editTime: "修正区间",
-    editTitle: "编辑实体",
-    timeStart: "起点",
-    timeEnd: "终点",
-    timeEndOpen: "仍在持续",
-    timeEndUnknown: "已结束，日期不详",
-    timeEndDate: "结束于",
-    timeFormat: "2023 · 2023-06 · 2023-06-15 · 2023-06-15T14:32Z",
-    timeBadDate:
-      "写成 2023、2023-06、2023-06-15，或带时区的钟点如 2023-06-15T14:32Z——没有时区的钟点不是一个时刻。",
-    timeNotePlaceholder: "文档说的是 2023 年上半年",
-    timeSave: "保存",
-    timeCancel: "取消",
-    timeSaved: "区间已修正",
-    timeSavedClosed: (n: number) => `区间已修正——顺带闭合了 ${n} 条现行事实`,
-    timeSavedConflicts: (n: number) => `区间已修正——${n} 条冲突待在审核里裁决`,
     ongoing: "至今",
     endedUnknown: "已结束（时间不详）",
     stats: (n: number, e: number, active: number | null) =>
@@ -942,15 +761,6 @@ export const zh: Strings = {
     play: "播放时间线",
     pause: "暂停"
   },
-  origin: {
-    ocr: (page: number | null) =>
-      page === null ? "OCR 识别" : `OCR 识别 · 第 ${page} 页`,
-    transcribed: (span: string | null, speakers: string[]) =>
-      ["转写", span, speakers.length > 0 ? speakers.join("、") : null]
-        .filter(Boolean)
-        .join(" · "),
-    described: "模型描述",
-  },
   doc: {
     backToLibrary: "← 返回文库",
     sections: "段",
@@ -966,7 +776,6 @@ export const zh: Strings = {
   settings: {
     tabModels: "模型",
     tabMembers: "用户",
-    tabKbs: "知识库",
     tabDeployment: "部署",
     tabSso: "单点登录",
     newUser: "创建用户",
@@ -983,20 +792,10 @@ export const zh: Strings = {
     },
     datasources: {
       tab: "数据源",
-      title: "数据源",
       name: "名称",
-      connString: "连接串，前缀决定引擎",
-      connSchemes:
-        "postgres://user:pass@host:5432/db\n" +
-        "mysql://user:pass@host:3306/db   （MariaDB、TiDB、OceanBase、Doris、StarRocks）\n" +
-        "trino://user[:pass]@host:8080/catalog[/schema]   （Iceberg、Delta Lake、Hive）\n" +
-        "databricks://:TOKEN@host/sql/1.0/warehouses/ID?catalog=main\n" +
-        "snowflake://:TOKEN@account.snowflakecomputing.com/DB/SCHEMA?warehouse=WH\n" +
-        "clickhouse://user:pass@host:8123/db   （?ssl=true 走 https，8443）",
       add: "添加数据源",
       newTitle: "登记数据源",
       engine: "引擎",
-      engineRaw: "连接串",
       optional: "（可不填）",
       testConn: "测试连接",
       testing: "连接中…",
@@ -1004,17 +803,6 @@ export const zh: Strings = {
       colStatus: "状态",
       grantsNoneShort: "未授权",
       grantsCount: (n: number) => `${n} 个工作区`,
-      fHost: "主机",
-      fPort: "端口",
-      fDatabase: "库",
-      fUser: "用户",
-      fPassword: "密码",
-      fCatalog: "Catalog",
-      fSchema: "Schema",
-      fToken: "令牌",
-      fWarehouse: "Warehouse",
-      fWarehouseId: "Warehouse ID",
-      fAccount: "账号主机",
       test: "测试",
       testOk: "已连接",
       testFail: "失败",
@@ -1029,7 +817,6 @@ export const zh: Strings = {
         n === 0 ? "已收回。" : `已收回，顺带卸掉了 ${n} 个知识库上的挂载。`
     },
     sso: {
-      title: "单点登录",
       notConfigured: "未配置",
       issuer: "Issuer",
       clientId: "Client ID",
@@ -1041,9 +828,6 @@ export const zh: Strings = {
       unlinkTitle: (email: string) => `解绑 ${email}？`,
     },
     kbs: {
-      hint:
-        "本部署中的全部知识库。公开的对所有成员可读；受限的仅限受邀者。" +
-        "创建知识库是管理员动作——成员在顶栏切换。",
       defaultChip: "默认",
       newKb: "新建知识库",
       packsLabel: "预置本体",
@@ -1053,12 +837,8 @@ export const zh: Strings = {
       name: "名称",
       description: "描述",
       visibility: "可见性",
-      visOpen: "公开——本部署内所有人",
       visRestricted: "仅受邀者",
       create: "创建",
-      openSettings: "设置",
-      empty: "还没有知识库。在上面建第一个。",
-      docs: (n: number) => `${n} 篇文档`
     },
     reasoningEffort: "推理强度",
     reasoningDefault: "端点默认",
@@ -1066,18 +846,8 @@ export const zh: Strings = {
     model: "模型",
     apiKey: "API 密钥",
     save: "保存",
-    saving: "保存中…",
-    saved: "已保存",
     test: "测试连接",
-    testing: "测试中…",
-    chatLabel: "对话",
-    embedLabel: "向量",
-    readersTitle: "读扫描件与录音",
-    ocrHintArk:
-      "火山方舟的视觉模型逐页读，只返回页上写着的字。每段文字记着所在的页，没有位置。每一页都是一次付费的模型调用。",
-    readerProvider: "供应商",
     arkProvider: "火山方舟",
-    serviceUrl: "服务地址",
     backend: "后端（可选）",
   },
   /* 模型配置页（2026-12-14 交互重做）：四套端点的名称、状态、表单与测试文案 */
@@ -1086,7 +856,6 @@ export const zh: Strings = {
     embed: "向量模型",
     ocr: "文档识别（OCR）",
     transcribe: "录音转写",
-    /* 读取执行器 Java 版尚未迁移：如实说明，不承诺「存好之后自动读」 */
     /* 左栏每套的状态 */
     statusOk: "已连接",
     statusFail: "连接失败",
@@ -1140,23 +909,15 @@ export const zh: Strings = {
     caseUndecided: "未决定",
     caseUnavailableProperty: "原绑定属性已不可用",
     caseDecidedAt: "决定时间",
-    caseNoProperties: "请先在本体中创建适合的属性，再添加此案例。",
     caseHumanBound: "保留人工决定",
     caseAdoption: "采纳提案",
     casePerson: "手动添加",
     caseUnknownCreator: "已离开的成员",
     caseEvidence: "展开原文证据",
     caseHideEvidence: "收起原文证据",
-    caseMake: "添加回归案例",
-    caseAddTitle: "添加属性回归案例",
-    caseExpectedProperty: "预期属性",
-    caseDirection: "方向",
     caseForward: "主语 → 宾语",
     caseReverse: "宾语 → 主语",
-    caseAdded: "回归案例已添加",
-    caseAdd: "添加案例",
     title: "本体",
-    hint: "类与属性",
     tabClasses: "类",
     colName: "名称",
     colSignature: "主语 → 宾语",
@@ -1166,11 +927,7 @@ export const zh: Strings = {
     colDatatype: "类型",
     colUnit: "单位",
     colSingleValued: "单值",
-    yes: "是",
-    rowsShown: (n: number) => `${n} 行`,
     viewTable: "表格",
-    switchToTable: "切换到表格视图",
-    switchToGraph: "切换到图视图",
     viewDiagram: "图",
     axiomTransitive: "传递",
     axiomSymmetric: "对称",
@@ -1188,51 +945,26 @@ export const zh: Strings = {
     uniquenessShort: "并存",
     refineShort: "类型归一",
     rulesShort: "业务规则",
-    ruleExpressionReadOnly:
-      "此表单只读展示这条规则的定义。可修改名称和说明，表达式和条件保持原样。",
     ruleUnknownExpression: "暂不支持的表达式（只读）",
     ruleDependencies: "潜在依赖",
     ruleDependenciesIncomplete:
       "部分定义或类信息无法完整读取，此列表可能不完整。",
     rulePotentialProducers: "可能从这些规则获得输入",
     rulePotentialConsumers: "可能为这些规则提供输入",
-    ruleDependenciesEmpty: "在可读取的定义中未找到候选关系。",
     rulesTitle: "业务规则",
     rulesEmpty: "还没有规则。",
     rulesNoMatch: "没有规则匹配。",
     ruleSearch: "搜索规则、属性、取值",
-    ruleNew: "新建规则",
-    ruleNeedsAttribute:
-      "规则判的是属性的值，而这个本体还没有属性。先打开一个类，在「属性」里加一个。",
-    ruleNeedsClass: "先建一个类——规则得出的就是一个类。",
     ruleColRule: "规则",
     ruleColDerived: "推出",
     ruleColStatus: "状态",
-    ruleAnd: "并且",
     ruleOr: "或者",
-    ruleWhere: "满足",
-    ruleDropCondition: "删掉这个条件",
-    ruleOperandPlaceholder: (kind: string) =>
-      kind === "set"
-        ? "气测异常, 效应后气测异常"
-        : kind === "range"
-          ? "8 - 12"
-          : "12.0",
-    ruleName: "名称",
-    ruleNamePlaceholder: "含气井",
-    ruleDescription: "它是什么意思（选填）",
-    ruleSubject: "适用于",
     ruleConcludes: "得出",
-    ruleConcludesTyping: "这个类",
-    ruleConcludesAttribute: "这个属性",
-    ruleConcludesRelation: "这条关系",
     ruleConcludesRelationText: (join: string, conclude: string): string =>
       `经「${join}」从 X 到「${conclude}」`,
     ruleSideX: "X",
     ruleSideY: "Y",
     ruleConditions: "当满足",
-    ruleAddCondition: "加一个条件",
-    ruleAddGroup: "另一种情况",
     ruleOpGt: "大于",
     ruleOpGte: "不小于",
     ruleOpLt: "小于",
@@ -1241,71 +973,19 @@ export const zh: Strings = {
     ruleOpIn: "属于",
     ruleOpNotIn: "不属于",
     ruleOpPresent: "有记录",
-    ruleOperandNumber: "12.0",
-    ruleOperandSet: "气测异常, 气测异常后效",
-    ruleSave: "保存规则",
-    ruleSaved: "规则已保存",
-    ruleDeleted: "规则已删除",
-    ruleDelete: "删除",
-    ruleDeleteConfirm: (n: string) => `删除「${n}」？凭它得出的结论一并消失。`,
     ruleEnabled: "启用",
     ruleDisabled: "停用",
     ruleDerivedCount: (n: number) => `${n} 个实体`,
-    ruleRun: "立刻跑一遍",
-    ruleRunning: "正在跑…",
-    ruleRunDone: (hits: number, inserted: number, invalidated: number) =>
-      `命中 ${hits} · 新增 ${inserted} · 退场 ${invalidated}`,
-    ruleRunCapped: (n: number) =>
-      `${n} 对（规则，实体）的读数组合太多没有展开完，它们的结论不完整`,
-    ruleRunRoundsCapped: (n: number) =>
-      `跑满 ${n} 轮还在往下推，链再往后的那几环没有接上`,
-    ruleNeedsCondition: "一条规则至少要有一个条件。",
-    ruleEdit: "编辑",
-    ruleEditing: "正在编辑",
-    ruleMatchesTitle: "它标住了谁",
-    ruleMatchesEmpty: "此刻一个也没有。",
     ruleVersion: (n: number) => `v${n}`,
-    ruleHistoryTitle: "这条规则改过几次、每一版怎么说",
-    ruleHistoryEmpty: "还没有历史。",
-    ruleVersionCurrent: "当前",
-    ruleVersionSince: (from: string, to: string | null) =>
-      to ? `${from} 至 ${to}` : `自 ${from}`,
-    ruleVersionStanding: (n: number) => `此刻凭它成立 ${n} 条`,
-    ruleMatchBecause: (premises: string) => `凭 ${premises}`,
-    ruleMatchSpan: (from: string, to: string | null) =>
-      to ? `${from} 至 ${to}` : `${from} 起`,
-    ruleMatchesMore: (shown: number, total: number) =>
-      `显示 ${shown} / ${total}`,
     ruleCappedChip: "不完整",
-    refineTitle: "类型归一",
-    refinePreview: "先看一遍",
-    refineLooking: "计算中…",
-    refineRun: "跑一遍并落库",
-    refineRunning: "运行中…",
-    refineNothing: "没有可精化的。",
-    refineCandidates: (n: number) => `会考虑 ${n} 个实体`,
-    refineNoCandidates: "检索没给它找到任何类。",
-    refineModelSays: (t: string) => `模型说它是「${t}」`,
-    refineRetyped: (n: number) => `自动改了 ${n} 个`,
-    refineUndo: "撤销这一批",
-    refineUndone: (n: number) => `已放回 ${n} 个`,
-    refineForReview: (n: number) => `${n} 个要你拍板`,
-    refineCrossesAxis: "换了分类轴",
-    refineApprovePair: "认可这一对类",
-    refineLeftAlone: (n: number) => `${n} 个原样不动`,
-    refineTopCandidate: (c: string) => `最近的候选是 ${c}`,
-    instances: "实例",
     instanceFacts: (n: number) => `${n} 条事实`,
     description: "描述",
-    attributes: "属性",
     newAttribute: "新建属性",
-    edit: "编辑",
     editClass: "编辑类",
     editProperty: "编辑关系",
     editAttribute: "编辑属性",
     connectTitle: "连接一个关系",
     connectOpen: "用已有的关系连接…",
-    noDescription: "还没有描述。",
     axiomsNone: "没有声明。",
     attrDatatype: "值类型",
     attrUnit: "单位",
@@ -1319,7 +999,6 @@ export const zh: Strings = {
     cancel: "取消",
     key: "Key",
     label: "标签",
-    color: "颜色",
     shapeColor: "形状与颜色",
     parent: "父类",
     noParent: "（顶层）",
@@ -1370,9 +1049,6 @@ export const zh: Strings = {
     importParsed: (fmt: string, triples: number) =>
       `${fmt === "rdfxml" ? "RDF/XML" : "Turtle"} · ${triples.toLocaleString()} 个三元组`,
     importNothing: "没有可导入的内容——这个文件里没有找到类或属性。",
-    importWillCreate: (n: number) => `新建 ${n}`,
-    importWillUpdate: (n: number) => `更新 ${n}`,
-    importKeyTaken: (n: number) => `跳过 ${n}`,
     importClasses: "类",
     importRelations: "关系",
     importAttributes: "属性",
@@ -1395,29 +1071,6 @@ export const zh: Strings = {
     importDetail: "详情",
     importCreatedN: (n: number) => `新增 ${n}`,
     importUpdatedN: (n: number) => `更新 ${n}`,
-    importSkippedN: (n: number) => `跳过 ${n}`,
-    importTakenN: (n: number) => `键被占 ${n}`,
-    statClassesCreated: "新建的类",
-    statClassesUpdated: "更新的类",
-    statClassesTaken: "键被占住的类",
-    statClassesNoDesc: "没有描述的类",
-    statTriples: "读到的三元组",
-    statRelationsSeen: "文件里的关系",
-    statRelationsCreated: "新建的关系",
-    statRelationsUpdated: "更新的关系",
-    statFunctional: "声明为函数式的关系",
-    statInverseLinked: "连上的逆属性",
-    statSubPropertyLinked: "连上的父属性",
-    statAttributesSeen: "文件里的属性",
-    statAttributesCreated: "新建的属性",
-    statAttributesSkipped: "跳过的属性",
-    skipReason: {
-      key_taken: "键已被占用",
-      unusable_range: "值域不能当数据类型",
-      no_domain: "没有域——没说它属于哪个类",
-      domain_skipped: "它的域类也被跳过了",
-      unknown_domain: "域类不在这个库里"
-    } as Record<string, string | undefined>,
     importNoHistory: "还没有导入过。",
     importBy: (who: string, when: string) => `${who} · ${when}`,
     importSize: (bytes: number) =>
@@ -1430,14 +1083,7 @@ export const zh: Strings = {
     uniquenessObject: (n: number) => `${n} 个取值被两个以上主语挂着`,
     uniquenessEffect: (close: number, review: number) =>
       review > 0 ? `闭合 ${close} 条，${review} 条进人审` : `闭合 ${close} 条`,
-    uniquenessDeclare: "声明并闭合",
-    uniquenessReconcile: "闭合它们",
     uniquenessDeclared: "已声明",
-    uniquenessBusy: "闭合中…",
-    uniquenessDone: (close: number, review: number) =>
-      review > 0
-        ? `已闭合 ${close} 条 · ${review} 条待审`
-        : `已闭合 ${close} 条`,
     uniquenessSince: (d: string) => `自 ${d}`,
     noMisses: "文档说到的东西里，没有在等本体给位置的。",
     uncovered: (kindWords: number, phrases: number) => {
@@ -1449,47 +1095,7 @@ export const zh: Strings = {
         .join("、");
       return `文档里有 ${what}，本体里还没有位置。`;
     },
-    approve: "加入",
-    mapOver: "用已有的",
     proposals: "AI 提案",
-    /* ---- 0061：本体代理与能力问题 ---- */
-    askAgent: "请代理提案",
-    agentQueued: "代理在看——看完了提案会出现在这里。",
-    agentWaiting: "代理在看…",
-    agentChip: "代理",
-    servesQuestions: (n: number) => `服务 ${n} 个问题`,
-    bindsShapes: (n: number) => `会绑 ${n} 种短语形状`,
-    bindsKindWords: (n: number) => `${n} 个类别词`,
-    closestExisting: (key: string, label: string) =>
-      `最近的已有：${key} ${label}`,
-    rejectProposal: "拒绝",
-    rejectReasonPrompt: "为什么不要？（可不填——代理下次提案前会读）",
-    rejectedProposal: "已拒绝",
-    questions: "能力问题",
-    questionPlaceholder: "例：每位创始人创办了哪些公司、什么时候？",
-    addQuestion: "添加",
-    noQuestions: "还没有问题。没有它们，代理只能按文档里的说法判断提案。",
-    retireQuestion: "退役",
-    deleteQuestion: "删除",
-    questionAdded: "已添加问题",
-    questionRetired: "问题已退役",
-    askQuestions: "请代理提问题",
-    questionsQueued: "代理在写问题——写完了会出现在这里。",
-    acceptQuestion: "接受",
-    questionAnswered: "答上了",
-    questionUnanswered: "没答上",
-    questionVia: { graph: "来自图谱", text: "来自正文", both: "图谱与正文" },
-    questionsScore: (answered: number, checked: number) =>
-      `${checked} 条问过，${answered} 条答上`,
-    viaGraph: (withGraph: number, graphOnly: number) =>
-      `${withGraph} 条经过图谱 · ${graphOnly} 条只靠图谱`,
-    proposalsChanged: (changed: number, decided: number) =>
-      `${decided} 条提案表过态，${changed} 条被改或被拒`,
-    /* ---- 模式图 ---- */
-    schemaDiagram: "模式图",
-    schemaEmpty:
-      "还没有类。没有类文档也照常读；类和属性是把读到的内容变成类型化事实的那一步。可以让代理按你的文档提出来、导入一份本体，或者自己加一个类。",
-    schemaEmptyAction: "看看文档需要什么",
     schemaFitView: "归位",
     schemaZoomIn: "放大",
     schemaZoomOut: "缩小",
@@ -1497,19 +1103,12 @@ export const zh: Strings = {
     schemaLegendRelation: "关系",
     schemaLegendDisjoint: "互斥",
     schemaLegendRule: "业务规则",
-    schemaUnscoped: (n: number) => `未限定的属性（${n}）`,
     schemaMoreClasses: n => `+${n} 个类`,
     schemaClosePanel: "关闭",
     schemaTabDefinition: "定义",
     schemaTabRelations: "关系",
     schemaTabAttributes: "属性",
     schemaTabInstances: "实例",
-    schemaAddRelationship: "新建关系…",
-    schemaCheckDefects: n =>
-      n === 1
-        ? "这次改动带来 1 个新的本体问题"
-        : `这次改动带来 ${n} 个新的本体问题`,
-    schemaCheckReview: "去审核",
     schemaBundle: n => `${n} 条关系`,
     schemaOutgoing: "从这个类出发",
     schemaIncoming: "指向这个类",
@@ -1530,11 +1129,6 @@ export const zh: Strings = {
     filterRejected: "已拒绝",
     searchPlaceholder: "搜概念、数据源或表名…",
     keyword: "关键词",
-    total: (n: number) => `共 ${n} 条`,
-    range: (from: number, to: number, total: number) =>
-      `第 ${from}–${to} 条，共 ${total} 条`,
-    prev: "上一页",
-    next: "下一页",
     empty: "还没有口径。挂上数据源后点「探查映射」，让智能体先提一批。",
     emptyFiltered: "没有符合条件的口径。",
     colConcept: "概念",
@@ -1547,7 +1141,6 @@ export const zh: Strings = {
     colActions: "操作",
     approve: "确认",
     reject: "拒绝",
-    selectPage: "全选本页",
     selectMapping: (name, source) => `选择 ${source} 中的 ${name}`,
     selected: n => `已选 ${n} 条`,
     edit: "编辑",
@@ -1604,17 +1197,14 @@ export const zh: Strings = {
       if (r.truncated) parts.push("（结构被截）");
       return `上一轮探索：${parts.join(" ／ ")}`;
     },
-    lastRunMissing: "还没有跑过探索。",
     sourcesEmpty: "没有挂载任何数据源。",
     sourcesNoneAvailable: "还没有登记数据源——请部署管理员登记一个。",
     newConn: "登记新连接"
   },
   review: {
     title: "审核",
-    tabHistory: "历史",
     empty: "没有待审核的——图谱是干净的。",
     historyEmpty: "还没有合并记录。",
-    railOverview: "总览",
     /* 重排批（2026-11-26 治乱走查）：KPI 条/队列分组/统计卡文案 */
     kpiWaiting: "待我处理",
     kpiDone30: "近 30 天已办",
@@ -1638,9 +1228,6 @@ export const zh: Strings = {
     railDecisions: "裁决史",
     railMerges: "合并史",
     railAgent: "智能体",
-    /* 队列术语的 ⓘ 悬停解释（内容区标题旁；数据映射例外在左栏行内）。
-       规格 review-terminology.md §2。与 agent 面板长文案的键 `agentHint`
-       区分，队列行的这一条叫 `railAgentQueueHint` */
     categoryEmpty: "这个队列是空的。",
     agentTitle: "智能体",
     agentEmpty: "智能体还没看过任何一对。",
@@ -1680,14 +1267,6 @@ export const zh: Strings = {
     overviewAgentQueue: n => `${n} 对等智能体看`,
     agentDeciding: "智能体正在裁这一对",
     overviewTitle: "总览",
-    overviewWaiting: "等着办的",
-    overviewAllClear: "没有在等的——库是干净的。",
-    overviewOldest: days =>
-      days === 0
-        ? "最老的今天进来"
-        : days === 1
-          ? "最老的昨天进来"
-          : `最老的等了 ${days} 天`,
     overviewOpen: "去处理",
     overviewDecided: "办过的",
     overviewLast7: "近 7 天",
@@ -1737,11 +1316,6 @@ export const zh: Strings = {
       auto_merged: "AI 裁决已自动合并",
       kept_apart: "AI 裁决认为不是同一个"
     } as Record<string, string>,
-    impact: {
-      contradiction: p => `合了会让一个实体有两条“${p}”`,
-      derived: n => `有 ${n} 条派生事实靠着一边`,
-      answered: n => `有一边在 ${n} 个回答里被点过名`
-    } as Record<string, (v: string) => string>,
     duplicates: "实体消解",
     stageAdjudicating: "AI 裁决中",
     stageHuman: "需要你来定",
@@ -1787,7 +1361,6 @@ export const zh: Strings = {
     alignmentAwaitsMarks: (property: string) =>
       `已绑到 ${property}，单个日期标的是什么还没定。你说之前，只带一个日期的陈述留在开放图谱。`,
     alignmentRuleImplies: (property: string) => `同时蕴含 ${property}`,
-    alignmentRuleObjectIsStatement: "宾语：陈述自己的宾语",
     alignmentRuleReading: (reading: string) =>
       `宾语：按「${reading.replace(/_/g, " ")}」从字里读出`,
     alignmentRuleKindWord: (word: string) => `叫作「${word}」的东西`,
@@ -1824,8 +1397,6 @@ export const zh: Strings = {
     errataDecided: "已保存。",
     alignmentTooMany: (n: number) =>
       `有 ${n} 条属性都可能对得上，多到没法问模型。请选一条或留在开放图谱。`,
-    alignmentConflict: "此裁决与当前状态冲突。请刷新并核对后再试。",
-    alignmentKindWordBusy: "这个类别词正在被其他操作更新，请稍后重试。",
     alignmentAccepted: "已保存。类型化图谱正在后台重算，算完会在这里自动刷新。",
     defects: "本体",
     defectSymAsym: "同时声明了对称与反对称",
@@ -1837,7 +1408,6 @@ export const zh: Strings = {
     defectInverseNotMutual: "逆关系没有指回来",
     defectSubPropertyCycle: "子属性绕成了环",
     defectRulesDisagree: "两条规则推出互相抵触的结论",
-    rulesDisagreeCount: (n: number) => `${n} 对派生等这里定了再落地`,
     rulesDisagreeRule: (
       a: string,
       va: string,
@@ -1848,13 +1418,6 @@ export const zh: Strings = {
     defectNeverInstantiable: "这个类永远不可能有实例",
     defectFixed: "已去本体里改了",
     defectAccepted: "先放着",
-    runInference: "跑一遍推理",
-    inferring: "推理中…",
-    inferenceNoRules: "本体没有声明传递或对称属性，编不出规则。",
-    inferenceAdded: (n: number) => `推出 ${n} 条`,
-    inferenceRetracted: (n: number) => `作废 ${n} 条`,
-    inferenceNothing: "没有新的可推",
-    inferenceCapped: (n: number) => `${n} 个谓词撞上单谓词上限，没有推完`,
     violations: "公理",
     violationSelfLoop: "指向了自己",
     violationAsymmetry: "两个方向同时成立",
@@ -1888,8 +1451,6 @@ export const zh: Strings = {
      *  一条会让人以为界面漏了东西 */
     checkNothingNew: "没有新的",
     checkClean: (n: number) => `查了 ${n} 条事实，没有矛盾`,
-    mappings: "数据映射",
-    mappingDerived: "派生",
     // 记忆抽出、等人点头的事实（0015）
     pending: "待审核",
     pendingNoPredicate: "本体里没有这个关系，这个词是模型自己的说法。",
@@ -1937,7 +1498,6 @@ export const zh: Strings = {
     reset: "重置",
     edit: "编辑",
     retry: "重试",
-    keepTyping: (n: number) => `还有 ${n} 项——继续输入以缩小范围`
   },
   kbset: {
     title: "库设置",
@@ -1953,21 +1513,10 @@ export const zh: Strings = {
     requeue: "再跑一遍",
     requeued: (n: number) => `${n} 个任务回到队列`,
     cardIdentity: "名字与描述",
-    cardVisibilityFoot: "改完立刻生效。成员名单上授过的角色两种情况下都留着。",
     cardAutomation: "自动跑的那几件事",
     cardJobs: "后台任务",
     ontologyLang: "本体的语言",
     defaultOpenLabel: "公开",
-    data: "数据",
-    dataMount: "挂载",
-    dataUnmount: "卸载",
-    dataSyncSchema: "刷新模式",
-    dataSchemaSynced: (n: number) => `模式已摄入（${n} 张表）`,
-    dataExplore: "探查映射",
-    dataExploreQueued: "探查已排队——提案稍后会出现在「审核」中。",
-    dataNone: "没有挂载任何数据源。",
-    dataNoneAvailable: "还没有登记数据源——请部署管理员登记一个。",
-    dataNewConn: "登记新连接",
     activity: "活动",
     auditAllActions: "全部动作",
     auditSince: "起始日期",
@@ -2061,13 +1610,10 @@ export const zh: Strings = {
     deleteRowBtn: "删除"
   },
   members: {
-    title: "部署用户",
     systemAdmin: "系统管理员",
     remove: "移除",
     deactivate: "停用账号",
     cancel: "取消",
-    deactivatedTitle: "已停用的账号",
-    editMember: "编辑成员",
     close: "关闭",
     save: "保存",
     reactivate: "恢复",

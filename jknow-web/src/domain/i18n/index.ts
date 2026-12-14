@@ -1,8 +1,9 @@
 // 界面语言：**看的人自己定**，不经过后端（见 docs/decisions/0004）。
 // 和暗色模式同类——并发上限那种设置描述的是部署，界面语言描述的是读者。
 //
-// locale 只在这一个文件里解析。其余 600 多处只消费 `S`，谁都不去读来源。
-// 将来要不要跟随浏览器、要不要每用户覆盖，改的是这里，不是那 600 处。
+// locale 只在这一个文件里解析。领域层消费 `S` 的只有 api / clipboard / origin / steps
+// 和 pages 下的 RulesPanel / Settings / reviewErrors，谁都不去读来源。
+// 将来要不要跟随浏览器、要不要每用户覆盖，改的是这里，不是那几处。
 import { en, type Strings } from "./en";
 import { zh } from "./zh";
 

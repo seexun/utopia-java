@@ -3,50 +3,8 @@
 //
 // 加新文案时先加在这里，再补其余语言包——顺序反了会得到一个类型错误，那正是本意。
 export const en = {
-  expressionDraft: {
-    title: "Expression draft exploration",
-    unsaved:
-      "Unsaved draft only. Nothing here is saved to the knowledge base. Unit compatibility is not checked.",
-    undeclared: "Undeclared",
-    attribute: "Attribute",
-    constant: "Number",
-    add: "Add (+)",
-    sub: "Subtract (−)",
-    mul: "Multiply (×)",
-    div: "Divide (÷)",
-    expression: "Expression",
-    left: "Left operand",
-    right: "Right operand",
-    kind: "Node type",
-    depthLimit: "Depth limit reached: choose an attribute or a number.",
-    choose: "Search and choose…",
-    missing: "Attribute no longer available",
-    loading: "Loading attributes and rules…",
-    loadError:
-      "Could not load this knowledge base. Check your access and retry.",
-    retry: "Retry",
-    empty: "This knowledge base has no attributes yet.",
-    conclusion: "Conclusion",
-    condition: "Condition",
-    existing: "Explore an existing expression",
-    unsupported:
-      "This expression has an unsupported shape. It has not been converted. Use the existing rule editor for metadata changes.",
-    preview: "Draft preview — not saved",
-    incomplete:
-      "Complete every operand with an available attribute or a finite number to preview.",
-    reset: "Start a new draft",
-    count: (n: number) => `${n} attributes loaded from this knowledge base`
-  },
   app: {
     name: "Utopia",
-    // 化用《乌托邦》全书最后一句（Burnet 1684 译本）：
-    // "there are many things in the commonwealth of Utopia that I rather wish,
-    //  than hope, to see followed in our governments."
-    // 改 I 为 We、去掉插入语逗号、留白 to see 的宾语。
-    tagline: "We rather wish than hope to see.",
-    taglineSource: "— Thomas More, 1516",
-    siteUrl: "https://utopia.bi",
-    docsUrl: "https://utopia.bi/docs"
   },
   /** 服务端校验错误的措辞。key = 服务端给的 code；缺一条就退回英文原句，不会崩。
       契约守卫（调错接口才碰得到）刻意不在这里——它们的读者是开发者 */
@@ -168,13 +126,10 @@ export const en = {
     saved: "Saved",
     created: "Created",
     deleted: "Deleted",
-    added: "Added to the ontology",
     // 哪一处复制不成都说这一句：页面没有剪贴板 API，浏览器也不让用老办法复制
     copyFailed: "Could not copy. Select the text and copy it by hand."
   },
   account: {
-    /* 账户区字标：Persona——你在这座城里的身份面具 */
-    brand: "Utopia Persona",
     /* 侧边栏账户分组标题（规格定名，终审 I-3） */
     groupPersonal: "Personal Center",
     /* 网页标题用的短名：`Utopia | Persona` */
@@ -183,7 +138,6 @@ export const en = {
     cancel: "Cancel",
     colLastUsed: "Last used",
     colCreated: "Created",
-    pickBases: "Search bases…",
     usersNav: "Users",
     adminChip: "Admin",
     backToApp: "← Back to app",
@@ -223,7 +177,6 @@ export const en = {
     joinedOn: (date: string) => `Joined ${date}`,
     openToEveryone: "Open to everyone",
     openKb: "Open",
-    kbSettingsBtn: "Settings",
     /* 个人令牌页（0014 / 0016 A2）：给 agent 的钥匙，以这个人的身份行事 */
     tokensNav: "Agents & tokens",
     tokensTitle: "Personal access tokens",
@@ -243,15 +196,11 @@ export const en = {
     copied: "Copied",
     mcpTitle: "MCP client configuration",
     mcpBase: "Base",
-    yourTokens: "Your tokens",
     noTokens: "No tokens yet.",
     allBases: "All bases",
     nBases: (n: number) => `${n} base${n === 1 ? "" : "s"}`,
-    lastUsed: (d: string) => `last used ${d}`,
     neverUsed: "never used",
-    expiresOn: (d: string) => `expires ${d}`,
     noExpiry: "no expiry",
-    createdOn: (d: string) => `created ${d}`,
     revoke: "Revoke",
     revokeConfirm: "Revoke?",
     revokedOn: (d: string) => `revoked ${d}`,
@@ -277,7 +226,6 @@ export const en = {
     badgeLabel: "Alerts",
     empty: "Nothing needs attention",
     markAllRead: "Mark all read",
-    close: "Close",
     // 说清搜的是什么：标题的措辞在客户端，服务端搜不到它，
     // 所以别让人以为输入 "sync failed" 会有结果
     searchPlaceholder: "Search sources, knowledge bases, errors",
@@ -349,18 +297,9 @@ export const en = {
     retry: "Reload"
   },
   nav: {
-    workspaceLabel: "Workspace",
-    kbLabel: "Knowledge base",
-    findKb: "Find a knowledge base…",
-    noKbMatch: "No knowledge base matches",
     ask: "Chat",
     search: "Search",
     graph: "Graph",
-    library: "Library",
-    settings: "Settings",
-    groupWorkbench: "Workbench",
-    groupKnowledge: "Knowledge",
-    groupConfig: "Configuration",
     signOut: "Sign out",
     docs: "Docs",
     loading: "Loading…",
@@ -392,49 +331,11 @@ export const en = {
   },
   login: {
     signIn: "Sign in",
-    signUp: "Sign up",
     displayName: "Display name",
     email: "Email",
-    password: "Password (min. 8 characters)",
-    submitting: "One moment…",
-    createAccount: "Create account",
-    networkError: "Network error, please try again",
-    orDivider: "or",
-    ssoButton: "Continue with SSO",
-    ssoErrors: {
-      unlinked:
-        "This identity isn't linked to an account. Sign in with your password and link it from your account page.",
-      cancelled: "Single sign-on was cancelled.",
-      denied: "The identity provider's answer couldn't be verified.",
-      session: "The sign-in started in a different browser session. Try again.",
-      expired: "The sign-in took too long. Try again.",
-      busy: "Too many sign-ins are in progress. Try again in a moment.",
-      unavailable: "Single sign-on is unavailable right now.",
-      invalid: "The sign-in request was incomplete. Try again.",
-      taken: "That identity is already linked to another account.",
-      already_linked:
-        "Your account already has a linked identity. Unlink it first."
-    } as Record<string, string>,
-    ssoErrorOther: "Single sign-on failed. Try again.",
-    // 惯用同意句式：By continuing, you agree to the <Terms> and acknowledge the <Privacy>.
-    agreePrefix: "By continuing, you agree to the ",
-    agreeAnd: " and acknowledge the ",
-    agreeSuffix: ".",
     githubUrl: "https://github.com/deeplethe/utopia",
-    /* Split brand panel (enterprise SaaS redesign): left slogan/sub/footer
-       copyright + right form titles */
-    brandSlogan: "Turn enterprise knowledge into a living graph",
-    brandSub:
-      "Ontology, facts, inference, provenance — your enterprise knowledge infrastructure",
-    titleSignIn: "Welcome back",
-    titleSignUp: "Create your account",
-    subSignIn: "Sign in to keep building",
-    subSignUp: "A few details and you're in",
-    copyright: (year: number) => `© ${year} Utopia`
   },
   legal: {
-    privacyTitle: "Privacy policy",
-    termsTitle: "Terms of use",
     backToSignIn: "← Back to sign in",
     privacy: {
       title: "Privacy policy",
@@ -775,7 +676,6 @@ export const en = {
     retryConversations: "Retry",
     /* 新对话首屏问候：碑铭衬线，品牌名入句（标题不带句号） */
     greeting: "Ask Utopia what it remembers",
-    emptyTitle: "Chat",
     placeholder: "Ask anything…",
     scopeLabel: "Knowledge base",
     send: "Send",
@@ -787,49 +687,6 @@ export const en = {
        查询、实体名、来源名、问数的目的、记下的那句话是数据，原样显示；
        没有这些字段的旧消息仍显示当时存下的英文 */
     step: {
-      failed: "failed",
-      documentNotFound: "document not found",
-      entityNotFound: "entity not found",
-      sourceNotFound: "no such data source",
-      unknownTool: "unknown tool",
-      /* 参数整个解析不出来：多半是模型的输出撞上上限，在半路断了 */
-      unparsed: "incomplete arguments",
-      missing: (param: string) => `missing ${param}`,
-      invalid: (param: string) => `invalid ${param}`,
-      sources: (n: number) => `${n} source${n === 1 ? "" : "s"}`,
-      sections: (n: number) => `${n} section${n === 1 ? "" : "s"}`,
-      matches: (n: number, total?: number) =>
-        total === undefined
-          ? `${n} match${n === 1 ? "" : "es"}`
-          : `${n} of ${total} matches`,
-      /* `at` 是世界时间（那时成立的），`recorded` 是下面两句之一（那时记下的） */
-      facts: (n: number, at: string | null, recorded: string | null) =>
-        `${n} fact${n === 1 ? "" : "s"}${at ? ` at ${at}` : ""}${recorded ? `, ${recorded}` : ""}`,
-      recordedBy: (t: string) => `as recorded by ${t}`,
-      recordedBefore: (t: string) => `as recorded before ${t}`,
-      linked: (n: number, total: number) =>
-        n === total ? `${n} linked` : `${n} of ${total} linked`,
-      dated: (n: number, total: number) =>
-        n === total
-          ? `${n} dated fact${n === 1 ? "" : "s"}`
-          : `${n} of ${total} dated facts`,
-      /* `more`：列到上限就停了，后面可能还有 */
-      paths: (n: number, more: boolean, hops: number) =>
-        n === 0
-          ? "no path"
-          : `${n}${more ? "+" : ""} path${n === 1 && !more ? "" : "s"}, shortest ${hops} hop${hops === 1 ? "" : "s"}`,
-      changes: (n: number, more: boolean) =>
-        n === 0
-          ? "no changes"
-          : `${n}${more ? "+" : ""} change${n === 1 && !more ? "" : "s"}`,
-      /* 没给 until 的窗口开到现在：「2026-09-01 → now」 */
-      now: "now",
-      rows: (n: number, more: boolean) =>
-        `${n}${more ? "+" : ""} row${n === 1 && !more ? "" : "s"}`,
-      rules: (n: number) =>
-        n === 0 ? "none" : `${n} rule${n === 1 ? "" : "s"}`,
-      /* rule_matches：这条规则此刻标出了几处 */
-      marked: (n: number) => `${n} marked`,
       /* 问数那一步可以展开看它跑的 SQL（#936） */
       sql: "SQL"
     },
@@ -857,7 +714,6 @@ export const en = {
   graph: {
     // 还没判出类型的实体（0009）。不是一个类，是"这一格还空着"
     untyped: "Untyped",
-    legendMore: (n: number) => `All ${n} classes`,
     nodeBudget: "How many entities to draw",
     nodeBudgetMore: "Draw more",
     nodeBudgetLess: "Draw fewer",
@@ -873,14 +729,6 @@ export const en = {
     nodeBudgetLabel: "Node budget",
     panelCollapse: "Collapse panel",
     panelExpand: "Expand panel",
-    legendSearch: "Filter classes",
-    legendNone: "No class matches",
-    legendOnly: "Only",
-    legendShowAll: (n: number) => `Show all (${n} hidden)`,
-    legendHideAll: "Hide all",
-    /* 边语义图例（规格 graph-edge-legend.md）：粗细/颜色是边的语言，
-       这一行把它说破。常显，不藏弹层 */
-    edgeLegend: "Edge styles",
     showAllEdgeLabels: "Show all edge labels",
     edgeFact: "Fact",
     edgeInferred: "Inferred",
@@ -897,15 +745,9 @@ export const en = {
     searchEntity: "Search entities…",
     searchInSubgraph: "Search in subgraph…",
     backToOverview: "← Full graph",
-    // 顺序不是随便排的：模型没配好之前，上传的文档只会排队等着，
-    // 一个实体也抽不出来。先配模型，再传文档
-    // 模型配置页在侧栏「基础配置」里（V0109），提示语得叫同一个名字（#267）；
-    // 菜单名是库值、中英界面都显示中文，英文提示语按词典里的叫法写作 Configuration
-    // 能配模型的人和不能配的人看到的不是同一句：后者只能去找管理员
     facts: "facts",
     noFacts: "No facts for this entity yet",
     confidence: "confidence",
-    evidence: "evidence",
     noEvidence: "No evidence recorded",
     noQuote: "(no quote)",
     openInDoc: "Open the passage in the document",
@@ -925,17 +767,7 @@ export const en = {
     /** 证据所在的文档已删（#268）：事实还在是因为另有出处 */
     sourceDeleted: "source deleted",
     staleFactChip: "unconfirmed",
-    /* 实体修正：抽取给的是初判，人可以推翻它 */
-    edit: "Edit",
-    editName: "Name",
-    editType: "Type",
-    editSave: "Save",
-    editCancel: "Cancel",
-    editSaved: "Entity updated",
-    editEmptyName: "Name cannot be empty",
-    /* 同名不是错误——两个张伟可以并存。只提示，不阻断 */
     viewRelations: "Relations",
-    viewTimeline: "Timeline",
     /* 第三视图：记录时间轴——不是"事情何时发生"，而是"我们何时这么认为" */
     viewHistory: "History",
     viewDerived: "Derived",
@@ -950,28 +782,6 @@ export const en = {
     proofStep: (n: number) => `Step ${n}`,
     proofRetracted: "since retracted",
     proofLoading: "Tracing the proof…",
-    derivedPanel: "Inference",
-    derivedRunAsk: "Re-run inference for the whole base?",
-    derivedRunGo: "Run",
-    derivedRunCancel: "Cancel",
-    derivedCountLabel: "Edges derived",
-    derivedStateLabel: "Schedule",
-    derivedLastLabel: "Last run",
-    derivedOn: (mins: number) => `every ${mins} min`,
-    derivedOff: "off",
-    derivedNever: "never",
-    derivedAgo: (mins: number) =>
-      mins < 1
-        ? "just now"
-        : mins < 60
-          ? `${mins} min ago`
-          : `${Math.round(mins / 60)} h ago`,
-    derivedRun: "Run now",
-    derivedRunning: "Running…",
-    derivedNoChange: "Nothing changed.",
-    derivedChanged: (added: number, gone: number) =>
-      `${added} added · ${gone} retracted`,
-    derivedCapped: (n: number) => `${n} predicate(s) not closed fully`,
     close: "Close",
     // 派生边靠哪条规则来的。**四种都要有**——查不到的会退回原始 kind 串，
     // 而那对读的人没有意义
@@ -1018,38 +828,6 @@ export const en = {
     names: "Names",
     shownName: "shown name",
     nameUntil: (d: string) => `until ${d}`,
-    removeName: "Remove",
-    // 问一句再移除：名字是事实，界面上没有再加回来的地方
-    removeNameAsk: "Remove this name?",
-    removeNameCancel: "Keep",
-    removeNameGo: "Remove",
-    nameRemoved: "Name removed",
-    timelineEmpty: "No dated facts yet.",
-    lastConfirmed: (d: string) => `confirmed ${d}`,
-    /* 三种来源共用一个标记（引擎接任对账、Review 裁决、有人手改），所以这句
-       不再声称是哪一种——加上人工编辑之后，原来那句「由对账闭合」会说错来源。
-       想知道是谁改的，History 有 actor 和时刻 */
-    /* ---- 人工修正有效区间（302） ---- */
-    editTime: "Correct the interval",
-    editTitle: "Edit entity",
-    timeStart: "Start",
-    timeEnd: "End",
-    /* 结束端的三态，与账本里的三种写法一一对应（见迁移 0003 的注释） */
-    timeEndOpen: "Still going",
-    timeEndUnknown: "Ended, date unknown",
-    timeEndDate: "Ended on",
-    /* 写多少位就是多少精度：2023 是「那一年」，2023-06 是「那个月」 */
-    timeFormat: "2023 · 2023-06 · 2023-06-15 · 2023-06-15T14:32Z",
-    timeBadDate:
-      "Use 2023, 2023-06, 2023-06-15, or a clock time with its zone such as 2023-06-15T14:32Z — a time without a zone is not a moment.",
-    timeNotePlaceholder: "The document says the first half of 2023",
-    timeSave: "Save",
-    timeCancel: "Cancel",
-    timeSaved: "Interval corrected",
-    timeSavedClosed: (n: number) =>
-      `Interval corrected — ${n} open fact${n === 1 ? "" : "s"} closed to match`,
-    timeSavedConflicts: (n: number) =>
-      `Interval corrected — ${n} conflict${n === 1 ? "" : "s"} need a ruling in Review`,
     ongoing: "now",
     /* 必须跟 ongoing 看得出区别：混淆这两个正是迁移 0046 要修的东西——
        原文说 "former CEO"，界面却显示 now */
@@ -1076,14 +854,6 @@ export const en = {
     play: "Play timeline",
     pause: "Pause"
   },
-  origin: {
-    ocr: (page: number | null) => (page === null ? "OCR" : `OCR · p. ${page}`),
-    transcribed: (span: string | null, speakers: string[]) =>
-      ["Transcribed", span, speakers.length > 0 ? speakers.join(", ") : null]
-        .filter(Boolean)
-        .join(" · "),
-    described: "Described by a model",
-  },
   doc: {
     backToLibrary: "← Back to Library",
     sections: "sections",
@@ -1099,7 +869,6 @@ export const en = {
   settings: {
     tabModels: "Models",
     tabMembers: "Users",
-    tabKbs: "Knowledge bases",
     tabDeployment: "Deployment",
     tabSso: "Single sign-on",
     newUser: "Create user",
@@ -1118,21 +887,10 @@ export const en = {
     },
     datasources: {
       tab: "Data sources",
-      title: "Data sources",
       name: "Name",
-      connString: "Connection string — the scheme picks the engine",
-      // 每种写法各一行；令牌放 password 位，Databricks 的路径就是控制台里的 httpPath
-      connSchemes:
-        "postgres://user:pass@host:5432/db\n" +
-        "mysql://user:pass@host:3306/db   (MariaDB, TiDB, OceanBase, Doris, StarRocks)\n" +
-        "trino://user[:pass]@host:8080/catalog[/schema]   (Iceberg, Delta Lake, Hive)\n" +
-        "databricks://:TOKEN@host/sql/1.0/warehouses/ID?catalog=main\n" +
-        "snowflake://:TOKEN@account.snowflakecomputing.com/DB/SCHEMA?warehouse=WH\n" +
-        "clickhouse://user:pass@host:8123/db   (?ssl=true: https, 8443)",
       add: "Add data source",
       newTitle: "New data source",
       engine: "Engine",
-      engineRaw: "Connection string",
       optional: "(optional)",
       testConn: "Test connection",
       testing: "Testing…",
@@ -1140,17 +898,6 @@ export const en = {
       colStatus: "Status",
       grantsNoneShort: "Not granted",
       grantsCount: (n: number) => (n === 1 ? "1 workspace" : `${n} workspaces`),
-      fHost: "Host",
-      fPort: "Port",
-      fDatabase: "Database",
-      fUser: "User",
-      fPassword: "Password",
-      fCatalog: "Catalog",
-      fSchema: "Schema",
-      fToken: "Token",
-      fWarehouse: "Warehouse",
-      fWarehouseId: "Warehouse ID",
-      fAccount: "Account host",
       test: "Test",
       testOk: "Connected",
       testFail: "Failed",
@@ -1168,7 +915,6 @@ export const en = {
           : `Revoked, and unmounted it from ${n} knowledge base(s).`
     },
     sso: {
-      title: "Single sign-on",
       notConfigured: "Not configured",
       issuer: "Issuer",
       clientId: "Client ID",
@@ -1180,10 +926,6 @@ export const en = {
       unlinkTitle: (email: string) => `Unlink ${email}?`,
     },
     kbs: {
-      hint:
-        "Every knowledge base in this deployment. Open ones are readable by all members; " +
-        "restricted ones are invite-only. Creating a knowledge base is an admin action — " +
-        "members switch between them from the top bar.",
       defaultChip: "Default",
       newKb: "New knowledge base",
       packsLabel: "Bundled ontologies",
@@ -1193,12 +935,8 @@ export const en = {
       name: "Name",
       description: "Description",
       visibility: "Visibility",
-      visOpen: "Open — everyone in this deployment",
       visRestricted: "Invited only",
       create: "Create",
-      openSettings: "Settings",
-      empty: "No knowledge bases yet. Create the first one above.",
-      docs: (n: number) => `${n} docs`
     },
     reasoningEffort: "Reasoning effort",
     reasoningDefault: "endpoint default",
@@ -1206,18 +944,8 @@ export const en = {
     model: "Model",
     apiKey: "API key",
     save: "Save",
-    saving: "Saving…",
-    saved: "Saved",
     test: "Test connection",
-    testing: "Testing…",
-    chatLabel: "Chat",
-    embedLabel: "Embedding",
-    readersTitle: "Reading scans and recordings",
-    ocrHintArk:
-      "A Volcengine Ark vision model reads each page and returns only the written text. Passages keep their page; there are no positions. Every page is a paid model call.",
-    readerProvider: "Provider",
     arkProvider: "Volcengine Ark",
-    serviceUrl: "Service URL",
     backend: "Backend (optional)",
   },
   /* Model settings page (2026-12-14 interaction rework): names, statuses, form and test copy for the four endpoints */
@@ -1226,7 +954,6 @@ export const en = {
     embed: "Embedding model",
     ocr: "Document reading (OCR)",
     transcribe: "Transcription",
-    /* The reader executors are not migrated in the Java build: say so instead of promising "saving reads it" */
     /* Per-endpoint status in the left column */
     statusOk: "Connected",
     statusFail: "Connection failed",
@@ -1280,24 +1007,15 @@ export const en = {
     caseUndecided: "Undecided",
     caseUnavailableProperty: "Bound property no longer available",
     caseDecidedAt: "Decision made",
-    caseNoProperties:
-      "Create a suitable property in Ontology before adding this case.",
     caseHumanBound: "Human decision retained",
     caseAdoption: "Proposal adoption",
     casePerson: "Manual case",
     caseUnknownCreator: "Former member",
     caseEvidence: "Show source evidence",
     caseHideEvidence: "Hide source evidence",
-    caseMake: "Add regression case",
-    caseAddTitle: "Add a property regression case",
-    caseExpectedProperty: "Expected property",
-    caseDirection: "Direction",
     caseForward: "Subject → Object",
     caseReverse: "Object → Subject",
-    caseAdded: "Regression case added",
-    caseAdd: "Add case",
     title: "Ontology",
-    hint: "Classes & properties",
     tabClasses: "Classes",
     colName: "Name",
     colSignature: "Subject → Object",
@@ -1307,11 +1025,7 @@ export const en = {
     colDatatype: "Type",
     colUnit: "Unit",
     colSingleValued: "Single-valued",
-    yes: "Yes",
-    rowsShown: (n: number) => `${n} rows`,
     viewTable: "Table",
-    switchToTable: "Switch to table view",
-    switchToGraph: "Switch to graph view",
     viewDiagram: "Graph",
     axiomTransitive: "Transitive",
     axiomSymmetric: "Symmetric",
@@ -1327,52 +1041,23 @@ export const en = {
     refineShort: "Refine types",
     /* ---- 业务规则（0021 / #277）---- */
     rulesShort: "Business rules",
-    ruleExpressionReadOnly:
-      "This definition is read-only in this form. You can edit its name and description without changing its expressions or conditions.",
     ruleUnknownExpression: "Unsupported expression (read-only)",
     ruleDependencies: "Potential dependencies",
     ruleDependenciesIncomplete:
       "Some definitions or classes could not be read completely. This list may be incomplete.",
     rulePotentialProducers: "May receive input from",
     rulePotentialConsumers: "May provide input to",
-    ruleDependenciesEmpty: "No candidates found in the readable definitions.",
     rulesTitle: "Business rules",
-    /* 说清三件事：谁写的、结论是什么身份、什么时候重算。第三件最容易被误解成
-       「保存就生效」，而它其实等下一轮物化 */
     rulesEmpty: "No rules yet.",
     rulesNoMatch: "No rule matches that.",
     /** 搜的是整条规则，不只是名字——判据里的谓词和值也在里面 */
     ruleSearch: "Search rules, attributes, values",
-    ruleNew: "New rule",
-    /* 按不下去时必须说清为什么。**一条规则判的是属性的值**，没有属性就无从写起——
-       而一个灰着的按钮不解释，读者只会以为坏了 */
-    ruleNeedsAttribute:
-      "A rule tests an attribute's value, and this ontology has none yet. Open a class and add one under Attributes.",
-    ruleNeedsClass: "Add a class first — a rule concludes one.",
     ruleColRule: "Rule",
     ruleColDerived: "Derived",
     ruleColStatus: "Status",
-    /* 条件之间是合取。**写「并且」而不是一个点号**——符号读不出「全都要成立」，
-       而那正是规则最容易被误读的地方 */
-    ruleAnd: "and",
     /** 组与组之间。**读起来是「或者」而不是符号**——同一条判据的另一种满足方式 */
     ruleOr: "or",
-    ruleWhere: "where",
-    ruleDropCondition: "Remove this condition",
-    ruleOperandPlaceholder: (kind: string): string =>
-      kind === "set"
-        ? "gas anomaly, post-effect gas anomaly"
-        : kind === "range"
-          ? "8 - 12"
-          : "12.0",
-    ruleName: "Name",
-    ruleNamePlaceholder: "Gas-bearing well",
-    ruleDescription: "What it means (optional)",
-    ruleSubject: "Applies to",
     ruleConcludes: "Concludes",
-    ruleConcludesTyping: "the class",
-    ruleConcludesAttribute: "the attribute",
-    ruleConcludesRelation: "the relation",
     ruleConcludesRelationText: (join: string, conclude: string): string =>
       `${conclude} from X through ${join}`,
     ruleSideX: "X",
@@ -1380,9 +1065,6 @@ export const en = {
     /* 从前是「当以下全部成立」。**一条规则现在可以写第二种情况**，那句话就
        不再是真的——标签退回一个「当」，全不全由下面那句说明交代 */
     ruleConditions: "When",
-    ruleAddCondition: "Add a condition",
-    /** 加一整块：同一条判据的另一种满足方式，不是另一条规则 */
-    ruleAddGroup: "Another way",
     ruleOpGt: "is above",
     ruleOpGte: "is at least",
     ruleOpLt: "is below",
@@ -1391,82 +1073,22 @@ export const en = {
     ruleOpIn: "is one of",
     ruleOpNotIn: "is not one of",
     ruleOpPresent: "is recorded",
-    ruleOperandNumber: "12.0",
-    ruleOperandSet: "gas anomaly, post-effect gas anomaly",
-    ruleSave: "Save rule",
-    ruleSaved: "Rule saved",
-    ruleDeleted: "Rule deleted",
-    ruleDelete: "Delete",
-    ruleDeleteConfirm: (n: string) =>
-      `Delete “${n}”? What it concluded goes with it.`,
     ruleEnabled: "On",
     ruleDisabled: "Off",
     /* 数字是「此刻凭它成立的结论条数」，不是历史总数 */
     ruleDerivedCount: (n: number) => (n === 1 ? "1 entity" : `${n} entities`),
-    ruleRun: "Run now",
-    ruleRunning: "Running…",
-    /* 跑完要说清三件事，因为图会自己变：命中多少、新落多少、退了多少 */
-    ruleRunDone: (hits: number, inserted: number, invalidated: number) =>
-      `${hits} matched · ${inserted} new · ${invalidated} retired`,
-    ruleRunCapped: (n: number) =>
-      `${n} entity/rule pairs had too many readings to expand; their conclusions are incomplete`,
-    /** 链跑满上限就停了。**说出来**：没接上的那一环与「不满足」长得一样 */
-    ruleRunRoundsCapped: (n: number): string =>
-      `Rules kept concluding after ${n} rounds; anything further down the chain was not reached`,
-    ruleNeedsCondition: "A rule needs at least one condition.",
-    /* ---- 打磨：可点的计数、常驻的 capped 提示、改结论 ---- */
-    ruleEdit: "Edit",
-    ruleEditing: "Editing",
-    ruleMatchesTitle: "What it marks",
-    ruleMatchesEmpty: "Nothing right now.",
     ruleVersion: (n: number) => `v${n}`,
-    ruleHistoryTitle: "How this rule has read",
-    ruleHistoryEmpty: "No history yet.",
-    ruleVersionCurrent: "current",
-    ruleVersionSince: (from: string, to: string | null) =>
-      to ? `${from} to ${to}` : `since ${from}`,
-    ruleVersionStanding: (n: number) =>
-      n === 1 ? "1 conclusion stands on it" : `${n} conclusions stand on it`,
-    /* 前提要读成「凭什么」，所以用 because 起头而不是干列 */
-    ruleMatchBecause: (premises: string) => `because ${premises}`,
-    /* 同一个实体会因为不同时段的读数出现好几次——不写出这一段就像重复了 */
-    ruleMatchSpan: (from: string, to: string | null) =>
-      to ? `${from} – ${to}` : `since ${from}`,
-    ruleMatchesMore: (shown: number, total: number) =>
-      `showing ${shown} of ${total}`,
     /* 常驻在卡片上，而不只在跑完那一刻的 toast 里——少推几条与「不满足」
        在结果里长得一样，读的人得随时看得见 */
     ruleCappedChip: "incomplete",
-    refineTitle: "Refine types",
-    refinePreview: "Look first",
-    refineLooking: "Looking…",
-    refineRun: "Run and apply",
-    refineRunning: "Running…",
-    refineNothing: "Nothing to refine.",
-    refineCandidates: (n: number) => `${n} entities would be considered`,
-    refineNoCandidates: "Retrieval found no class for this one.",
-    refineModelSays: (t: string) => `the model called it “${t}”`,
-    refineRetyped: (n: number) => `${n} retyped automatically`,
-    refineUndo: "Undo this batch",
-    refineUndone: (n: number) => `${n} put back`,
-    refineForReview: (n: number) => `${n} need your call`,
-    refineCrossesAxis: "different axis",
-    refineApprovePair: "Approve this class pair",
-    refineLeftAlone: (n: number) => `${n} left alone`,
-    refineTopCandidate: (c: string) => `closest class was ${c}`,
-    instances: "Instances",
     instanceFacts: (n: number) => `${n} facts`,
     description: "Description",
-    attributes: "Attributes",
     newAttribute: "New attribute",
-    /* 编辑弹窗（面板只展示，改动在弹窗里）：标题与面板里的入口 */
-    edit: "Edit",
     editClass: "Edit class",
     editProperty: "Edit property",
     editAttribute: "Edit attribute",
     connectTitle: "Connect a relationship",
     connectOpen: "Connect an existing relationship…",
-    noDescription: "No description yet.",
     axiomsNone: "None declared.",
     attrDatatype: "Value type",
     attrUnit: "Unit",
@@ -1480,7 +1102,6 @@ export const en = {
     cancel: "Cancel",
     key: "Key",
     label: "Label",
-    color: "Color",
     shapeColor: "Shape & color",
     parent: "Parent class",
     noParent: "(top level)",
@@ -1492,7 +1113,6 @@ export const en = {
     noDisjoint: "None declared yet",
     disjointWithParent:
       "This class inherits from a class it says it cannot be — nothing could ever satisfy it.",
-    /* 多父时左栏只能画一处，说明画在哪一支下 */
     /* 类型签名。措辞要说清它是引导不是闸门——本体写错时模型仍可覆盖 */
     signature: "Type signature",
     domainLabel: "Subject",
@@ -1535,10 +1155,6 @@ export const en = {
       `${fmt === "rdfxml" ? "RDF/XML" : "Turtle"} · ${triples.toLocaleString()} triples`,
     importNothing:
       "Nothing to import — no classes or properties found in this file.",
-    /* 计划三列：新建 / 更新 / key 被占 */
-    importWillCreate: (n: number) => `${n} new`,
-    importWillUpdate: (n: number) => `${n} updated`,
-    importKeyTaken: (n: number) => `${n} skipped`,
     importClasses: "Classes",
     importRelations: "Relations",
     importAttributes: "Attributes",
@@ -1573,31 +1189,6 @@ export const en = {
     importDetail: "Detail",
     importCreatedN: (n: number) => `${n} new`,
     importUpdatedN: (n: number) => `${n} updated`,
-    importSkippedN: (n: number) => `${n} skipped`,
-    importTakenN: (n: number) => `${n} key taken`,
-    /* 细账的行名。**动词都是过去式**：这一屏说的是那一次导入做过什么 */
-    statClassesCreated: "Classes created",
-    statClassesUpdated: "Classes updated",
-    statClassesTaken: "Classes whose key was taken",
-    statClassesNoDesc: "Classes without a description",
-    statTriples: "Triples read",
-    statRelationsSeen: "Relations in the file",
-    statRelationsCreated: "Relations created",
-    statRelationsUpdated: "Relations updated",
-    statFunctional: "Relations declared functional",
-    statInverseLinked: "Inverse properties linked",
-    statSubPropertyLinked: "Sub-properties linked",
-    statAttributesSeen: "Attributes in the file",
-    statAttributesCreated: "Attributes created",
-    statAttributesSkipped: "Attributes skipped",
-    /* 跳过的理由。**每一条都要说得出下一步动哪里**，不然报了也白报 */
-    skipReason: {
-      key_taken: "key already in use",
-      unusable_range: "range cannot be a value type",
-      no_domain: "no domain — it never says which class it belongs to",
-      domain_skipped: "its domain class was skipped too",
-      unknown_domain: "domain class is not in this base"
-    } as Record<string, string | undefined>,
     importNoHistory: "No imports yet.",
     importBy: (who: string, when: string) => `${who} · ${when}`,
     importSize: (bytes: number) =>
@@ -1618,13 +1209,7 @@ export const en = {
       review > 0
         ? `Closes ${close}, sends ${review} to review`
         : `Closes ${close}`,
-    uniquenessDeclare: "Declare and close",
-    /* 声明过了、只是还没对过账（导入的，或声明之前就在的行） */
-    uniquenessReconcile: "Close them",
     uniquenessDeclared: "Declared",
-    uniquenessBusy: "Closing…",
-    uniquenessDone: (close: number, review: number) =>
-      review > 0 ? `Closed ${close} · ${review} in Review` : `Closed ${close}`,
     uniquenessSince: (d: string) => `since ${d}`,
     /* 数字是**忽略之后**还在涨的那个——这一行的全部意义就在于此：
        当初"只出现过一次"的判断依据可能早就不成立了 */
@@ -1643,68 +1228,7 @@ export const en = {
         .join(" and ");
       return `The documents use ${what} the ontology has no place for.`;
     },
-    approve: "Add",
-    /* 映射那一档的按钮。刻意不叫 Add——它不加东西，本体里已经有了。
-       两个按钮都写 Add 的话，"已经有了"这件事在界面上就消失了 */
-    mapOver: "Use existing",
-    /* 影响面：采纳一个提案会把多少条无谓词事实认过去。
-       没有这一句，"Add" 只是凭空多一个空关系 */
-    /* 自动扩本体的通知：默认开启的前提是它的动作可见且可退。
-       只记在审计台账里不算可见——那是查证用的，不是通知用的 */
     proposals: "AI proposals",
-    /* ---- 0061: the ontology agent and its questions ---- */
-    askAgent: "Ask the agent",
-    agentQueued:
-      "The agent is looking — proposals appear here when it is done.",
-    agentWaiting: "Agent working…",
-    agentChip: "agent",
-    servesQuestions: (n: number) =>
-      n === 1 ? "serves 1 question" : `serves ${n} questions`,
-    bindsShapes: (n: number) =>
-      n === 1 ? "binds 1 phrase shape" : `binds ${n} phrase shapes`,
-    bindsKindWords: (n: number) =>
-      n === 1 ? "1 kind word" : `${n} kind words`,
-    closestExisting: (key: string, label: string) => `closest: ${key} ${label}`,
-    rejectProposal: "Reject",
-    rejectReasonPrompt:
-      "Why not? (optional — the agent reads it before proposing again)",
-    rejectedProposal: "Rejected",
-    questions: "Competency questions",
-    questionPlaceholder:
-      "e.g. Which companies did each founder start, and when?",
-    addQuestion: "Add",
-    noQuestions:
-      "No questions yet. Without them the agent judges proposals only by the phrases documents use.",
-    retireQuestion: "Retire",
-    deleteQuestion: "Delete",
-    questionAdded: "Question added",
-    questionRetired: "Question retired",
-    askQuestions: "Ask the agent for questions",
-    questionsQueued:
-      "The agent is writing questions — they appear here when it is done.",
-    acceptQuestion: "Accept",
-    questionAnswered: "answered",
-    questionUnanswered: "not answered",
-    /* 回答从哪里来的（competency.mjs 记的 via） */
-    questionVia: {
-      graph: "from the graph",
-      text: "from text",
-      both: "graph and text"
-    } as Record<string, string>,
-    questionsScore: (answered: number, checked: number) =>
-      `${answered} of ${checked} answered`,
-    viaGraph: (withGraph: number, graphOnly: number) =>
-      `${withGraph} with graph facts · ${graphOnly} graph only`,
-    proposalsChanged: (changed: number, decided: number) =>
-      `${changed} of ${decided} proposals changed`,
-    /* ---- Schema diagram ---- */
-    schemaDiagram: "Schema diagram",
-    /* 从前这句把「先加个类或导入 OWL 文件」说成了开始的前提，而本体本来就
-       从语料里长（0003，默认开）——那句话正是 #313 说的劝退点。现在只说状态，
-       动作留给左栏本来就有的 New class 与 Import */
-    schemaEmpty:
-      "No classes yet. Documents are read without them; classes and properties are what turn what was read into typed facts. Have the agent propose them from your documents, import an ontology, or add a class yourself.",
-    schemaEmptyAction: "See what the documents need",
     schemaFitView: "Fit view",
     schemaZoomIn: "Zoom in",
     schemaZoomOut: "Zoom out",
@@ -1712,7 +1236,6 @@ export const en = {
     schemaLegendRelation: "Relations",
     schemaLegendDisjoint: "Disjoint",
     schemaLegendRule: "Business rule",
-    schemaUnscoped: (n: number) => `Unscoped properties (${n})`,
     // 取景说明：大本体只画库用到的类，这里说没画的有多少、为什么、去哪找
     schemaMoreClasses: (n: number) => (n === 1 ? "+1 class" : `+${n} classes`),
     schemaClosePanel: "Close",
@@ -1722,12 +1245,6 @@ export const en = {
     schemaTabRelations: "Relations",
     schemaTabAttributes: "Attributes",
     schemaTabInstances: "Instances",
-    schemaAddRelationship: "New relationship…",
-    schemaCheckDefects: (n: number) =>
-      n === 1
-        ? "1 new ontology issue from this change"
-        : `${n} new ontology issues from this change`,
-    schemaCheckReview: "Review",
     /** 画布上并成一条的关系边写的字 */
     schemaBundle: (n: number) => `${n} relations`,
     schemaOutgoing: "From this class",
@@ -1750,11 +1267,6 @@ export const en = {
     filterRejected: "Rejected",
     searchPlaceholder: "Search concept, source or table…",
     keyword: "Keyword",
-    total: (n: number) => `${n} total`,
-    range: (from: number, to: number, total: number) =>
-      `${from}–${to} of ${total}`,
-    prev: "Previous",
-    next: "Next",
     empty:
       "No definitions yet. Mount a data source, then run Explore to have an agent propose a first batch.",
     emptyFiltered: "No definitions match.",
@@ -1768,7 +1280,6 @@ export const en = {
     colActions: "Actions",
     approve: "Confirm",
     reject: "Reject",
-    selectPage: "Select this page",
     selectMapping: (name: string, source: string) =>
       `Select ${name} from ${source}`,
     selected: (n: number) => (n === 1 ? "1 selected" : `${n} selected`),
@@ -1826,7 +1337,6 @@ export const en = {
       if (r.truncated) parts.push("(schema truncated)");
       return `Last exploration: ${parts.join(" / ")}`;
     },
-    lastRunMissing: "No exploration has run yet.",
     sourcesEmpty: "No data sources mounted.",
     sourcesNoneAvailable:
       "No data sources registered yet — ask a deployment admin to register one.",
@@ -1834,11 +1344,8 @@ export const en = {
   },
   review: {
     title: "Review",
-    tabHistory: "History",
     empty: "Nothing to review — the graph is clean.",
     historyEmpty: "No merges yet.",
-    // 左栏分类导航
-    railOverview: "Overview",
     /* Review redesign (2026-11-26): KPI bar / queue groups / stats card */
     kpiWaiting: "Awaiting me",
     kpiDone30: "Done in 30d",
@@ -1862,9 +1369,6 @@ export const en = {
     railDecisions: "Decisions",
     railMerges: "Merges",
     railAgent: "Agent",
-    /* 队列术语的 ⓘ 悬停解释（内容区标题旁；数据映射例外在左栏行内）。
-       规格 review-terminology.md §2。与 agent 面板长文案的键 `agentHint`
-       区分，队列行的这一条叫 `railAgentQueueHint` */
     categoryEmpty: "This queue is clear.",
     // agent 的队列（0025）
     agentTitle: "Agent",
@@ -1915,14 +1419,6 @@ export const en = {
     agentDeciding: "The agent is deciding this pair",
     // 总览（#377）
     overviewTitle: "Overview",
-    overviewWaiting: "Waiting",
-    overviewAllClear: "Nothing is waiting — the base is clean.",
-    overviewOldest: (days: number) =>
-      days === 0
-        ? "oldest since today"
-        : days === 1
-          ? "oldest since yesterday"
-          : `oldest waiting ${days} days`,
     overviewOpen: "Review these",
     overviewDecided: "Decided",
     overviewLast7: "Last 7 days",
@@ -1984,13 +1480,6 @@ export const en = {
       auto_merged: "Merged by the AI adjudicator",
       kept_apart: "The AI adjudicator judged these different"
     } as Record<string, string>,
-    /** 闸门留下的原因，按 kind 措辞；value 是谓词标签或一个数 */
-    impact: {
-      contradiction: (p: string) =>
-        `it would put two “${p}” facts on one entity`,
-      derived: (n: string) => `${n} derived facts rest on one side`,
-      answered: (n: string) => `one side was named in ${n} answers`
-    } as Record<string, (v: string) => string>,
     duplicates: "Duplicates",
     stageAdjudicating: "AI adjudicating",
     stageHuman: "Needs your decision",
@@ -2041,7 +1530,6 @@ export const en = {
     alignmentAwaitsMarks: (property: string) =>
       `Bound to ${property}, but what a single date marks is not settled. Until you say, statements with a single date stay in the open graph.`,
     alignmentRuleImplies: (property: string) => `also implies ${property}`,
-    alignmentRuleObjectIsStatement: "object: the statement's own object",
     alignmentRuleReading: (reading: string) =>
       `object: read from the words as ${reading.replace(/_/g, " ")}`,
     alignmentRuleKindWord: (word: string) => `things called "${word}"`,
@@ -2080,10 +1568,6 @@ export const en = {
     errataDecided: "Saved.",
     alignmentTooMany: (n: number) =>
       `${n} properties could apply; too many to ask the model. Pick one or leave it open.`,
-    alignmentConflict:
-      "This decision conflicts with the current state. Refresh and review it before trying again.",
-    alignmentKindWordBusy:
-      "This kind word is being updated by another operation. Please try again shortly.",
     alignmentAccepted:
       "Decision saved. The typed graph is being recomputed and will refresh here when it is done.",
     defects: "Ontology",
@@ -2096,8 +1580,6 @@ export const en = {
     defectInverseNotMutual: "The inverse does not point back",
     defectSubPropertyCycle: "subPropertyOf runs in a circle",
     defectRulesDisagree: "Two rules produce contradicting derivations",
-    rulesDisagreeCount: (n: number) =>
-      `${n} pair(s) of derivations held back until this is settled`,
     rulesDisagreeRule: (
       a: string,
       va: string,
@@ -2108,15 +1590,6 @@ export const en = {
     defectNeverInstantiable: "no instance can ever satisfy it",
     defectFixed: "I fixed the ontology",
     defectAccepted: "Leave it",
-    runInference: "Run inference",
-    inferring: "Inferring…",
-    inferenceNoRules:
-      "No transitive or symmetric property is declared, so there is no rule to run.",
-    inferenceAdded: (n: number) => `${n} facts derived`,
-    inferenceRetracted: (n: number) => `${n} retracted`,
-    inferenceNothing: "Nothing new to derive",
-    inferenceCapped: (n: number) =>
-      `${n} predicate(s) hit the per-predicate limit and were not closed fully`,
     violations: "Axioms",
     violationSelfLoop: "Points at itself",
     violationAsymmetry: "Both directions hold at once",
@@ -2159,8 +1632,6 @@ export const en = {
      *  一条会让人以为界面漏了东西 */
     checkNothingNew: "Nothing new",
     checkClean: (n: number) => `${n} facts checked, no contradictions`,
-    mappings: "Data mapping",
-    mappingDerived: "derived",
     // 记忆抽出、等人点头的事实（0015）
     pending: "Awaiting your nod",
     pendingNoPredicate:
@@ -2212,7 +1683,6 @@ export const en = {
     reset: "Reset",
     edit: "Edit",
     retry: "Retry",
-    keepTyping: (n: number) => `${n} more — keep typing to narrow down`
   },
   kbset: {
     title: "Knowledge base settings",
@@ -2228,26 +1698,11 @@ export const en = {
     requeue: "Run again",
     requeued: (n: number) =>
       n === 1 ? "1 job back in the queue" : `${n} jobs back in the queue`,
-    /* 语料语言。措辞要把"这不是界面语言"讲清楚，否则一定有人当成界面开关 */
     cardIdentity: "Name and description",
-    cardVisibilityFoot:
-      "Takes effect immediately. Roles granted under Members are kept either way.",
     cardAutomation: "What runs on its own",
     cardJobs: "Background jobs",
     ontologyLang: "Language of this ontology",
     defaultOpenLabel: "Open",
-    data: "Data",
-    dataMount: "Mount",
-    dataUnmount: "Unmount",
-    dataSyncSchema: "Refresh schema",
-    dataSchemaSynced: (n: number) => `Schema ingested (${n} tables)`,
-    dataExplore: "Explore mappings",
-    dataExploreQueued:
-      "Exploration queued — proposals will appear in Review shortly.",
-    dataNone: "No data sources mounted.",
-    dataNoneAvailable:
-      "No data sources registered yet — ask a deployment admin to register one.",
-    dataNewConn: "Register a new connection",
     activity: "Activity",
     auditAllActions: "All actions",
     auditSince: "From this date",
@@ -2342,13 +1797,10 @@ export const en = {
     deleteRowBtn: "Delete"
   },
   members: {
-    title: "Deployment users",
     systemAdmin: "System admin",
     remove: "Remove",
     deactivate: "Deactivate",
     cancel: "Cancel",
-    deactivatedTitle: "Deactivated accounts",
-    editMember: "Edit member",
     close: "Close",
     save: "Save",
     reactivate: "Restore",

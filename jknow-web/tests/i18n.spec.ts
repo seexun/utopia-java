@@ -55,12 +55,9 @@ describe("i18n 词典：结构同构（en 定结构，zh 补齐）", () => {
 });
 
 describe("i18n 词典：审定术语抽检（zh 取值与旧仓一致）", () => {
-  it("登录页字段与文案", () => {
+  it("登录与账号字段文案", () => {
     expect(zh.login.signIn).toBe("登录");
-    expect(zh.login.signUp).toBe("注册");
     expect(zh.login.email).toBe("邮箱");
-    expect(zh.login.password).toBe("密码（至少 8 位）");
-    expect(zh.login.networkError).toBe("网络异常，请重试");
     expect(zh.login.displayName).toBe("显示名称");
   });
 
@@ -72,10 +69,8 @@ describe("i18n 词典：审定术语抽检（zh 取值与旧仓一致）", () =>
 
   it("导航与领域词", () => {
     expect(zh.nav.graph).toBe("图谱");
-    expect(zh.nav.library).toBe("文库");
     expect(zh.nav.ask).toBe("对话");
     expect(zh.nav.search).toBe("检索");
-    expect(zh.nav.settings).toBe("设置");
     expect(zh.nav.signOut).toBe("退出登录");
     expect(zh.review.title).toBe("审核");
     expect(zh.ontology.title).toBe("本体");
