@@ -129,7 +129,8 @@ public class AdminUsersController {
 
     /** 若依内置「普通角色」（role_key=common，V0000 基线自带）：知识区的 :list/:edit
      *  权限位都挂在它身上——代开账号必须授它，否则账号登得进去、进系统处处 403、
-     *  菜单是空的。绝不授角色 1：界面下拉的 admin/editor/viewer 是**工作区角色**
+     *  菜单是空的。V0117 起它只持知识菜单（27 行）：授它拿不到系统管理 / 监控 / 工具。
+     *  绝不授角色 1：界面下拉的 admin/editor/viewer 是**工作区角色**
      *  （落点 memberships.role），工作区管理员 ≠ 部署级系统管理员。 */
     private static final long COMMON_ROLE_ID = 2L;
 

@@ -41,7 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * V0110 侧栏两页改随页面用词（2212 审查→审核、2203 问答→对话，按钮权限行 2171/2172 随页面；
  * 只改 menu_name，行数零变动）、
  * V0116 侧栏菜单名统一 3–5 个字（九个页面名只加前后缀、不换词；文库页按钮行 2161/2162
- * 摄取→文库；只改 menu_name，行数零变动）
+ * 摄取→文库；只改 menu_name，行数零变动）与
+ * V0117 普通角色收回系统菜单（role 2 只留知识区间 27 行——代开的知识区账号连「只读」都曾拿到
+ * 系统管理 / 监控 / 工具的全部权限位；关联行 111 → 27，只删不增）
  * 为本工程新写。
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -49,8 +51,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
-     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 */
-    private static final int MIGRATION_COUNT = 117;
+     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 */
+    private static final int MIGRATION_COUNT = 118;
 
     /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
      *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——
@@ -297,10 +299,17 @@ class MigrationTests {
                         + " and menu_type = 'F' and parent_id = 2200 and visible = '0' and status = '0'"),
                 "V0105 补回的工作空间 perms 载体行 2111/2112 应为 F 型挂 2200 下、显示且正常"
                         + "（F 不进侧栏导航，仅向权限集合贡献 knowledge:workspace:list/edit）");
-        assertEquals(111, queryInt(
+        assertEquals(27, queryInt(
                 "select count(*) from sys_role_menu where role_id = 2"),
-                "role 2 关联总数应为 111（V0000 基线 85 系统菜单 + V0105 知识区间 27 = 112，"
-                        + "V0106 孤儿行通用清去 V0103 删菜单遗留的 (2,4) 若依官网关联 = 111）");
+                "role 2 关联总数应为 27（V0000 基线 85 系统菜单 + V0105 知识区间 27 = 112，"
+                        + "V0106 孤儿行通用清去 (2,4) 若依官网关联 = 111；V0117 把系统菜单整段收回，"
+                        + "只剩知识区间）");
+        assertEquals(0, queryInt(
+                "select count(*) from sys_role_menu rm join sys_menu m on m.menu_id = rm.menu_id"
+                        + " where rm.role_id = 2 and coalesce(m.perms, '') <> ''"
+                        + " and m.perms not like 'knowledge:%'"),
+                "role 2 不应再持有任何非知识区权限位（代开的知识区账号不碰系统管理 / 监控 / 工具；"
+                        + "三个分组目录行没有权限位串，不算）");
         // —— V0106 演示访客只读角色断言群（安全核心：demo 侧栏只见三分组；V0113 起真只读）——
         assertEquals("demo", queryInt2Str(
                 "select role_key from sys_role where role_id = 3"),
