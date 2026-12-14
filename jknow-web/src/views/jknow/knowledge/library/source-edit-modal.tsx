@@ -106,7 +106,9 @@ export const SourceEditModal = defineComponent({
           name: name.value.trim(),
           ...(kind === "custom" && icon.value ? { icon: icon.value } : {}),
           ...(config ? { config } : {}),
-          ...(syncing ? { ...schedule.value } : {})
+          // 日程是嵌套对象，出现即整体覆盖调度；放顶层的话服务端当没改
+          // （新建路由才读顶层的两个键——两条路由的契约不同）
+          ...(syncing ? { schedule: schedule.value } : {})
         });
       },
       onSuccess: () => props.onDone()

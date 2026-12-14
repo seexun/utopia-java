@@ -1,7 +1,8 @@
 /* 来源设置弹窗（遗留 3 收口）：PATCH 请求体装配形状钉 + danger zone 删除闸
    （对照旧仓 Library.tsx 的 SourceEditModal）。编辑的契约面 = 每种类型送哪些
    字段：url/rss/custom/github_issues 各自成块、auth_header 留空不送（凭据
-   只进不出）、日程随 syncing 类型直送既有值；删除要走打字级确认。 */
+   只进不出）、日程随 syncing 类型装进嵌套的 schedule 对象（出现即整体覆盖调度；
+   放顶层服务端当没改）；删除要走打字级确认。 */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mount, flushPromises } from "@vue/test-utils";
 import { VueQueryPlugin } from "@tanstack/vue-query";
@@ -89,7 +90,7 @@ async function submit(wrapper: ReturnType<typeof mount>) {
 }
 
 describe("SourceEditModal：PATCH 请求体按类型装配", () => {
-  it("url：改名 + 改 urls；syncing 类型直送既有日程", async () => {
+  it("url：改名 + 改 urls；syncing 类型带上既有日程（嵌套的 schedule 对象）", async () => {
     const w = mountModal(source());
     await flushPromises();
     await setInput(w, 0, "抓取改");
@@ -106,8 +107,45 @@ describe("SourceEditModal：PATCH 请求体按类型装配", () => {
     expect(updateMock).toHaveBeenCalledWith("k1", "s1", {
       name: "抓取改",
       config: { urls: ["https://a.example.com", "https://b.example.com"] },
-      sync_interval_minutes: 60,
-      sync_cron: null
+      schedule: { sync_interval_minutes: 60, sync_cron: null }
+    });
+  });
+
+  it("url：日程选择器换成「每天」并改时间 → schedule 整体换成新的 cron", async () => {
+    const w = mountModal(source());
+    await flushPromises();
+    const tab = (label: string) =>
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+        b => b.textContent?.trim() === label
+      )!;
+    tab(S.library.schedule.daily as string).click();
+    await flushPromises();
+    const timeInput = w
+      .findAllComponents({ name: "ElInput" })
+      .find(c => c.props("placeholder") === "09:00")!;
+    await timeInput.vm.$emit("update:modelValue", "08:30");
+    await flushPromises();
+    await submit(w);
+    expect(updateMock).toHaveBeenCalledWith("k1", "s1", {
+      name: "抓取",
+      config: { urls: ["https://a.example.com"] },
+      schedule: { sync_interval_minutes: null, sync_cron: "30 08 * * *" }
+    });
+  });
+
+  it("url：换成「手动」→ schedule 两个键都为 null（关闭定时，不是保留原值）", async () => {
+    const w = mountModal(source());
+    await flushPromises();
+    const manual = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+      b => b.textContent?.trim() === S.library.schedule.manual
+    )!;
+    manual.click();
+    await flushPromises();
+    await submit(w);
+    expect(updateMock).toHaveBeenCalledWith("k1", "s1", {
+      name: "抓取",
+      config: { urls: ["https://a.example.com"] },
+      schedule: { sync_interval_minutes: null, sync_cron: null }
     });
   });
 
@@ -144,8 +182,7 @@ describe("SourceEditModal：PATCH 请求体按类型装配", () => {
     expect(updateMock).toHaveBeenCalledWith("k1", "s1", {
       name: "抓取",
       config: { repo: "org/new", include_pull_requests: false },
-      sync_interval_minutes: 60,
-      sync_cron: null
+      schedule: { sync_interval_minutes: 60, sync_cron: null }
     });
   });
 
