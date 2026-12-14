@@ -239,7 +239,6 @@ export const SourceModal = defineComponent({
       );
     });
 
-    const hints = S.library.sourceKindHints as Record<string, string>;
     const kindLabels = S.library.sourceKinds as Record<string, string>;
     const iconKeys = Object.keys(SOURCE_ICONS);
 
@@ -292,19 +291,14 @@ export const SourceModal = defineComponent({
                     })}
                   </el-select>
                 </Field>
-                {/* 类型自解释：一行说明；接口细节移入内置文档，弹窗只留链接 */}
-                <p class="mb-4 text-aux leading-relaxed text-ink-2">
-                  {hints[k]}
-                  {k === "custom" && (
-                    <RouterLink
-                      to="/docs/ingest"
-                      target="_blank"
-                      class="link-inline ml-1"
-                    >
+                {/* 接口细节在内置文档里；custom 类型在这里只留一个文档链接 */}
+                {k === "custom" && (
+                  <p class="mb-4">
+                    <RouterLink to="/docs/ingest" target="_blank" class="link-inline">
                       {(S.library.ingestGuide as string)}
                     </RouterLink>
-                  )}
-                </p>
+                  </p>
+                )}
 
                 <Field label={(S.library.sourceName as string)}>
                   {input(name)}
@@ -386,11 +380,6 @@ export const SourceModal = defineComponent({
                         <el-option value="feed" label={(S.library.rssModeFeed as string)} />
                       </el-select>
                     </Field>
-                    <p class="-mt-1 mb-3 text-aux leading-relaxed text-ink-2">
-                      {rssContentMode.value === "full_new_items"
-                        ? S.library.rssFullModeHint
-                        : S.library.rssFeedModeHint}
-                    </p>
                   </>
                 )}
                 {k === "jira_issues" && (

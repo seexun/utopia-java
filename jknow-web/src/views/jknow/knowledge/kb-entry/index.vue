@@ -96,9 +96,6 @@ const workspaceReady = computed(
         <h2 class="text-xl text-ink">
           {{ S.kbEntry.guideTitle }}
         </h2>
-        <p class="mt-2 text-sm leading-relaxed text-ink-2">
-          {{ S.kbEntry.guideBody }}
-        </p>
         <el-button class="mt-4" size="default" @click="reload">
           {{ S.kbEntry.retry }}
         </el-button>

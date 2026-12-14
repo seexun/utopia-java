@@ -277,7 +277,6 @@ async function create() {
               class="flex flex-col items-center gap-3 py-4 text-center leading-normal"
             >
               <p class="text-body text-ink">{{ S.kbEntry.guideTitle }}</p>
-              <p class="text-sub text-ink-2">{{ S.kbEntry.guideBody }}</p>
               <el-button @click="reload">{{ S.kbEntry.retry }}</el-button>
             </div>
             <div
@@ -335,7 +334,6 @@ async function create() {
               {{ S.settings.kbs.description }}
             </div>
             <el-input v-model="desc" type="textarea" :rows="3" />
-            <div class="text-aux text-ink-2">{{ S.settings.kbs.descriptionHint }}</div>
             <el-checkbox
               v-model="restricted"
               class="mt-1"
@@ -370,7 +368,6 @@ async function create() {
                 </span>
               </el-option>
             </el-select>
-            <div class="text-aux text-ink-2">{{ S.settings.kbs.packsHint }}</div>
           </div>
           <p v-if="createErr" class="mt-2 text-sub text-danger">{{ createErr }}</p>
         </div>

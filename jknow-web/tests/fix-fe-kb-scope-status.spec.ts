@@ -72,10 +72,9 @@ afterEach(() => {
 });
 
 describe("KbScopeStatus（审查 L6）", () => {
-  it("404：显示「库不在了」的标题与说明，附「回到首页」", async () => {
+  it("404：显示「库不在了」的标题，附「回到首页」", async () => {
     const w = await mountAt(KbScopeStatus, "/kb/kb-gone/library", { status: 404 });
     expect(w.text()).toContain(S.kbScope.missingTitle);
-    expect(w.text()).toContain(S.kbScope.missingBody);
     expect(w.text()).toContain(S.nav.returnHome);
   });
 

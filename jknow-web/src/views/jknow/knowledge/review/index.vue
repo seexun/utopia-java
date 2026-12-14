@@ -170,22 +170,21 @@ const PAGE_SIZE: Record<Exclude<Sel, "overview">, number> = {
   agent: 20
 };
 
-/** infoHint：标题旁 ⓘ 的悬停短句（W3 收口，任务 5 M-1 后半——旧仓 railXxxHint
-    短版挂这里；长版 hint 已在标题下白纸黑字）。merges 无副题也就不配 ⓘ（旧仓同）。 */
-const SECTION: Record<Sel, { title: string; hint: string | null; infoHint: string | null }> = {
-  overview: { title: S.review.overviewTitle, hint: S.review.overviewHint, infoHint: S.review.railOverviewHint },
-  pending: { title: S.review.pending, hint: S.review.pendingHint, infoHint: S.review.railPendingHint },
-  duplicates: { title: S.review.duplicates, hint: S.review.duplicatesHint, infoHint: S.review.railDuplicatesHint },
-  conflicts: { title: S.review.conflicts, hint: S.review.conflictsHint, infoHint: S.review.railConflictsHint },
-  unconfirmed: { title: S.review.unconfirmed, hint: S.review.unconfirmedHint, infoHint: S.review.railUnconfirmedHint },
-  lowconf: { title: S.review.lowConfidence, hint: S.review.lowConfidenceHint, infoHint: S.review.railLowConfidenceHint },
-  violations: { title: S.review.violations, hint: S.review.violationsHint, infoHint: S.review.railViolationsHint },
-  defects: { title: S.review.defects, hint: S.review.defectsHint, infoHint: S.review.railDefectsHint },
-  alignment: { title: S.review.alignment, hint: S.review.alignmentHint, infoHint: S.review.railAlignmentHint },
-  errata: { title: S.review.errata, hint: S.review.errataHint, infoHint: S.review.railErrataHint },
-  decisions: { title: S.review.decisionsTitle, hint: S.review.decisionsHint, infoHint: S.review.railDecisionsHint },
-  merges: { title: S.review.mergeHistory, hint: null, infoHint: null },
-  agent: { title: S.review.agentTitle, hint: S.review.agentHint, infoHint: S.review.railAgentQueueHint }
+/** 各档的标题（右栏处理台顶上那一行；左栏导航另有各档的短名）。 */
+const SECTION: Record<Sel, string> = {
+  overview: S.review.overviewTitle,
+  pending: S.review.pending,
+  duplicates: S.review.duplicates,
+  conflicts: S.review.conflicts,
+  unconfirmed: S.review.unconfirmed,
+  lowconf: S.review.lowConfidence,
+  violations: S.review.violations,
+  defects: S.review.defects,
+  alignment: S.review.alignment,
+  errata: S.review.errata,
+  decisions: S.review.decisionsTitle,
+  merges: S.review.mergeHistory,
+  agent: S.review.agentTitle
 };
 
 const route = useRoute();
@@ -624,17 +623,12 @@ function setPicked(on: boolean, id?: string) {
                 </span>
               </button>
             </template>
-            <!-- 数据映射：外链（带 ⓘ 与计数），收在导航末尾 -->
+            <!-- 数据映射：外链（带计数），收在导航末尾 -->
             <RouterLink
               class="flex w-full items-center gap-2 rounded-ctl px-2.5 py-[7px] text-sub hover:bg-primary-soft"
               :to="`/kb/${kbId}/mappings`"
             >
               <span class="truncate">{{ S.review.railMappings }}</span>
-              <el-tooltip :content="S.review.railMappingsHint" placement="top">
-                <span
-                  class="inline-grid size-[14px] shrink-0 cursor-help place-items-center rounded-full border border-ink-3 text-aux text-ink-3"
-                >i</span>
-              </el-tooltip>
               <span
                 v-if="counts.mappings > 0"
                 class="ml-auto shrink-0 rounded-full border border-line bg-card px-1.5 text-[11px] leading-4 tabular-nums text-ink-2"
@@ -655,28 +649,10 @@ function setPicked(on: boolean, id?: string) {
       </p>
 
       <section v-if="reviewData || sel === 'decisions' || sel === 'overview'">
-        <!-- 档标题行：队列过滤条已承担导航，这里降一档（text-title）保留
-             档名 + ⓘ 悬停短句 + 白纸黑字的长版 hint（信息零丢失） -->
-        <div class="mb-4">
-          <div class="flex items-center gap-2">
-            <h2 class="text-card-title font-semibold text-ink">
-              {{ SECTION[active].title }}
-            </h2>
-            <!-- ⓘ 悬停短句（railXxxHint）：第 4 轮走查从左栏行内移来（旧仓同位） -->
-            <el-tooltip
-              v-if="SECTION[active].infoHint"
-              :content="SECTION[active].infoHint"
-              placement="right"
-            >
-              <span
-                class="inline-grid size-[14px] shrink-0 cursor-help place-items-center rounded-full border border-ink-3 text-aux text-ink-3"
-              >i</span>
-            </el-tooltip>
-          </div>
-          <p v-if="SECTION[active].hint" class="mt-1 text-sub text-ink-2">
-            {{ SECTION[active].hint }}
-          </p>
-        </div>
+        <!-- 档标题行：队列过滤条已承担导航，这里降一档（text-card-title）保留档名 -->
+        <h2 class="mb-4 text-card-title font-semibold text-ink">
+          {{ SECTION[active] }}
+        </h2>
 
         <!-- 空态：整个待办全清 vs 单类清空（公理/缺陷两档除外） -->
         <div

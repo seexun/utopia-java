@@ -901,7 +901,6 @@ const composerSendDisabled = computed(
       <DangerConfirm
         v-if="pendingDelete"
         :title="S.ask.deleteTitle"
-        :hint="S.ask.deleteHint(pendingDelete.title || S.ask.untitled)"
         :confirm-label="S.ask.deleteBtn"
         :cancel-label="S.ask.cancel"
         @confirm="

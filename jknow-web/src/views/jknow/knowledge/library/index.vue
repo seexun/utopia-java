@@ -634,12 +634,10 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               >
                 {{ scheduleLabel(selectedSource) }}
               </span>
-              <!-- RSS 内容模式徽标（M1，对照旧仓 Library.tsx:981-987）：模式一眼可辨，
-                   悬停有「只为开启之后新出现的条目抓取全文。」提示 -->
+              <!-- RSS 内容模式徽标（M1，对照旧仓 Library.tsx:981-987）：模式一眼可辨 -->
               <span
                 v-if="selectedSource.kind === 'rss'"
                 class="shrink-0 text-ink-2"
-                :title="S.library.rssContentModeHint"
               >
                 {{
                   rssMode === "full_new_items"
@@ -656,13 +654,6 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                 {{ S.library.rssHydrationCounts(rssHydration) }}
               </span>
             </template>
-            <span v-else class="min-w-0 truncate text-ink-2">
-              {{
-                S.library.sourceKindHints[
-                  selectedSource.kind as keyof typeof S.library.sourceKindHints
-                ] ?? ""
-              }}
-            </span>
             <div class="ml-auto flex shrink-0 items-center gap-2">
               <!-- 摄入接口指南（M3，对照旧仓 Library.tsx:1011-1022）：custom 拉取 /
                   api·statements 推送的集成文档随手可达（新标签打开 /docs/ingest）；
@@ -1136,7 +1127,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                 </div>
                 <div v-else-if="canUpload" class="lib-dropzone lib-fill">
                   <UploadIcon width="22" height="22" class="lib-dropzone-icon" />
-                  <p class="lib-dropzone-line">{{ S.library.dropHint }}</p>
+                  <p class="lib-dropzone-line">{{ S.library.dropLabel }}</p>
                   <p class="lib-dropzone-formats">{{ S.library.formats }}</p>
                 </div>
                 <div v-else class="lib-empty lib-fill">
@@ -1174,7 +1165,6 @@ function rowSourceIcon(row: SourceDoc): Component | null {
     <DangerConfirm
       v-if="purging"
       :title="S.library.purgeTitle"
-      :hint="S.library.purgeHint(purging.filename)"
       :require-text="purging.filename"
       :confirm-label="S.library.purgeConfirm"
       :cancel-label="S.library.cancel"
@@ -1187,7 +1177,6 @@ function rowSourceIcon(row: SourceDoc): Component | null {
     <DangerConfirm
       v-if="rebuilding"
       :title="S.library.rebuildTitle"
-      :hint="S.library.rebuildHint(docs.data.value?.ready ?? 0, kbName)"
       :require-text="kbName"
       :confirm-label="S.library.rebuildConfirm"
       :cancel-label="S.library.cancel"
@@ -1199,12 +1188,6 @@ function rowSourceIcon(row: SourceDoc): Component | null {
     <DangerConfirm
       v-if="cleaning && selectedSource"
       :title="S.library.cleanupTitle"
-      :hint="
-        S.library.cleanupHint(
-          selectedSource.missing_count,
-          selectedSource.name
-        )
-      "
       :confirm-label="S.library.cleanupConfirm"
       :cancel-label="S.library.cancel"
       :busy="cleanupMissing.isPending.value"
@@ -1212,17 +1195,10 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       @cancel="cleaning = false"
     />
     <!-- 来源重抽（M7，对照旧仓 Library.tsx:843-856）：轻确认（不毁数据，只是
-        费时费钱），无需打字解锁；hint 报当前作用域已就绪篇数（选中来源时 =
-        该来源的篇数，旧仓 docs.data.ready 同款口径） -->
+         费时费钱），无需打字解锁 -->
     <DangerConfirm
       v-if="reExtracting && selectedSource"
       :title="S.library.reExtractTitle"
-      :hint="
-        S.library.reExtractHint(
-          docs.data.value?.ready ?? 0,
-          selectedSource.name
-        )
-      "
       :confirm-label="S.library.reExtractConfirm"
       :cancel-label="S.library.cancel"
       :busy="reExtractSource.isPending.value"

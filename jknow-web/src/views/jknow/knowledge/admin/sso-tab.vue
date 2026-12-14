@@ -46,9 +46,9 @@ const paged = computed(() =>
   <div class="list-page gap-4">
     <div
       v-if="status.data.value && !status.data.value.enabled"
-      class="rounded-card border border-line bg-card p-8 text-center text-body text-ink-2"
+      class="rounded-card border border-line bg-card px-5 py-4 text-body text-ink"
     >
-      {{ S.settings.sso.disabled }}
+      {{ S.settings.sso.notConfigured }}
     </div>
 
     <template v-else>
@@ -124,7 +124,6 @@ const paged = computed(() =>
     <DangerConfirm
       v-if="confirming"
       :title="S.settings.sso.unlinkTitle(confirming.email)"
-      :hint="S.settings.sso.unlinkHint"
       :confirm-label="S.settings.sso.unlink"
       :cancel-label="S.members.cancel"
       :busy="unlink.isPending.value"

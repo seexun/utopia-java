@@ -170,18 +170,6 @@ describe("SourceEditModal：PATCH 请求体按类型装配", () => {
     );
   });
 
-  it("摄取配置改动时出现「旧文档去留」说明（ingestChanged）", async () => {
-    const w = mountModal(source());
-    await flushPromises();
-    expect(document.body.textContent).not.toContain(S.library.editKeepNote);
-    const ta = w
-      .findAllComponents({ name: "ElInput" })
-      .find(c => c.props("type") === "textarea");
-    await ta?.vm.$emit("update:modelValue", "https://other.example.com");
-    await flushPromises();
-    expect(document.body.textContent).toContain(S.library.editKeepNote);
-  });
-
   it("folder：无同步语义——无日程字段、payload 不带日程", async () => {
     const w = mountModal(
       source({ kind: "folder", config: {}, sync_interval_minutes: null, sync_cron: null })

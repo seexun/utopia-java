@@ -20,7 +20,6 @@ import ChatIcon from "~icons/lucide/message-square-text";
 import EmbedIcon from "~icons/lucide/boxes";
 import OcrIcon from "~icons/lucide/scan-text";
 import TranscribeIcon from "~icons/lucide/audio-lines";
-import WarnIcon from "~icons/lucide/triangle-alert";
 import ChevronDownIcon from "~icons/lucide/chevron-down";
 import {
   settings as settingsApi,
@@ -213,20 +212,6 @@ const label = (kind: Kind) =>
   ({ chat: S.models.chat, embed: S.models.embed, ocr: S.models.ocr, transcribe: S.models.transcribe })[
     kind
   ];
-const note = (kind: Kind) =>
-  ({
-    chat: S.models.chatNote,
-    embed: S.models.embedNote,
-    ocr: S.models.ocrNote,
-    transcribe: S.models.transcribeNote
-  })[kind];
-/** 读取执行器尚未迁移的两套：表单上方如实说明 */
-const notWiredNote = (kind: Kind) =>
-  kind === "ocr"
-    ? S.models.ocrNotWired
-    : kind === "transcribe"
-      ? S.models.transcribeNotWired
-      : "";
 
 type Status = "ok" | "fail" | "configured" | "none" | "unsaved";
 const STATUS_TEXT: Record<Status, () => string> = {
@@ -487,7 +472,7 @@ onBeforeRouteLeave(async () => {
   if (!anyDirty.value) return true;
   try {
     // 不自动聚焦「离开」：回车不该等于丢掉修改
-    await ElMessageBox.confirm(S.models.leaveHint, S.models.leaveTitle, {
+    await ElMessageBox.confirm(S.models.leaveConfirm, {
       confirmButtonText: S.models.leave,
       cancelButtonText: S.models.stay,
       type: "warning",
@@ -556,19 +541,9 @@ defineExpose({ testAll: runTestAll, testingAll });
       </nav>
     </div>
 
-    <!-- 右：只有选中那一套。节标题 + 说明；卡内是表单，卡底一条操作栏 -->
+    <!-- 右：只有选中那一套。节标题；卡内是表单，卡底一条操作栏 -->
     <div class="min-w-0 flex-1">
-      <div class="mb-4">
-        <h2 class="text-card-title font-semibold text-ink">{{ label(selected) }}</h2>
-        <p class="mt-1 text-sub text-ink-2">{{ note(selected) }}</p>
-        <p
-          v-if="notWiredNote(selected)"
-          class="mt-2 flex items-start gap-1.5 text-sub text-warning"
-        >
-          <WarnIcon width="14" height="14" class="mt-0.5 shrink-0" />
-          <span>{{ notWiredNote(selected) }}</span>
-        </p>
-      </div>
+      <h2 class="mb-4 text-card-title font-semibold text-ink">{{ label(selected) }}</h2>
 
       <div class="rounded-card border border-line bg-card">
         <div class="max-w-3xl space-y-3 px-5 py-4">
@@ -627,7 +602,6 @@ defineExpose({ testAll: runTestAll, testingAll });
                 :placeholder="S.models.keyPlaceholder"
               />
               <div v-if="hasKey(selected)" class="flex items-center gap-3">
-                <span class="text-aux text-ink-2">{{ S.models.keyKeepHint }}</span>
                 <el-button link @click="cancelRekey(selected)">
                   {{ S.models.cancelChange }}
                 </el-button>
@@ -661,7 +635,6 @@ defineExpose({ testAll: runTestAll, testingAll });
                     :label="e === '' ? S.settings.reasoningDefault : e"
                   />
                 </el-select>
-                <div class="text-sub text-ink-2">{{ S.settings.reasoningHint }}</div>
               </div>
               <div v-else class="form-row">
                 <label class="text-body font-bold text-ink">{{ S.settings.backend }}</label>

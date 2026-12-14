@@ -232,7 +232,6 @@ export const TimeScrubber = defineComponent({
             value={unit.value}
             options={(["year", "month", "day"] as const).map(u => ({
               value: u,
-              title: S.graph.scrubUnitHint,
               label:
                 u === "year"
                   ? S.graph.scrubUnitYear

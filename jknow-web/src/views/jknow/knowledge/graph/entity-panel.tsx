@@ -32,7 +32,7 @@ import type {
 import { S } from "@/i18n";
 import { fmtObjectValue } from "@/domain/objectValue";
 import { fmtTime } from "@/domain/time";
-import { originHint, originLabel } from "@/domain/origin";
+import { originLabel } from "@/domain/origin";
 import { predicateSentence } from "@/domain/predicateText";
 import { localDateTime } from "@/domain/ui";
 import { proofIndentClass } from "./proof";
@@ -226,15 +226,12 @@ const EntityHistoryPanel = defineComponent({
     return () => (
       <div>
         {/* 三态（M-3，旧仓逐字）：取数给加载行；只有「一条都没有」才是空——
-            记录轴上首次断言本身就是一次事件；有内容先说一句这条轴答什么 */}
+            记录轴上首次断言本身就是一次事件 */}
         {q.isPending.value && (
           <p class="p-2 text-body text-ink-2">{S.nav.loading}</p>
         )}
         {!q.isPending.value && total.value === 0 && (
           <p class="p-2 text-sub text-ink-2">{S.graph.historyEmpty}</p>
-        )}
-        {total.value > 0 && (
-          <p class="px-2 pb-2 text-aux text-ink-2">{S.graph.historyHint}</p>
         )}
         {q.data.value && total.value > 0 && (
           <div class="divide-y divide-line">
@@ -307,26 +304,17 @@ const EvidenceList = defineComponent({
               </RouterLink>
               {/* 出处不是原文时写一句（0040） */}
               {originLabel(ev.origin, ev.anchor) && (
-                <span
-                  class="shrink-0 text-aux text-ink-2"
-                  title={originHint(ev.origin, ev.origin_model)}
-                >
+                <span class="shrink-0 text-aux text-ink-2">
                   {originLabel(ev.origin, ev.anchor)}
                 </span>
               )}
               {ev.stale && (
-                <span
-                  class="shrink-0 tabular-nums text-aux text-ink-2"
-                  title={S.graph.staleEvidenceHint}
-                >
+                <span class="shrink-0 tabular-nums text-aux text-ink-2">
                   {S.graph.fromVersion(ev.doc_version)}
                 </span>
               )}
               {ev.document_deleted && (
-                <span
-                  class="shrink-0 text-aux text-warning"
-                  title={S.graph.sourceDeletedHint}
-                >
+                <span class="shrink-0 text-aux text-warning">
                   {S.graph.sourceDeleted}
                 </span>
               )}
@@ -335,10 +323,6 @@ const EvidenceList = defineComponent({
         ))}
         {evidence.data.value?.evidence.length === 0 && (
           <p class="text-sub text-ink-2">{S.graph.noEvidence}</p>
-        )}
-        {/* 这条区间不是原文写的，是引擎对账或人工裁决闭合的 */}
-        {props.fact.corrected && (
-          <p class="text-aux text-ink-2">{S.graph.correctedHint}</p>
         )}
         {/* 置信度只在低到值得怀疑时说话 */}
         {props.fact.confidence < 0.75 && (
@@ -462,18 +446,12 @@ const ProofStepRow = defineComponent({
               <div class="mt-1 text-ink-2">
                 {S.graph.sectionRef(ev.filename, ev.seq + 1)}
                 {ev.stale && (
-                  <span
-                    class="ml-2 tabular-nums text-aux text-ink-2"
-                    title={S.graph.staleEvidenceHint}
-                  >
+                  <span class="ml-2 tabular-nums text-aux text-ink-2">
                     {S.graph.fromVersion(ev.doc_version)}
                   </span>
                 )}
                 {ev.document_deleted && (
-                  <span
-                    class="ml-2 text-aux text-warning"
-                    title={S.graph.sourceDeletedHint}
-                  >
+                  <span class="ml-2 text-aux text-warning">
                     {S.graph.sourceDeleted}
                   </span>
                 )}
@@ -546,10 +524,7 @@ const FactRow = defineComponent({
       ? () => props.onFocusFact?.(fact.id, fact.other_id)
       : undefined;
     return () => (
-      <div
-        class={(fact.stale || props.past) && "opacity-55"}
-        title={fact.stale ? S.graph.staleFactHint : undefined}
-      >
+      <div class={(fact.stale || props.past) && "opacity-55"}>
         {/* 两行：上面是这条事实，下面是我们对它知道些什么 */}
         <div
           role={focus ? "button" : undefined}
@@ -1150,9 +1125,6 @@ export const EntityPanel = defineComponent({
           )}
           {view.value === "derived" && (
             <>
-              <p class="px-2 pb-2 pt-1 text-aux/relaxed  text-ink-2">
-                {S.graph.derivedHint}
-              </p>
               {/* 与 Relations 同一个骨架：方向箭头 + 谓词 + 条数的小标题 */}
               {derivedGroups.value.map(gr => (
                 <div key={gr.key} class="mb-3 last:mb-1">
@@ -1187,9 +1159,6 @@ export const EntityPanel = defineComponent({
                   >
                     {S.graph.blockedTitle}
                   </GroupLabel>
-                  <p class="px-2 pb-2 text-aux/relaxed  text-ink-2">
-                    {S.graph.blockedHint}
-                  </p>
                   {blocked.value.map(b => (
                     <BlockedRow
                       key={b.violation_id}

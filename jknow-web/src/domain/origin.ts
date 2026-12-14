@@ -43,17 +43,3 @@ export function originLabel(origin?: string | null, anchor?: Anchor): string | n
       return null;
   }
 }
-
-/** 悬停说明：这种出处要当心什么，以及是哪个模型读的 */
-export function originHint(origin?: string | null, model?: string | null): string | undefined {
-  const why =
-    origin === "ocr"
-      ? S.origin.ocrHint
-      : origin === "transcribed"
-        ? S.origin.transcribedHint
-        : origin === "described"
-          ? S.origin.describedHint
-          : null;
-  if (!why) return undefined;
-  return model ? `${why} ${S.origin.readBy(model)}` : why;
-}

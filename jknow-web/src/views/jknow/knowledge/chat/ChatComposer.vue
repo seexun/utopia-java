@@ -143,7 +143,6 @@ function scopeButtonClass() {
             </URow>
           </div>
         </el-popover>
-        <span class="text-aux text-ink-2 sle">{{ S.ask.composerHint }}</span>
       </div>
       <!-- **只停正在看的这一场**——切页面、换会话、换库都不打断（liveAnswer.ts），
            别场照常写它们自己的条目（旧仓注释原话）。实心方块按 10 画（旧仓

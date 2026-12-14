@@ -291,7 +291,6 @@ describe("模型配置页：密钥", () => {
     await flushPromises();
     expect(w.find("[data-testid=key-mask]").exists()).toBe(false);
     expect(inputs(w)).toHaveLength(3);
-    expect(w.text()).toContain(S.models.keyKeepHint);
     // 光点「更换」不算改动
     expect(button(w, S.settings.save)!.attributes("disabled")).toBeDefined();
 
@@ -502,19 +501,19 @@ describe("模型配置页：高级设置", () => {
   });
 });
 
-/* ---------- OCR / 转写：读取执行器尚未迁移，如实说明 ---------- */
+/* ---------- OCR / 转写：读取执行器尚未迁移，左栏标「未接通」 ---------- */
 
 describe("模型配置页：未接通的两套", () => {
-  it("文档识别与录音转写标「未接通」并说明；转写没有可测的东西，不给测试按钮", async () => {
+  it("文档识别与录音转写标「未接通」；转写没有可测的东西，不给测试按钮", async () => {
     const w = await mountPage();
     await navButtons(w)[3].trigger("click");
-    expect(w.text()).toContain(S.models.transcribeNotWired);
+    expect(w.text()).toContain(S.models.statusUnwired);
     expect(button(w, S.settings.test)).toBeUndefined();
     // 配置照常能存
     expect(button(w, S.settings.save)).toBeTruthy();
 
     await navButtons(w)[2].trigger("click");
-    expect(w.text()).toContain(S.models.ocrNotWired);
+    expect(w.text()).toContain(S.models.statusUnwired);
     // OCR 只问一声 health，连通性照常能测
     expect(button(w, S.settings.test)!.attributes("disabled")).toBeDefined();
     await type(w, 0, "http://mineru.internal:8000");
@@ -537,7 +536,7 @@ describe("模型配置页：离开确认", () => {
     m.confirm.mockRejectedValueOnce("cancel");
     await router.push("/elsewhere");
     expect(m.confirm).toHaveBeenCalledTimes(1);
-    expect(m.confirm.mock.calls[0][0]).toBe(S.models.leaveHint);
+    expect(m.confirm.mock.calls[0][0]).toBe(S.models.leaveConfirm);
     expect(router.currentRoute.value.path).toBe("/config/models");
 
     await router.push("/elsewhere");
@@ -559,7 +558,9 @@ describe("模型配置页：离开确认", () => {
     const w = await mountPage();
     await type(w, 1, "scratch");
     await router.push("/elsewhere");
-    expect(m.confirm.mock.calls[0][2]).toMatchObject({ autofocus: false });
+    // 确认框只有一句话（没有标题）：参数是（正文, 选项）
+    expect(m.confirm.mock.calls[0][0]).toBe(S.models.leaveConfirm);
+    expect(m.confirm.mock.calls[0][1]).toMatchObject({ autofocus: false });
   });
 
   it("有没保存的修改时关页面 / 刷新也会被拦一下", async () => {

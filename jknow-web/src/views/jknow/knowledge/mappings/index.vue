@@ -399,12 +399,9 @@ const hasMounted = computed(() => mountedList.value.length > 0);
          组件根变 Fragment，AppMain 的 <Transition mode="out-in"> 离场卡死后吞掉 enter，
          渲染空白主区。 -->
     <div class="flex h-full min-h-0 flex-col">
-      <!-- 页头：说明句作副题（随所选档换），口径 / 数据源两档在动作区。库名不在页头
-           重复——左下角库切换器常驻显示当前库名 -->
-      <PageHeader
-        :title="S.mapping.title"
-        :subtitle="tab === 'definitions' ? S.mapping.hint : S.mapping.sourcesHint"
-      >
+      <!-- 页头：口径 / 数据源两档在动作区。库名不在页头重复——左下角库切换器常驻
+           显示当前库名 -->
+      <PageHeader :title="S.mapping.title">
         <template #extra>
           <USegmented
             :value="tab"
@@ -479,12 +476,8 @@ const hasMounted = computed(() => mountedList.value.length > 0);
                 {{ S.mapping.reject }}
               </el-button>
             </template>
-            <span
-              v-if="runNote || status === 'rejected'"
-              class="ml-auto flex min-w-0 flex-col items-end text-sub text-ink-2"
-            >
-              <span v-if="runNote">{{ runNote }}</span>
-              <span v-if="status === 'rejected'">{{ S.mapping.rejectedHint }}</span>
+            <span v-if="runNote" class="ml-auto min-w-0 text-right text-sub text-ink-2">
+              {{ runNote }}
             </span>
           </div>
 
@@ -642,7 +635,6 @@ const hasMounted = computed(() => mountedList.value.length > 0);
                   v-if="historyId === m.id"
                   class="mt-3 space-y-2 border-t border-line pt-3"
                 >
-                  <p class="text-aux text-ink-2">{{ S.mapping.historyHint }}</p>
                   <p v-if="revs.isLoading.value" class="text-sub text-ink-2">
                     {{ S.nav.loading }}
                   </p>
@@ -770,16 +762,6 @@ const hasMounted = computed(() => mountedList.value.length > 0);
 
       <!-- ======== 数据源：挂载 / 刷新结构 / 卸载 / 探查 ======== -->
       <div v-else class="list-page gap-4">
-        <!-- 探查映射：挂了数据源才有的事，说明与动作在一起 -->
-        <div
-          v-if="hasMounted && canManage"
-          class="flex items-center gap-3 rounded-card border border-line bg-card px-4 py-3"
-        >
-          <p class="flex-1 text-sub text-ink-2">{{ S.mapping.exploreHint }}</p>
-          <el-button :disabled="exploring" @click="explore()">
-            {{ S.mapping.explore }}
-          </el-button>
-        </div>
         <!-- 挂载 / 刷新结构 / 探查的回执（成了一件事报一件，见 script 的 notice / warning） -->
         <p v-if="notice || warning" class="text-sub leading-normal">
           <span v-if="notice" class="text-success">{{ notice }}</span>
@@ -787,10 +769,10 @@ const hasMounted = computed(() => mountedList.value.length > 0);
         </p>
 
         <!-- 表格卡（没有筛选条件，所以没有搜索卡）。工具行：挂载（挑一个已登记的连接）
-             + 登记新连接（部署级动作，管理员直达） -->
+             + 登记新连接（部署级动作，管理员直达）+ 探查映射（挂了数据源才有） -->
         <div class="pagecont-bottom">
           <div
-            v-if="(canManage && mountable.length > 0) || me.data.value?.is_admin"
+            v-if="(canManage && mountable.length > 0) || me.data.value?.is_admin || (hasMounted && canManage)"
             class="mb8 flex flex-wrap items-center gap-2"
           >
             <template v-if="canManage && mountable.length > 0">
@@ -826,6 +808,13 @@ const hasMounted = computed(() => mountedList.value.length > 0);
             >
               <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
               {{ S.mapping.newConn }}
+            </el-button>
+            <el-button
+              v-if="hasMounted && canManage"
+              :disabled="exploring"
+              @click="explore()"
+            >
+              {{ S.mapping.explore }}
             </el-button>
           </div>
           <el-table

@@ -203,9 +203,9 @@ const isMac = navigator.platform.toUpperCase().includes("MAC");
     <!-- 整页滚动（滚动条贴窗口最右），目录卡 sticky 钉住——正规文档站布局 -->
     <main ref="mainRef" class="docs-main" @scroll="onScrollSpy">
       <div class="docs-body">
-        <!-- 页头（七页现形态）：标题=文档、副题=当前文档标题；
-             本页无写动作，extra 留空（对话/检索页同口径） -->
-        <PageHeader :title="S.nav.docs" :subtitle="doc.title" />
+        <!-- 页头：标题=当前文档标题（页头没有副标题位）；本页无写动作，extra 留空
+             （对话/检索页同口径） -->
+        <PageHeader :title="doc.title" />
 
         <div class="docs-columns">
           <!-- 目录卡（anivia 卡语言，对齐本体页左栏清单卡口径）：上半=文档

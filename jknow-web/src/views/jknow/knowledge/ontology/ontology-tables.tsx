@@ -216,7 +216,6 @@ export const OntologyTables = defineComponent({
                         {t.parents.length > 1 && (
                           <span
                             class={chipLike("neutral", "shrink-0 px-2 text-aux")}
-                            title={S.ontology.multiParentHint}
                           >
                             +{t.parents.length - 1}
                           </span>

@@ -408,13 +408,8 @@ function resetAuditQuery() {
               <!-- 身份：名字 + 描述 -->
               <div class="rounded-card border border-line bg-card">
                 <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-                  <div class="min-w-0">
-                    <div class="text-card-title font-semibold text-ink">
-                      {{ S.kbset.cardIdentity }}
-                    </div>
-                    <div class="mt-0.5 text-sub text-ink-2">
-                      {{ S.kbset.cardIdentityNote }}
-                    </div>
+                  <div class="min-w-0 text-card-title font-semibold text-ink">
+                    {{ S.kbset.cardIdentity }}
                   </div>
                   <div class="flex shrink-0 items-center gap-2">
                     <span
@@ -458,17 +453,8 @@ function resetAuditQuery() {
               <!-- 可见性：默认库锁死（卡还在，但没有保存——没有可改的东西就不摆按钮） -->
               <div class="rounded-card border border-line bg-card">
                 <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-                  <div class="min-w-0">
-                    <div class="text-card-title font-semibold text-ink">
-                      {{ S.settings.kbs.visibility }}
-                    </div>
-                    <div class="mt-0.5 text-sub text-ink-2">
-                      {{
-                        isDefault
-                          ? S.kbset.defaultOpenNote
-                          : S.kbset.cardVisibilityNote
-                      }}
-                    </div>
+                  <div class="min-w-0 text-card-title font-semibold text-ink">
+                    {{ S.settings.kbs.visibility }}
                   </div>
                   <div v-if="!isDefault" class="flex shrink-0 items-center gap-2">
                     <span
@@ -523,13 +509,8 @@ function resetAuditQuery() {
               <!-- 自动化：推理 / 类型消解 / 治理（0025）。四字段一次保存 -->
               <div class="rounded-card border border-line bg-card">
                 <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-                  <div class="min-w-0">
-                    <div class="text-card-title font-semibold text-ink">
-                      {{ S.kbset.cardAutomation }}
-                    </div>
-                    <div class="mt-0.5 text-sub text-ink-2">
-                      {{ S.kbset.cardAutomationNote }}
-                    </div>
+                  <div class="min-w-0 text-card-title font-semibold text-ink">
+                    {{ S.kbset.cardAutomation }}
                   </div>
                   <div class="flex shrink-0 items-center gap-2">
                     <span
@@ -560,9 +541,6 @@ function resetAuditQuery() {
                       v-model="materialize"
                       :label="S.kbset.materialize"
                     />
-                    <div class="pl-6 text-aux text-ink-2">
-                      {{ S.kbset.materializeNote }}
-                    </div>
                   </div>
                   <!-- 重推间隔。**只在开着的时候露出来**——关着时它不影响任何事 -->
                   <div
@@ -599,16 +577,10 @@ function resetAuditQuery() {
                       v-model="autoResolve"
                       :label="S.kbset.autoResolveTypes"
                     />
-                    <div class="pl-6 text-aux text-ink-2">
-                      {{ S.kbset.autoResolveTypesNote }}
-                    </div>
                   </div>
                   <!-- 治理（0025）：agent 按先进先出过等人的重复对，先读台账里人的先例再裁 -->
                   <div>
                     <el-checkbox v-model="governance" :label="S.kbset.governance" />
-                    <div class="pl-6 text-aux text-ink-2">
-                      {{ S.kbset.governanceNote }}
-                    </div>
                   </div>
                 </div>
               </div>
@@ -616,13 +588,8 @@ function resetAuditQuery() {
               <!-- 语料语言。**不是界面语言**——类描述逐字进抽取提示词，跟文档走不跟读者走 -->
               <div class="rounded-card border border-line bg-card">
                 <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-                  <div class="min-w-0">
-                    <div class="text-card-title font-semibold text-ink">
-                      {{ S.kbset.ontologyLang }}
-                    </div>
-                    <div class="mt-0.5 text-sub text-ink-2">
-                      {{ S.kbset.ontologyLangNote }}
-                    </div>
+                  <div class="min-w-0 text-card-title font-semibold text-ink">
+                    {{ S.kbset.ontologyLang }}
                   </div>
                   <div class="flex shrink-0 items-center gap-2">
                     <span
@@ -682,20 +649,11 @@ function resetAuditQuery() {
 
           <!-- ======== Members（写面）：搜索卡 + 表格卡 ======== -->
           <template v-if="section === 'members'">
-            <!-- 节标题 + 说明；右侧动作区是本节唯一的主行动（页头同位） -->
+            <!-- 节标题；右侧动作区是本节唯一的主行动（页头同位） -->
             <div class="mb-4 flex shrink-0 items-start justify-between gap-4">
-              <div class="min-w-0">
-                <h2 class="text-card-title font-semibold text-ink">
-                  {{ S.kbset.members }}
-                </h2>
-                <p class="mt-1 text-sub text-ink-2">
-                  {{
-                    isOpenKb
-                      ? S.kbset.membersHintOpen
-                      : S.kbset.membersHintRestricted
-                  }}
-                </p>
-              </div>
+              <h2 class="min-w-0 text-card-title font-semibold text-ink">
+                {{ S.kbset.members }}
+              </h2>
               <el-button type="primary" class="shrink-0" @click="adding = true">
                 <Icon icon="lucide:plus" width="14" height="14" class="mr-1" />
                 {{ S.kbset.addMemberTitle }}
@@ -833,12 +791,9 @@ function resetAuditQuery() {
 
           <!-- ======== Activity（审计台账）：搜索卡 + 表格卡（时间 / 操作人 / 动作 / 对象） ======== -->
           <template v-if="section === 'activity'">
-            <div class="mb-4 shrink-0">
-              <h2 class="text-card-title font-semibold text-ink">
-                {{ S.kbset.activity }}
-              </h2>
-              <p class="mt-1 text-sub text-ink-2">{{ S.kbset.activityHint }}</p>
-            </div>
+            <h2 class="mb-4 shrink-0 text-card-title font-semibold text-ink">
+              {{ S.kbset.activity }}
+            </h2>
             <div class="list-page">
               <!-- 搜索卡：筛选按真实查法来——动作 + 起止日期（范围选择器，若依列表页同款） -->
               <div class="pagecont-top">
@@ -948,13 +903,8 @@ function resetAuditQuery() {
             <div
               class="flex-bc gap-4 rounded-card border border-line bg-card px-6 py-4"
             >
-              <div class="min-w-0">
-                <div class="text-body font-medium text-ink">
-                  {{ S.kbset.deleteRowTitle }}
-                </div>
-                <div class="mt-1 text-sub text-ink-2">
-                  {{ S.kbset.deleteRowHint }}
-                </div>
+              <div class="min-w-0 text-body font-medium text-ink">
+                {{ S.kbset.deleteRowTitle }}
               </div>
               <!-- 这里只打开确认框，红色在确认框里 -->
               <el-button
@@ -1041,7 +991,6 @@ function resetAuditQuery() {
     <DangerConfirm
       v-if="confirmDelete && kb.data.value"
       :title="S.kbset.deleteKb"
-      :hint="S.kbset.deleteHint(kb.data.value.name)"
       :require-text="kb.data.value.name"
       :confirm-label="S.kbset.deleteBtn"
       :cancel-label="S.library.cancel"

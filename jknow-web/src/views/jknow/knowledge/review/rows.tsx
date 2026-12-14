@@ -153,7 +153,7 @@ export const DuplicateCard = defineComponent({
             </UStatus>
           )}
           {typesDiffer(item) && (
-            <UChip tone="warn" title={S.review.typesDifferHint}>
+            <UChip tone="warn">
               {S.review.typesDiffer(
                 item.left.type_label ?? "",
                 item.right.type_label ?? ""
@@ -858,18 +858,15 @@ export const AlignmentPhraseRow = defineComponent({
                     options={[
                       {
                         value: "start",
-                        label: S.review.alignmentMarksStart,
-                        title: S.review.alignmentMarksStartHint
+                        label: S.review.alignmentMarksStart
                       },
                       {
                         value: "end",
-                        label: S.review.alignmentMarksEnd,
-                        title: S.review.alignmentMarksEndHint
+                        label: S.review.alignmentMarksEnd
                       },
                       {
                         value: "none",
-                        label: S.review.alignmentMarksNone,
-                        title: S.review.alignmentMarksNoneHint
+                        label: S.review.alignmentMarksNone
                       }
                     ]}
                     onChange={(v: string) =>
@@ -1193,7 +1190,6 @@ export const ViolationRow = defineComponent({
                   <el-button
                     class="shrink-0"
                     disabled={props.busy}
-                    {...{ title: S.review.retractThisHint }}
                     onClick={() =>
                       emit("decide", "fact_retracted", { factId: f.id })
                     }
@@ -1252,14 +1248,6 @@ const ContradictionRow = defineComponent({
   setup(props, { emit }) {
     const closeAt = ref("");
     const v = props.v;
-    const hint =
-      v.hint === "stale"
-        ? S.review.hintStale
-        : v.hint === "duplicate"
-          ? S.review.hintDuplicate
-          : v.hint === "unsure"
-            ? S.review.hintUnsure
-            : S.review.hintReadBoth;
     return () => {
       const d = v.detail as Record<string, unknown> | null;
       const parsed = parseDateInput(closeAt.value.trim());
@@ -1296,7 +1284,6 @@ const ContradictionRow = defineComponent({
               {S.review.assertedLine(v.left_text)}
             </div>
           </div>
-          <p class="mt-2 text-sub text-ink-2">{hint}</p>
           <div class={CARD_ACTIONS}>
             {props.canDecide && (
               <>

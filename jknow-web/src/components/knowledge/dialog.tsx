@@ -91,7 +91,8 @@ export const DangerConfirm = defineComponent({
   name: "UDangerConfirm",
   props: {
     title: { type: String, required: true },
-    hint: { type: String, required: true },
+    /** 标题下的一句话；不给就只有标题 */
+    hint: { type: String, default: undefined },
     /** 要求逐字输入的解锁文本（如资源名称）；缺省则直接可确认 */
     requireText: { type: String, default: undefined },
     confirmLabel: { type: String, required: true },
@@ -120,7 +121,7 @@ export const DangerConfirm = defineComponent({
         width={props.width}
         v-slots={{
           title: () => <span class="text-danger">{props.title}</span>,
-          description: () => props.hint,
+          ...(props.hint ? { description: () => props.hint } : {}),
           default: () => (
             <>
               {props.requireText && (

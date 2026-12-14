@@ -438,9 +438,6 @@ function grantsCell(id: string): string {
       <template #title>
         <span>{{ grantsFor?.name ?? "" }}</span>
       </template>
-      <template #description>
-        <span>{{ S.settings.datasources.grantsHint }}</span>
-      </template>
       <template #default>
         <div class="space-y-2">
           <div class="flex flex-wrap items-center gap-2">

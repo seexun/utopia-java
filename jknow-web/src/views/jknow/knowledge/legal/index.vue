@@ -28,9 +28,8 @@ function backToSignIn() {
       <a class="legal-back" href="#/login" @click.prevent="backToSignIn">
         {{ S.legal.backToSignIn }}
       </a>
-      <!-- 页头（七页现形态）：标题=当前政策名（隐私政策/使用条款）、副题=
-           缺省政策注记（运营方可替换）；本页无写动作，extra 留空 -->
-      <PageHeader :title="doc.title" :subtitle="doc.note" />
+      <!-- 页头：标题=当前政策名（隐私政策/使用条款）；本页无写动作，extra 留空 -->
+      <PageHeader :title="doc.title" />
       <!-- 条文卡：小节标题 + 段落 + 要点列表（结构零动，仅卡化+令牌化） -->
       <div class="card legal-sections">
         <section v-for="(s, i) in doc.sections" :key="i">

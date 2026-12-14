@@ -1,5 +1,5 @@
 <!-- 基础配置 → 数据源（菜单路由 /config/datasources，V0109）：登记只读数据库连接。
-     页头（说明句作副题、「添加数据源」在动作区）+ 本体（datasources-tab）。登记弹窗的
+     页头（「添加数据源」在动作区）+ 本体（datasources-tab）。登记弹窗的
      开合状态在 tab 手上，页头的按钮经 tab 暴露的 openCreate() 去开。 -->
 <script setup lang="ts">
 import { ref } from "vue";
@@ -17,11 +17,7 @@ const tab = ref<InstanceType<typeof DataSourcesTab>>();
 </script>
 
 <template>
-  <ConfigPage
-    fill
-    :title="S.settings.datasources.tab"
-    :subtitle="S.settings.datasources.hint"
-  >
+  <ConfigPage fill :title="S.settings.datasources.tab">
     <DataSourcesTab ref="tab" />
     <template #extra>
       <el-button type="primary" @click="tab?.openCreate()">

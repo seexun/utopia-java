@@ -240,14 +240,9 @@ export const RulesPanel = defineComponent({
 
     return () => (
       <div class="space-y-4">
-        <div class="mb-2">
-          <div class="flex items-baseline justify-between gap-4">
-            <h1 class="min-w-0 break-words text-page font-extrabold text-ink">
-              {S.ontology.rulesTitle}
-            </h1>
-          </div>
-          <p class="mt-1 text-sub text-ink-2">{S.ontology.rulesHint}</p>
-        </div>
+        <h1 class="mb-2 min-w-0 break-words text-page font-extrabold text-ink">
+          {S.ontology.rulesTitle}
+        </h1>
 
         {/* 搜索与两个动作同一行（W1 只留搜索；跑一遍/新建属任务 6） */}
         <div class="flex flex-wrap items-center gap-2">
@@ -335,7 +330,7 @@ export const RulesPanel = defineComponent({
                         <span class="text-sub text-ink-2">—</span>
                       )}
                       {r.capped > 0 && (
-                        <Chip tone="warn" class="ml-2" title={S.ontology.ruleCappedHint}>
+                        <Chip tone="warn" class="ml-2">
                           {S.ontology.ruleCappedChip}
                         </Chip>
                       )}

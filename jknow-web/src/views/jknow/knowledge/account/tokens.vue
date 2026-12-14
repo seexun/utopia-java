@@ -166,9 +166,9 @@ const snippetCandidates = computed(() => {
        见 theme.scss）。用「至少占满」的话表格卡会跟着内容长高，变成整页滚动 -->
   <div class="flex h-full min-h-0 flex-col px-4 py-4">
     <div class="list-page">
-      <!-- 页头（reskin-b4）：hint 升副题；唯一主行动=新令牌（发放是个动作，
-           不是这一页的常驻内容：表单住在弹窗里） -->
-      <PageHeader :title="S.account.tokensTitle" :subtitle="S.account.tokensHint">
+      <!-- 页头：唯一主行动=新令牌（发放是个动作，不是这一页的常驻内容：
+           表单住在弹窗里） -->
+      <PageHeader :title="S.account.tokensTitle">
         <template #extra>
           <el-button type="primary" @click="creating = true">
             <PlusIcon width="14" height="14" class="mr-1" />
@@ -283,9 +283,6 @@ const snippetCandidates = computed(() => {
       <template #title>
         <span>{{ issued ? S.account.issuedTitle : S.account.newToken }}</span>
       </template>
-      <template #description>
-        <span v-if="issued">{{ S.account.issuedHint }}</span>
-      </template>
       <template #default>
         <!-- 发出来的那一枚：明文 + 配置片段，关掉就再也看不到 -->
         <div v-if="issued">
@@ -333,7 +330,6 @@ const snippetCandidates = computed(() => {
               </el-select>
             </span>
           </div>
-          <p class="mt-1 text-sub text-ink-2">{{ S.account.mcpHint }}</p>
           <pre
             class="mt-2 overflow-x-auto overscroll-contain rounded-card bg-fill px-3 py-2 font-mono text-sub text-ink-2"
             >{{ snippet }}</pre
@@ -355,7 +351,6 @@ const snippetCandidates = computed(() => {
               <el-radio-button value="read">{{ S.account.scopeRead }}</el-radio-button>
               <el-radio-button value="write">{{ S.account.scopeWrite }}</el-radio-button>
             </el-radio-group>
-            <div class="text-aux text-ink-2">{{ S.account.scopeHint }}</div>
           </div>
           <div class="form-row">
             <div class="text-body font-bold text-ink">{{ S.account.tokenExpires }}</div>

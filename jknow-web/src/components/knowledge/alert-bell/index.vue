@@ -206,9 +206,6 @@ function localDateTime(iso: string): string {
         <p class="text-sm" style="color: var(--color-ink-2)">
           {{ q ? S.alerts.noMatch : S.alerts.empty }}
         </p>
-        <p v-if="!q" class="mt-1 text-xs" style="color: var(--color-ink-3)">
-          {{ S.alerts.emptyHint }}
-        </p>
       </div>
       <div v-else>
         <div

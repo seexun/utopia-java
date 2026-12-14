@@ -71,22 +71,6 @@ export const SourceEditModal = defineComponent({
     const kindLabels = S.library.sourceKinds as Record<string, string>;
     const iconKeys = Object.keys(SOURCE_ICONS);
 
-    // 摄取配置是否有改动——有则展示「旧文档去留」说明（旧仓 ingestChanged 同款）
-    const ingestChanged = computed(
-      () =>
-        (kind === "url" &&
-          urls.value.trim() !== (cfg.urls ?? []).join("\n").trim()) ||
-        (kind === "rss" &&
-          (feedUrl.value.trim() !== (cfg.feed_url ?? "") ||
-            rssContentMode.value !==
-              (cfg.content_mode === "full_new_items" ? "full_new_items" : "feed"))) ||
-        (kind === "custom" && endpoint.value.trim() !== (cfg.endpoint ?? "")) ||
-        // 换仓库或改收不收 PR，两者都会换掉这个来源里文档的集合
-        (kind === "github_issues" &&
-          (repo.value.trim() !== (cfg.repo ?? "") ||
-            includePrs.value !== Boolean(cfg.include_pull_requests)))
-    );
-
     // 保存成功只上报 onDone——失效面（sources/documents 键）归父级（旧仓同分工）
     const save = useMutation({
       mutationFn: () => {
@@ -232,11 +216,6 @@ export const SourceEditModal = defineComponent({
                       <el-option value="feed" label={S.library.rssModeFeed as string} />
                     </el-select>
                   </Field>
-                  <p class="-mt-1 mb-3 text-aux leading-relaxed text-ink-2">
-                    {rssContentMode.value === "full_new_items"
-                      ? S.library.rssFullModeHint
-                      : S.library.rssFeedModeHint}
-                  </p>
                 </>
               )}
               {kind === "github_issues" && (
@@ -267,19 +246,9 @@ export const SourceEditModal = defineComponent({
                     {input(endpoint, { mono: true })}
                   </Field>
                   <Field label={S.library.authHeaderEditField as string}>
-                    {input(authHeader, {
-                      mono: true,
-                      password: true,
-                      placeholder: S.library.authKeepHint as string
-                    })}
+                    {input(authHeader, { mono: true, password: true })}
                   </Field>
                 </>
-              )}
-
-              {ingestChanged.value && (
-                <p class="mb-3 text-aux leading-relaxed text-ink-2">
-                  {S.library.editKeepNote}
-                </p>
               )}
 
               {syncing && (
@@ -302,11 +271,10 @@ export const SourceEditModal = defineComponent({
 
               {/* Danger zone：删除来源（文档保留，落回 Uploads） */}
               <div class="mt-4 border-t border-line pt-3">
-                <div class="mb-1 text-aux font-medium text-ink-2">
-                  {S.library.dangerZone}
-                </div>
                 <div class="flex items-center justify-between gap-3">
-                  <span class="text-aux text-ink-2">{S.library.deleteSourceHint}</span>
+                  <div class="text-aux font-medium text-ink-2">
+                    {S.library.dangerZone}
+                  </div>
                   {/* 这里只打开确认框，红色在确认框里（旧仓注释原话） */}
                   <el-button class="shrink-0" onClick={() => (confirmingDelete.value = true)}>
                     {S.library.deleteSource}
@@ -320,7 +288,6 @@ export const SourceEditModal = defineComponent({
               {confirmingDelete.value && (
                 <DangerConfirm
                   title={S.library.deleteSourceTitle}
-                  hint={S.library.deleteSourceBody(props.source.name)}
                   requireText={props.source.name}
                   confirmLabel={S.library.deleteSource}
                   cancelLabel={S.library.cancel}

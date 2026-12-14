@@ -1509,7 +1509,6 @@ const statsText = computed(() => {
             <button
               type="button"
               class="flex w-full items-center gap-1.5 px-1.5 pb-1.5 pt-2"
-              :title="S.graph.legendAllHint"
               @click="entityGroupOpen = !entityGroupOpen"
             >
               <span class="h-3 w-[3px] shrink-0 rounded-sm bg-primary" />
@@ -1699,14 +1698,9 @@ const statsText = computed(() => {
                   </button>
                 </div>
               </div>
-              <!-- 档位解释行（走查"点加减没反应"）：停用要有原因在眼前——
-                   超档显示截取数，未超档说明全部已画 -->
-              <p class="px-1.5 text-[11px] leading-4 text-ink-3">
-                {{
-                  capped
-                    ? S.graph.budgetCapped(nodeCount, totalNodes)
-                    : S.graph.budgetUncapped(totalNodes)
-                }}
+              <!-- 档位解释行（走查"点加减没反应"）：超档时截取数要在眼前；没超档没有话要说 -->
+              <p v-if="capped" class="px-1.5 text-[11px] leading-4 text-ink-3">
+                {{ S.graph.budgetCapped(nodeCount, totalNodes) }}
               </p>
             </div>
           </div>
@@ -1795,7 +1789,7 @@ const statsText = computed(() => {
           <ToolButton
             :active="showDerived"
             :label="S.graph.viewDerived"
-            :title="`${S.graph.derivedEdges(derivedCount)} · ${S.graph.derivedHint}`"
+            :title="S.graph.derivedEdges(derivedCount)"
             @click="
               () => {
                 showDerived = !showDerived;

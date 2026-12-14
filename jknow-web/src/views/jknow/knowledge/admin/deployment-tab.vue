@@ -60,7 +60,6 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
     <div class="rounded-card border border-line bg-card">
       <div class="border-b border-line px-5 py-4">
         <div class="text-card-title font-semibold text-ink">{{ S.settings.deployment.ontologyLang }}</div>
-        <div class="mt-0.5 text-sub text-ink-2">{{ S.settings.deployment.ontologyLangHint }}</div>
       </div>
       <div class="px-5 py-4">
         <div class="flex w-fit gap-1 rounded-ctl bg-fill p-1">
@@ -81,10 +80,7 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
 
     <!-- worker 并发：外层兜底，防任务无限堆积。单行卡（标题左、数字与按钮右） -->
     <div class="flex-bc gap-3 rounded-card border border-line bg-card px-5 py-4">
-      <div class="min-w-0">
-        <div class="text-card-title font-semibold text-ink">{{ S.settings.deployment.workers }}</div>
-        <div class="mt-0.5 text-sub text-ink-2">{{ S.settings.deployment.workersHint }}</div>
-      </div>
+      <div class="min-w-0 text-card-title font-semibold text-ink">{{ S.settings.deployment.workers }}</div>
       <div class="flex shrink-0 items-center gap-3">
         <el-input
           :model-value="shownWorkers"
@@ -113,17 +109,11 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
          卡头=缺省限额（标题+说明+数字/按钮），卡身=在用模型各自一行 -->
     <div class="rounded-card border border-line bg-card">
       <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-        <div class="min-w-0">
-          <div class="text-card-title font-semibold text-ink">
-            {{ S.settings.deployment.modelConcurrency }}
-          </div>
-          <div class="mt-0.5 text-sub text-ink-2">
-            {{ S.settings.deployment.modelConcurrencyHint }}
-          </div>
+        <div class="min-w-0 text-card-title font-semibold text-ink">
+          {{ S.settings.deployment.modelConcurrency }}
         </div>
         <div class="flex shrink-0 items-center gap-3">
-          <!-- 「默认」是下面这个数字框的题：挨着框放（原先落在卡头说明下面独占一行，
-               看着像漏了后半句） -->
+          <!-- 「默认」是下面这个数字框的题：挨着框放 -->
           <span class="text-sub text-ink-2">{{ S.settings.deployment.modelDefault }}</span>
           <el-input
             :model-value="shownDefault"
@@ -202,7 +192,6 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
                   l => l.base_url === m.base_url && l.model === m.model
                 )?.max_concurrent != null
               "
-              :title="S.settings.deployment.modelResetHint"
               :disabled="save.isPending.value"
               @click="
                 save.mutate({

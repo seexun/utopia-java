@@ -118,7 +118,6 @@ void field;
           >
             {{ initials }}
           </span>
-          <p class="min-w-0 text-sub text-ink-2">{{ S.account.avatarHint }}</p>
         </div>
         <div class="space-y-4 px-5 py-4">
           <div class="form-row max-w-xl">
@@ -186,7 +185,6 @@ void field;
               maxlength="20"
               autocomplete="new-password"
             />
-            <div class="text-sub text-ink-2">{{ S.account.newPasswordHint }}</div>
           </div>
         </div>
       </div>
@@ -198,13 +196,8 @@ void field;
         class="mt-4 rounded-card border border-line bg-card"
       >
         <div class="flex-bc gap-3 border-b border-line px-5 py-4">
-          <div class="min-w-0">
-            <div class="text-card-title font-semibold text-ink">
-              {{ S.account.sso.title }}
-            </div>
-            <div class="mt-0.5 text-sub text-ink-2">
-              {{ S.account.sso.hint }}
-            </div>
+          <div class="text-card-title font-semibold text-ink">
+            {{ S.account.sso.title }}
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <el-button
@@ -237,7 +230,6 @@ void field;
       <DangerConfirm
         v-if="confirmUnlink"
         :title="S.account.sso.unlinkTitle"
-        :hint="S.account.sso.unlinkHint"
         :confirm-label="S.account.sso.unlink"
         :cancel-label="S.account.cancel"
         :busy="unlinkMe.isPending.value"

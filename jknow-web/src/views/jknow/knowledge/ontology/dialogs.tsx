@@ -196,8 +196,7 @@ export const ClassDialog = defineComponent({
                       }
                     }}
                   />
-                  <div class="text-aux text-ink-2">{S.ontology.keyHint}</div>
-                </div>
+                  </div>
               )}
               <div class="form-row mb-3">
                 <div class="text-body font-bold text-ink">
@@ -272,11 +271,6 @@ export const ClassDialog = defineComponent({
                     </el-option>
                   ))}
                 </el-select>
-                {parents.value.length > 1 && (
-                  <div class="text-aux text-ink-2">
-                    {S.ontology.primaryParentHint}
-                  </div>
-                )}
               </div>
               {/* 互斥：紧挨着父类——父类说「也是」，互斥说「不可能同时是」，
                   一致性检查正是在这两者打架时报出「这个类永远不可能有实例」 */}
@@ -321,8 +315,7 @@ export const ClassDialog = defineComponent({
                       (description.value = v)
                   }}
                 />
-                <div class="text-aux text-ink-2">{S.ontology.descriptionHint}</div>
-              </div>
+                </div>
             </>
           )
         }}
@@ -454,14 +447,14 @@ export const PropertyDialog = defineComponent({
     const AXIOMS = computed(() =>
       (
         [
-          [functional, S.ontology.functional, S.ontology.functionalHint],
-          [inverseFunctional, S.ontology.inverseFunctional, S.ontology.inverseFunctionalHint],
-          [transitive, S.ontology.transitive, S.ontology.transitiveHint],
-          [symmetric, S.ontology.symmetric, S.ontology.symmetricHint],
-          [asymmetric, S.ontology.asymmetric, S.ontology.asymmetricHint],
-          [irreflexive, S.ontology.irreflexive, S.ontology.irreflexiveHint]
+          [functional, S.ontology.functional],
+          [inverseFunctional, S.ontology.inverseFunctional],
+          [transitive, S.ontology.transitive],
+          [symmetric, S.ontology.symmetric],
+          [asymmetric, S.ontology.asymmetric],
+          [irreflexive, S.ontology.irreflexive]
         ] as const
-      ).map(([r, title, hint]) => ({ r, title, hint }))
+      ).map(([r, title]) => ({ r, title }))
     );
     return () => (
       <UFormDialog
@@ -501,8 +494,7 @@ export const PropertyDialog = defineComponent({
                       "onUpdate:modelValue": (v: string) => (key.value = v)
                     }}
                   />
-                  <div class="text-aux text-ink-2">{S.ontology.keyHint}</div>
-                </div>
+                  </div>
               )}
               <div class="form-row mb-3">
                 <div class="text-body font-bold text-ink">
@@ -582,8 +574,7 @@ export const PropertyDialog = defineComponent({
                     </el-select>
                   </div>
                 </div>
-                <div class="text-aux text-ink-2">{S.ontology.signatureHint}</div>
-              </div>
+                </div>
               <div class="form-row mb-3">
                 <div class="text-body font-bold text-ink">
                   {S.ontology.temporal}
@@ -605,29 +596,22 @@ export const PropertyDialog = defineComponent({
               <div class="form-row mb-3">
                 <div class="text-body font-bold text-ink">{S.ontology.axioms}</div>
                 <div class="space-y-2">
-                  {AXIOMS.value.map(({ r, title, hint }) => (
-                    <div key={title}>
-                      <el-checkbox
-                        modelValue={r.value}
-                        label={title}
-                        {...{
-                          "onUpdate:modelValue": (v: boolean) => (r.value = v)
-                        }}
-                      />
-                      <div class="pl-6 text-aux text-ink-2">{hint}</div>
-                    </div>
+                  {AXIOMS.value.map(({ r, title }) => (
+                    <el-checkbox
+                      key={title}
+                      modelValue={r.value}
+                      label={title}
+                      {...{
+                        "onUpdate:modelValue": (v: boolean) => (r.value = v)
+                      }}
+                    />
                   ))}
                 </div>
                 {/* 同一组的后两条指向**另一个关系**，所以是下拉不是复选框。
                     选了之后当场把话说全——这两条推出来的事实主宾未必同向 */}
                 <div class="mt-2 grid gap-2 sm:grid-cols-2">
                   <div>
-                    <div class="mb-1 text-sub text-ink-2">
-                      {S.ontology.inverseOf}
-                      <span class="ml-2 text-aux text-ink-2">
-                        {S.ontology.inverseOfHint}
-                      </span>
-                    </div>
+                    <div class="mb-1 text-sub text-ink-2">{S.ontology.inverseOf}</div>
                     <el-select
                       filterable
                       class="w-full"
@@ -644,12 +628,7 @@ export const PropertyDialog = defineComponent({
                     </el-select>
                   </div>
                   <div>
-                    <div class="mb-1 text-sub text-ink-2">
-                      {S.ontology.subPropertyOf}
-                      <span class="ml-2 text-aux text-ink-2">
-                        {S.ontology.subPropertyOfHint}
-                      </span>
-                    </div>
+                    <div class="mb-1 text-sub text-ink-2">{S.ontology.subPropertyOf}</div>
                     <el-select
                       filterable
                       class="w-full"
@@ -686,7 +665,6 @@ export const PropertyDialog = defineComponent({
                     )}
                   </div>
                 )}
-                <div class="text-aux text-ink-2">{S.ontology.axiomsHint}</div>
                 {axiomConflict.value && (
                   <p class="text-sub text-danger">{S.ontology.axiomConflict}</p>
                 )}
@@ -705,8 +683,7 @@ export const PropertyDialog = defineComponent({
                       (description.value = v)
                   }}
                 />
-                <div class="text-aux text-ink-2">{S.ontology.descriptionHint}</div>
-              </div>
+                </div>
             </>
           )
         }}
@@ -905,8 +882,7 @@ export const AttributeDialog = defineComponent({
                       "onUpdate:modelValue": (v: string) => (unit.value = v)
                     }}
                   />
-                  <div class="text-aux text-ink-2">{S.ontology.attrUnitHint}</div>
-                </div>
+                  </div>
               </div>
               <div class="mb-3">
                 <el-checkbox
@@ -1004,7 +980,6 @@ export const ConnectDialog = defineComponent({
       <UFormDialog
         width="sm"
         title={S.ontology.connectTitle}
-        description={S.ontology.schemaConnectHint}
         closeLabel={S.ui.close}
         saveLabel={S.ontology.schemaConnect}
         cancelLabel={S.ontology.cancel}

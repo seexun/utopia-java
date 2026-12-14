@@ -39,14 +39,9 @@ export const UniquenessPanel = defineComponent({
   setup(props) {
     return () => (
       <div class="space-y-4">
-        <div class="mb-2">
-          <div class="flex items-baseline justify-between gap-4">
-            <h1 class="min-w-0 break-words text-page font-extrabold text-ink">
-              {S.ontology.uniqueness}
-            </h1>
-          </div>
-          <p class="mt-1 text-sub text-ink-2">{S.ontology.uniquenessHint}</p>
-        </div>
+        <h1 class="mb-2 min-w-0 break-words text-page font-extrabold text-ink">
+          {S.ontology.uniqueness}
+        </h1>
         {props.pending ? (
           <Loading />
         ) : props.candidates.length === 0 ? (
@@ -216,9 +211,6 @@ const CaseRow = defineComponent({
             <tr class="border-b border-line bg-fill">
               <td colspan="6" class="px-4 py-3">
                 <div class="space-y-1 text-sub text-ink-2">
-                  {result?.human_bound && (
-                    <div>{S.ontology.caseHumanHint}</div>
-                  )}
                   <div>
                     {item.created_by_label ?? S.ontology.caseUnknownCreator} ·{" "}
                     <span class="tabular-nums">
@@ -255,8 +247,7 @@ export const OntologyRegressionsPanel = defineComponent({
               {S.nav.refresh}
             </LinkButton>
           </div>
-          <p class="mt-1 text-sub text-ink-2">{S.ontology.casesHint}</p>
-        </div>
+          </div>
         {cases.isError.value ? (
           <p role="alert" class="text-body text-danger">
             {(cases.error.value as Error).message}
@@ -328,14 +319,9 @@ export const MissesPanel = defineComponent({
       const proposals = proposalsQ.data.value;
       return (
         <div>
-          <div class="mb-6">
-            <div class="flex items-baseline justify-between gap-4">
-              <h1 class="min-w-0 break-words text-page font-extrabold text-ink">
-                {S.ontology.misses}
-              </h1>
-            </div>
-            <p class="mt-1 text-sub text-ink-2">{S.ontology.missesHint}</p>
-          </div>
+          <h1 class="mb-6 min-w-0 break-words text-page font-extrabold text-ink">
+            {S.ontology.misses}
+          </h1>
 
           {/* 两个数还没取回来时不说话：先说一句「没有在等的」再改口，比空着更糟 */}
           {uncovered && (

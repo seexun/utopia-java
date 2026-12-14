@@ -463,7 +463,6 @@ function resetQuery() {
             maxlength="20"
             autocomplete="new-password"
           />
-          <div class="text-sub text-ink-2">{{ S.settings.initialPasswordHint }}</div>
         </div>
         <div class="form-row">
           <div class="text-body font-bold text-ink">
@@ -528,7 +527,6 @@ function resetQuery() {
             v-if="
               me.data.value?.is_admin && me.data.value?.email !== editing?.email
             "
-            :title="S.members.deactivateHint"
             @click="
               () => {
                 deactivating = {

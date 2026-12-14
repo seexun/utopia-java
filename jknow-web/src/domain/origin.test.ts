@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, originHint, originLabel } from "./origin";
+import { clock, originLabel } from "./origin";
 
 describe("originLabel", () => {
   it("says nothing for words the file itself holds", () => {
@@ -23,13 +23,6 @@ describe("originLabel", () => {
 
   it("marks a description as one", () => {
     expect(originLabel("described", {})).toBe("Described by a model");
-  });
-});
-
-describe("originHint", () => {
-  it("adds the model that read it", () => {
-    expect(originHint("ocr", "mineru 2.5.4 vlm-auto-engine")).toContain("mineru 2.5.4 vlm-auto-engine");
-    expect(originHint("stated", "x")).toBeUndefined();
   });
 });
 

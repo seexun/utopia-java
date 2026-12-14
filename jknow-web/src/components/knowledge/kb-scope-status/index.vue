@@ -1,7 +1,7 @@
 <!-- 库级页面的「打不开」状态页（审查 L6 / cfg P3-4）：库不存在或已删除（404）、
      无权访问（其余状态）。各 kb 页共用——`v-if="scope.noAccess.value"` 挂上即可
      （页面原内容挪进 v-else 分支），不再渲染成 0 文档/0 来源的空库。
-     标题与说明出自词典 kbScope；动作两路：「回到首页」（经 / 的库解析落到自己
+     标题出自词典 kbScope；动作两路：「回到首页」（经 / 的库解析落到自己
      的库）和自己的库列表（点一个 = 同页换库，switchKb 停在当前页）。
      注意：模板根内不要放注释——本组件常作为页面根的 v-if 分支，dev 模式下根级
      注释是真实节点，会把组件根变成 Fragment 卡住 AppMain 的 Transition（kb-entry
@@ -26,9 +26,6 @@ const missing = computed(() => props.status === 404);
       <h2 class="text-xl text-ink">
         {{ missing ? S.kbScope.missingTitle : S.kbScope.deniedTitle }}
       </h2>
-      <p class="mt-2 text-body/relaxed text-ink-2">
-        {{ missing ? S.kbScope.missingBody : S.kbScope.deniedBody }}
-      </p>
       <el-button class="mt-4" size="default" @click="router.push('/')">
         {{ S.nav.returnHome }}
       </el-button>

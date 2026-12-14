@@ -27,7 +27,6 @@ export const DropsModal = defineComponent({
               <span class="block truncate" title={props.file}>
                 {props.file}
               </span>
-              <span class="mt-1 block">{S.library.dropsNote}</span>
             </>
           ),
           default: () => (

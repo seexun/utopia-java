@@ -34,7 +34,6 @@ const Warning = defineComponent({
     show: { type: Boolean, default: false },
     tone: { type: String as PropType<"warn" | "danger">, default: "warn" },
     title: { type: String, required: true },
-    body: { type: String, required: true },
     items: { type: Array as PropType<string[]>, required: true }
   },
   setup(props) {
@@ -62,7 +61,6 @@ const Warning = defineComponent({
               </LinkButton>
             )}
           </div>
-          <p class="mt-1 text-sub text-ink-2">{props.body}</p>
           {open.value && props.items.length > 0 && (
             <ul class="mt-2 space-y-1">
               {props.items.map(i => (
@@ -212,12 +210,9 @@ export const ImportPanel = defineComponent({
 
     return () => (
       <div>
-        <div class="mb-6">
-          <h1 class="break-words text-page font-extrabold text-ink">
-            {S.ontology.importTitle}
-          </h1>
-          <p class="mt-1 text-sub text-ink-2">{S.ontology.importHint}</p>
-        </div>
+        <h1 class="mb-6 break-words text-page font-extrabold text-ink">
+          {S.ontology.importTitle}
+        </h1>
 
         <input
           ref={pick}
@@ -267,7 +262,6 @@ export const ImportPanel = defineComponent({
                   show={plan.value.functional_relations > 0}
                   tone="warn"
                   title={S.ontology.warnFunctional(plan.value.functional_relations)}
-                  body={S.ontology.warnFunctionalBody}
                   items={plan.value.relations
                     .filter(r => r.functional)
                     .map(r => r.key)}
@@ -278,7 +272,6 @@ export const ImportPanel = defineComponent({
                   title={S.ontology.warnNoDescription(
                     plan.value.classes_without_description
                   )}
-                  body={S.ontology.warnNoDescriptionBody}
                   items={plan.value.classes
                     .filter(c => !c.has_description)
                     .map(c => c.key)}
@@ -287,7 +280,6 @@ export const ImportPanel = defineComponent({
                   show={takenCount(plan.value) > 0}
                   tone="danger"
                   title={S.ontology.warnKeyTaken(takenCount(plan.value))}
-                  body={S.ontology.warnKeyTakenBody}
                   items={[
                     ...plan.value.classes,
                     ...plan.value.relations,
@@ -325,9 +317,6 @@ export const ImportPanel = defineComponent({
                     <div class="text-sub font-medium text-ink-2">
                       {S.ontology.importUnprojected} ({plan.value.unprojected.length})
                     </div>
-                    <p class="mt-1 text-aux text-ink-2">
-                      {S.ontology.importUnprojectedBody}
-                    </p>
                     <ul class="mt-2 space-y-1">
                       {plan.value.unprojected.map(([iri, n]) => (
                         <li key={iri} class="flex gap-2 text-aux">
@@ -500,7 +489,6 @@ const ImportHistory = defineComponent({
             default: () =>
               detail.value && (
                 <div class="space-y-3">
-                  <p class="text-sub text-ink-2">{S.ontology.importUnprojectedBody}</p>
                   {detailCounts.value.map(c => (
                     <div key={c.label} class="flex items-baseline gap-3 text-sub">
                       <span class="w-24 shrink-0 text-ink-2">{c.label}</span>

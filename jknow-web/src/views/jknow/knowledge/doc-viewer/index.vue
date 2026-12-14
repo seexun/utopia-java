@@ -13,7 +13,7 @@ import { documentDetail, documentExtractions } from "@/api/knowledge/documents";
 import type { ChunkFact } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { fmtTime } from "@/domain/time";
-import { originHint, originLabel } from "@/domain/origin";
+import { originLabel } from "@/domain/origin";
 import { SourcesRail } from "@/components/knowledge/sources-rail";
 import { useKbScope } from "@/composables/useKbScope";
 /* 库不存在/无权访问的共用状态页（审查 L6） */
@@ -159,10 +159,7 @@ const docDate = computed(() =>
             {{ chunks.length }} {{ S.doc.sections }} ·
             {{ (doc.size_bytes / 1024).toFixed(0) }} KB ·
             <template v-if="docDate">
-              <span :title="S.doc.docDateFromContent">
-                {{ S.doc.docDate }}: {{ docDate }}
-              </span>
-              ·
+              {{ S.doc.docDate }}: {{ docDate }} ·
             </template>
             {{ S.doc.uploadedAt }}
             {{ new Date(doc.created_at).toLocaleDateString() }}
@@ -188,11 +185,8 @@ const docDate = computed(() =>
               >
                 <div class="mb-2 text-sub text-ink-2">
                   {{ S.doc.section }} {{ c.seq + 1 }}
-                  <!-- 认出来、转写出来的字标一句出处：可能认错一个数、听错一个名字 -->
-                  <span
-                    v-if="originLabel(c.origin, c.anchor)"
-                    :title="originHint(c.origin, c.origin_model)"
-                  >
+                  <!-- 认出来、转写出来的字标一句出处 -->
+                  <span v-if="originLabel(c.origin, c.anchor)">
                     · {{ originLabel(c.origin, c.anchor) }}
                   </span>
                   <span

@@ -194,25 +194,18 @@ export const en = {
     passwordTitle: "Change password",
     currentPassword: "Current password",
     newPassword: "New password",
-    newPasswordHint: "8-20 characters",
     changePassword: "Update password",
     passwordChanged: "Password updated",
     sso: {
       title: "Single sign-on",
-      hint:
-        "Link your identity provider account to sign in with SSO. You'll be sent to the provider " +
-        "to confirm it's you.",
       linkedAs: (subject: string) => `Linked as ${subject}`,
       notLinked: "Not linked.",
       link: "Link identity",
       unlink: "Unlink",
       unlinkTitle: "Unlink single sign-on?",
-      unlinkHint:
-        "You won't be able to sign in with SSO until you link again. Sessions already open stay signed in.",
       linked: "Identity linked. You can now sign in with SSO.",
       unlinked: "Identity unlinked."
     },
-    avatarHint: "Avatars are generated from your name for now.",
     language: "Language",
     kbsNav: "Knowledge bases",
     kbsTitle: "Knowledge bases",
@@ -234,29 +227,21 @@ export const en = {
     /* 个人令牌页（0014 / 0016 A2）：给 agent 的钥匙，以这个人的身份行事 */
     tokensNav: "Agents & tokens",
     tokensTitle: "Personal access tokens",
-    tokensHint:
-      "A token lets an agent reach Utopia over MCP as you, with no more access than you have. Read-only by default, limited to the bases you pick, revocable here.",
     newToken: "New token",
     tokenName: "Name",
     tokenNamePlaceholder: "My laptop",
     tokenScope: "Scope",
     scopeRead: "Read",
     scopeWrite: "Write",
-    scopeHint: "A ceiling, not a grant — a token never does more than you can.",
     tokenKbs: "Knowledge bases",
-    kbsAllHint: "Nothing selected means every base you can open.",
     tokenExpires: "Expires",
     expiresDays: (n: number) => `${n} days`,
     expiresNever: "Never",
     issueToken: "Create token",
     issuedTitle: "Copy it now. It will not be shown again.",
-    issuedHint:
-      "Utopia keeps only a hash of it. If you lose it, revoke it here and create another.",
     copy: "Copy",
     copied: "Copied",
     mcpTitle: "MCP client configuration",
-    mcpHint:
-      "For Claude Code, Claude Desktop and other Streamable HTTP clients. Each base has its own endpoint, so pick the one the agent should talk to. Other clients spell the keys differently.",
     mcpBase: "Base",
     yourTokens: "Your tokens",
     noTokens: "No tokens yet.",
@@ -291,8 +276,6 @@ export const en = {
     title: "Alerts",
     badgeLabel: "Alerts",
     empty: "Nothing needs attention",
-    emptyHint:
-      "Ingestion, sync and model failures show up here instead of only in the logs.",
     markAllRead: "Mark all read",
     close: "Close",
     // 说清搜的是什么：标题的措辞在客户端，服务端搜不到它，
@@ -355,11 +338,7 @@ export const en = {
 
   kbScope: {
     deniedTitle: "You don't have access to this knowledge base",
-    deniedBody:
-      "The link points at a base you can't open. Ask whoever shared it to grant you access, or pick one of your own.",
     missingTitle: "This knowledge base is gone",
-    missingBody:
-      "It was deleted, or the link was mistyped. Your own bases are listed below.",
     myKbs: "My knowledge bases"
   },
   /* 菜单入口的引导卡（P3）：kb-entry 解析不出工作区/库（无工作区且非管理员/
@@ -367,8 +346,6 @@ export const en = {
      静默的「加载中」。状态一句话，动作在按钮上。 */
   kbEntry: {
     guideTitle: "You are not in any workspace yet",
-    guideBody:
-      "Ask an administrator to create one, or sign in with a different account and try again",
     retry: "Reload"
   },
   nav: {
@@ -377,15 +354,10 @@ export const en = {
     findKb: "Find a knowledge base…",
     noKbMatch: "No knowledge base matches",
     ask: "Chat",
-    askHint: "Converse with your knowledge base — it can remember",
     search: "Search",
-    searchHint: "Hybrid search",
     graph: "Graph",
-    graphHint: "Entities & timelines",
     library: "Library",
-    libraryHint: "Documents & ingestion",
     settings: "Settings",
-    settingsHint: "Models & members",
     groupWorkbench: "Workbench",
     groupKnowledge: "Knowledge",
     groupConfig: "Configuration",
@@ -466,7 +438,6 @@ export const en = {
     backToSignIn: "← Back to sign in",
     privacy: {
       title: "Privacy policy",
-      note: "Default text bundled with Utopia. The organization operating this deployment may replace it with its own policy.",
       sections: [
         {
           h: "A self-hosted platform",
@@ -511,7 +482,6 @@ export const en = {
     },
     terms: {
       title: "Terms of use",
-      note: "Default text bundled with Utopia. The organization operating this deployment may replace it with its own terms.",
       sections: [
         {
           h: "About these terms",
@@ -565,10 +535,6 @@ export const en = {
     restore: "Restore",
     purge: "Purge",
     purgeTitle: "Purge this document?",
-    purgeHint: (name: string) =>
-      `“${name}” is deleted, and its content is still stored so the deletion can be undone. ` +
-      "Purging removes the stored file, its chunks and its evidence quotes for good. " +
-      "The facts it retired stay retired, and the deletion stays on record. This cannot be undone.",
     purgeConfirm: "Purge",
     purged: "Content purged",
     deletedEmpty:
@@ -577,10 +543,10 @@ export const en = {
     upload: "Upload files",
     uploading: "Uploading…",
     uploadFailed: "Upload failed",
-    dropHint: "Drag files here, or click “Upload files”",
+    dropLabel: "Drag files here, or click “Upload files”",
     formats:
       "PDF · Word · Excel · PowerPoint · Markdown · HTML · TXT · CSV and more",
-    emptyPull: "No documents yet — they arrive when this source syncs.",
+    emptyPull: "No documents yet",
     filterPlaceholder: "Filter by name",
     filterNoMatch: "No documents match your filter.",
     anyStatus: "Any extraction state",
@@ -614,9 +580,6 @@ export const en = {
     /* 抽取丢弃：事实抽出来了却没能落地。此前完全无声——图里少了东西，没人说得出少了什么 */
     dropsChip: (n: number) => `${n} dropped`,
     dropsTitle: "Facts that did not land",
-    dropsNote:
-      "These were extracted from the document but blocked on the way in. " +
-      "Each line says why, and how many.",
     dropsExample: "e.g.",
     dropReason: {
       object_missing: "Relation had no object",
@@ -633,18 +596,11 @@ export const en = {
     // 来源级重抽：不危险，只是费时费钱——轻确认，文案直说成本与保留项
     reExtractSource: "Re-extract",
     reExtractTitle: "Re-extract this source?",
-    reExtractHint: (n: number, name: string) =>
-      `All ${n} ready document${n === 1 ? "" : "s"} in “${name}” go through the extraction model again. ` +
-      `Existing merges, review decisions and confirmed facts are preserved.`,
     reExtractConfirm: "Re-extract",
     queuedDocs: (n: number) => `${n} document${n === 1 ? "" : "s"} queued`,
     // 全库重建：毁灭性——打字级确认
     rebuild: "Rebuild graph",
     rebuildTitle: "Rebuild the knowledge graph?",
-    rebuildHint: (docs: number, name: string) =>
-      `Type “${name}” to confirm. Every entity, fact, merge and pending review in this knowledge base ` +
-      `is permanently removed, then all ${docs} document${docs === 1 ? "" : "s"} are re-extracted from scratch. ` +
-      `Documents, search indexes and the ontology are untouched; the decision ledger is kept.`,
     rebuildConfirm: "Rebuild permanently",
     rebuildDone: (e: number, f: number, q: number) =>
       `Cleared ${e} entities and ${f} facts · ${q} documents queued`,
@@ -682,45 +638,6 @@ export const en = {
       gcs: "Google Cloud Storage",
       webdav: "WebDAV",
       notion: "Notion"
-    },
-    sourceKindHints: {
-      folder: "Holds the files you upload: add, drag in and remove them here.",
-      url: "Fetches the listed web pages; changed pages update the same document.",
-      rss: "Subscribes to a feed; each entry becomes a document dated by its publish time.",
-      jira_issues:
-        "Syncs a Jira project's issues. **Each ticket, together with its field-level change " +
-        "history**, becomes one document — what changed from what to what, and when. " +
-        "One call fetches everything; no per-ticket round trips.",
-      github_issues:
-        "Syncs a repository's issues. **Each ticket, together with its state history**, becomes " +
-        "one document — when it was opened, closed, relabelled, reassigned, all dated. " +
-        "Without a token GitHub allows only 60 requests an hour.",
-      s3:
-        "Reads documents out of an S3 bucket, or anything speaking the same protocol " +
-        "(MinIO, Ceph, R2). **Leave the endpoint empty for AWS**; fill it in for a " +
-        "self-hosted one. Each object becomes a document dated by its last modification.",
-      azure_blob:
-        "Reads documents out of an Azure Blob container. Leave the endpoint empty for " +
-        "Azure itself; fill it in for Azurite or a gateway.",
-      gcs:
-        "Reads documents out of a Google Cloud Storage bucket. The service account JSON " +
-        "goes in whole — there is no file on the server to point at.",
-      webdav:
-        "Reads documents off a WebDAV share — Nextcloud, ownCloud, Synology, or anything " +
-        "else speaking the protocol. Walks folders one level at a time; each file becomes " +
-        "a document dated by its last modification.",
-      notion:
-        "Syncs the pages a Notion integration can see — share a page with the integration " +
-        "and it appears here. Dated by when the page was last edited, which is the page's " +
-        "own clock rather than ours.",
-      api: "External systems push JSON documents here, authenticated with this source's own token.",
-      statements:
-        "Your system pushes statements already in the extraction contract; no model reads them. Send events, not the state of a table.",
-      custom:
-        "Polls a URL you control on a schedule — your service returns JSON items and Utopia keeps them in sync.",
-      memory:
-        "Episodes remembered from Chat. Append-only: contradicted memories close their " +
-        "validity range instead of being deleted — the timeline keeps the whole story."
     },
     ingestGuide: "Read the ingest guide →",
     ingestGuideTitle: "Ingest interface guide",
@@ -763,12 +680,6 @@ export const en = {
     rssModeFull: "Full article content (new items)",
     rssModeFeedShort: "Feed only",
     rssModeFullShort: "Full articles",
-    rssContentModeHint:
-      "Full articles are fetched only for items that appear after you switch this on.",
-    rssFullModeHint:
-      "The first sync records what the feed holds now and imports nothing. Each item that appears after that is stored from the feed's own text when there is enough of it, otherwise from the linked article; an item with neither is listed as skipped.",
-    rssFeedModeHint:
-      "Stores what the feed itself carries — the entry text or its summary — and never opens the linked article.",
     // 五个数一起读，所以收一个对象：分开传五个位置参数，调换两个不会有人发现
     rssHydrationCounts: (c: {
       pending: number;
@@ -821,7 +732,6 @@ export const en = {
     createSource: "Create",
     cancel: "Cancel",
     deleteSource: "Delete source",
-    deleteSourceHint: "Documents are kept and move to Uploads.",
     newSourceTitle: "New source",
     iconLabel: "Icon",
     pageOf: (from: number, to: number, total: number) =>
@@ -835,23 +745,11 @@ export const en = {
     editSourceTitle: "Source settings",
     saveChanges: "Save changes",
     authHeaderEditField: "Authorization header",
-    authKeepHint: "Leave blank to keep the current value.",
-    editKeepNote:
-      "Changing what this source fetches never deletes existing documents. " +
-      "Items the new configuration no longer returns are marked “Not in source” " +
-      "after the next sync. Switching to a different service entirely? Create a new source instead.",
     notInSource: "Not in source",
     cleanupMissing: (n: number) => `Clean up ${n} missing`,
     cleanupTitle: "Delete missing documents",
-    cleanupHint: (n: number, name: string) =>
-      `${n} document${n === 1 ? "" : "s"} in “${name}” ${n === 1 ? "is" : "are"} no longer ` +
-      "present in the source. Deleting removes them from the base and retires the facts that " +
-      "had no other source. Their content is kept, and a deleted document can be restored.",
     cleanupConfirm: "Delete them",
     deleteSourceTitle: "Delete this source",
-    deleteSourceBody: (name: string) =>
-      `Type “${name}” to confirm. Documents are kept and move to Uploads; ` +
-      "scheduled syncing stops.",
     dangerZone: "Danger zone"
   },
   search: {
@@ -878,10 +776,7 @@ export const en = {
     /* 新对话首屏问候：碑铭衬线，品牌名入句（标题不带句号） */
     greeting: "Ask Utopia what it remembers",
     emptyTitle: "Chat",
-    emptyBody:
-      "Converse with your knowledge base — cited answers, temporal questions, and it can remember.\nUpload documents in Library and configure a model in Configuration → Models first.",
     placeholder: "Ask anything…",
-    composerHint: "Enter to send · Shift+Enter for a new line",
     scopeLabel: "Knowledge base",
     send: "Send",
     stop: "Stop",
@@ -948,8 +843,6 @@ export const en = {
     rename: "Rename",
     copyTitle: "Copy title",
     deleteTitle: "Delete conversation?",
-    deleteHint: (name: string) =>
-      `“${name}” and its messages will be permanently removed.`,
     deleteBtn: "Delete",
     cancel: "Cancel",
     // 这条回答背后一条来源都没有（#547）。是事实陈述，所以每条都挂，不猜哪条该挂
@@ -971,7 +864,6 @@ export const en = {
     /* Budget-row explainer (user walkthrough "buttons do nothing"): a disabled
        control must show its reason up front */
     budgetCapped: (a: number, b: number) => `Capped at ${a} of ${b} entities`,
-    budgetUncapped: (n: number) => `All ${n} entities drawn — below tier limit`,
     /* Left panel groups (gvdata OperatorTree language, 2026-11-26): grouped
        headers + pinned stats bar + edge-of-panel collapse. Edge legend is
        always visible again (spec graph-edge-legend.md intent — user approved) */
@@ -986,8 +878,6 @@ export const en = {
     legendOnly: "Only",
     legendShowAll: (n: number) => `Show all (${n} hidden)`,
     legendHideAll: "Hide all",
-    legendAllHint:
-      "Every class on screen, most common first. Click to show or hide.",
     /* 边语义图例（规格 graph-edge-legend.md）：粗细/颜色是边的语言，
        这一行把它说破。常显，不藏弹层 */
     edgeLegend: "Edge styles",
@@ -1034,15 +924,7 @@ export const en = {
     fromVersion: (v: number) => `v${v}`,
     /** 证据所在的文档已删（#268）：事实还在是因为另有出处 */
     sourceDeleted: "source deleted",
-    sourceDeletedHint:
-      "The document this quote came from was deleted. The fact stays because it has another source.",
-    staleEvidenceHint:
-      "This evidence comes from an earlier version of the document. " +
-      "The document has since been updated; the fact itself is unaffected.",
     staleFactChip: "unconfirmed",
-    staleFactHint:
-      "All evidence for this fact comes from earlier versions of its source documents — " +
-      "the current content no longer states it. It may still be true; review it under Review.",
     /* 实体修正：抽取给的是初判，人可以推翻它 */
     edit: "Edit",
     editName: "Name",
@@ -1058,20 +940,10 @@ export const en = {
     viewHistory: "History",
     viewDerived: "Derived",
     derivedEdges: (n: number) => `${n} derived`,
-    derivedHint:
-      "Nothing here was asserted — the engine worked it out, from an axiom your ontology declares or from a rule someone wrote. Each one shows the premises it came from.",
     derivedNoProof: "The premises are gone.",
     /* 争议（0017 §3） */
     contestedChip: "disputed",
-    contestedHint: (kind: string, derived: string | null) =>
-      kind === "derived_contradiction"
-        ? `A derivation contradicts this assertion${derived ? `: ${derived}` : ""}. Open it under Review.`
-        : kind === "temporal_conflict"
-          ? "A newer assertion conflicts with this one in time. Open it under Review."
-          : "This assertion breaks an axiom the ontology declares. Open it under Review.",
     blockedTitle: "Did not land",
-    blockedHint:
-      "The engine could draw these edges; an assertion stood in the way. They show on the graph as ghost edges.",
     blockedBy: (t: string) => `blocked by ${t}`,
     blockedReview: "Review",
     /** 证明链（0002 R2）：每一步是一条断言前提，展开到原句 */
@@ -1109,7 +981,6 @@ export const en = {
       inverse: "inverse",
       sub_property: "sub-property"
     } as Record<string, string | undefined>,
-    historyHint: "How this entity's record changed — and who changed it.",
     historyEmpty: "Nothing recorded for this entity yet.",
     historyKind: {
       asserted: "Recorded",
@@ -1133,8 +1004,6 @@ export const en = {
     historyClosedAt: (t: string) => `closed at ${t}`,
     historyFrom: (t: string) => `from ${t}`,
     historyOngoing: "open-ended",
-    historicalNote: (n: number) =>
-      `${n} past fact${n === 1 ? "" : "s"} not shown — see Timeline →`,
     undated: "Undated",
     /* 0064：句子没写时间，文档说了自己是哪天的。是「截至」，不是「自…起」 */
     asOf: (date: string, by: string | null) =>
@@ -1160,10 +1029,6 @@ export const en = {
     /* 三种来源共用一个标记（引擎接任对账、Review 裁决、有人手改），所以这句
        不再声称是哪一种——加上人工编辑之后，原来那句「由对账闭合」会说错来源。
        想知道是谁改的，History 有 actor 和时刻 */
-    correctedHint:
-      "This interval comes from a correction rather than a sentence in a document: " +
-      "automatic succession, a review decision, or someone editing it. " +
-      "The superseded assertion stays in the ledger — see History for who and when.",
     /* ---- 人工修正有效区间（302） ---- */
     editTime: "Correct the interval",
     editTitle: "Edit entity",
@@ -1177,7 +1042,6 @@ export const en = {
     timeFormat: "2023 · 2023-06 · 2023-06-15 · 2023-06-15T14:32Z",
     timeBadDate:
       "Use 2023, 2023-06, 2023-06-15, or a clock time with its zone such as 2023-06-15T14:32Z — a time without a zone is not a moment.",
-    timeNote: "Why (optional)",
     timeNotePlaceholder: "The document says the first half of 2023",
     timeSave: "Save",
     timeCancel: "Cancel",
@@ -1202,10 +1066,7 @@ export const en = {
       active: number | null
     ) =>
       `showing ${shown} of ${total} entities · ${shownE} of ${totalE} facts${active === null ? "" : ` · ${active} active`}`,
-    cappedHint: (shown: number, total: number) =>
-      `The canvas draws the ${shown} best-connected entities of ${total}. Search to reach the rest.`,
     stabilizing: "Stabilizing layout",
-    scrubUnitHint: "Step size for playback and for each bar",
     scrubUnitYear: "Yr",
     scrubUnitMonth: "Mo",
     scrubUnitDay: "Dy",
@@ -1222,11 +1083,6 @@ export const en = {
         .filter(Boolean)
         .join(" · "),
     described: "Described by a model",
-    ocrHint: "Read from a scan or image. A character or digit may be misread.",
-    transcribedHint: "Transcribed from a recording. A name may be misheard.",
-    describedHint:
-      "A model's description of an image. Nobody wrote or said these words.",
-    readBy: (model: string) => `Read by ${model}.`
   },
   doc: {
     backToLibrary: "← Back to Library",
@@ -1238,7 +1094,6 @@ export const en = {
     ongoing: "now",
     /** `#610`：`doc_time` 是从文件里读出来的日期；与上传时刻是两件事 */
     docDate: "Document date",
-    docDateFromContent: "Detected from the filename or first line",
     uploadedAt: "Uploaded"
   },
   settings: {
@@ -1249,41 +1104,21 @@ export const en = {
     tabSso: "Single sign-on",
     newUser: "Create user",
     initialPassword: "Initial password",
-    initialPasswordHint: "8-20 characters",
     createUserBtn: "Create",
     searchUsers: "Filter by name or email…",
     deployment: {
       workers: "Background workers",
-      workersHint:
-        "An outer ceiling on how many jobs run at once (1–256), there to stop work piling up " +
-        "without bound. The real throttle is the per-model limit below, so keep this comfortably " +
-        "above the sum of those. Takes effect immediately.",
       workersApply: "Apply",
       /* 真正的节流：约束来自供应商的速率限制，而那是按模型算的 */
       modelConcurrency: "Model concurrency",
-      modelConcurrencyHint:
-        "How many calls a model will take at once. The limit that matters belongs to the " +
-        "provider and is per model — a local Ollama may manage two, a hosted API fifty. " +
-        "Background work (extraction, resolution, indexing) waits for a slot; chat and search " +
-        "never do. Takes effect immediately.",
       /* 部署级默认值：新建库时用。名字刻意不叫"系统语言" */
       ontologyLang: "Default ontology language",
-      ontologyLangHint:
-        "The language new knowledge bases start their ontology in — class descriptions go " +
-        "into the extraction prompt, so this follows the documents you expect, not the " +
-        "interface. Each knowledge base can change its own afterwards. " +
-        "Interface language is a per-reader choice in the account menu.",
       modelDefault: "Default",
       modelReset: "Reset",
-      modelResetHint:
-        "Drop this model's own limit and fall back to the default."
     },
     datasources: {
       tab: "Data sources",
       title: "Data sources",
-      hint:
-        "Read-only database connections for asking questions about your data in Chat. " +
-        "Register connections here; each knowledge base mounts the ones it may query.",
       name: "Name",
       connString: "Connection string — the scheme picks the engine",
       // 每种写法各一行；令牌放 password 位，Databricks 的路径就是控制台里的 httpPath
@@ -1323,9 +1158,6 @@ export const en = {
       remove: "Remove",
       empty: "No data sources registered yet. Register one below.",
       grants: "Available to",
-      grantsHint:
-        "Which workspaces may use this source. Once granted, KB admins in those workspaces choose whether to mount it — " +
-        "this controls what they can reach, not what they have mounted.",
       grantsNone:
         "Not granted to any workspace — no knowledge base can mount it.",
       grantAdd: "Grant a workspace…",
@@ -1337,14 +1169,7 @@ export const en = {
     },
     sso: {
       title: "Single sign-on",
-      hint:
-        "Sign-in through an identity provider (OIDC), configured with environment variables (see " +
-        ".env.example). People link their own identity from their account page; an administrator " +
-        "can see and remove links but can't create one for someone else.",
-      disabled:
-        "Not configured on this deployment. Set UTOPIA_OIDC_ISSUER, UTOPIA_OIDC_CLIENT_ID and " +
-        "UTOPIA_OIDC_REDIRECT_URI (and, if the provider needs one, UTOPIA_OIDC_CLIENT_SECRET) " +
-        "and restart.",
+      notConfigured: "Not configured",
       issuer: "Issuer",
       clientId: "Client ID",
       redirectUri: "Redirect URI",
@@ -1353,9 +1178,6 @@ export const en = {
       empty: "Nobody has linked an identity yet.",
       unlink: "Unlink",
       unlinkTitle: (email: string) => `Unlink ${email}?`,
-      unlinkHint:
-        "They won't be able to sign in with SSO until they link again. Sessions already open " +
-        "stay signed in; deactivate the account to cut access immediately."
     },
     kbs: {
       hint:
@@ -1365,13 +1187,11 @@ export const en = {
       defaultChip: "Default",
       newKb: "New knowledge base",
       packsLabel: "Bundled ontologies",
-      packsHint: "Optional, and more can be imported later.",
       packsPick: "Search packs…",
       packsNone: "None — the ontology grows out of the documents",
       packsCount: (c: number, p: number) => `${c} classes · ${p} properties`,
       name: "Name",
       description: "Description",
-      descriptionHint: "Optional.",
       visibility: "Visibility",
       visOpen: "Open — everyone in this deployment",
       visRestricted: "Invited only",
@@ -1380,12 +1200,8 @@ export const en = {
       empty: "No knowledge bases yet. Create the first one above.",
       docs: (n: number) => `${n} docs`
     },
-    modelsIntro:
-      "OpenAI-compatible protocol — DeepSeek, Qwen, GLM, Ollama, vLLM all work. Fully on-prem friendly.",
     reasoningEffort: "Reasoning effort",
     reasoningDefault: "endpoint default",
-    reasoningHint:
-      "Reasoning models think before they answer, and most of what they output is that thinking. Every call uses this one setting. Which value turns thinking off depends on the endpoint: minimal on some, none on others (DeepSeek).",
     baseUrl: "Base URL",
     model: "Model",
     apiKey: "API key",
@@ -1397,18 +1213,12 @@ export const en = {
     chatLabel: "Chat",
     embedLabel: "Embedding",
     readersTitle: "Reading scans and recordings",
-    readersIntro:
-      "Scanned PDFs, images and recordings have no text to parse, so each needs its own reader. They are set apart from chat so that sensitive files can stay on your own servers. A file that arrives before its reader waits, and the message center says so; saving the reader reads it.",
-    ocrHint:
-      "A MinerU service (mineru-api). It reads each page's layout first, so every passage keeps its page and position.",
     ocrHintArk:
       "A Volcengine Ark vision model reads each page and returns only the written text. Passages keep their page; there are no positions. Every page is a paid model call.",
     readerProvider: "Provider",
     arkProvider: "Volcengine Ark",
     serviceUrl: "Service URL",
     backend: "Backend (optional)",
-    transcribeHint:
-      "An OpenAI-compatible endpoint that labels speakers (diarized_json), such as gpt-4o-transcribe-diarize. A transcript that cannot say who spoke is not used."
   },
   /* Model settings page (2026-12-14 interaction rework): names, statuses, form and test copy for the four endpoints */
   models: {
@@ -1416,16 +1226,7 @@ export const en = {
     embed: "Embedding model",
     ocr: "Document reading (OCR)",
     transcribe: "Transcription",
-    chatNote: "Chat, document extraction and review adjudication all call this model.",
-    embedNote:
-      "Optional. Semantic search needs it; ingesting documents and indexing the ontology add an embedding step.",
-    ocrNote: "Reads the text on scans and images.",
-    transcribeNote: "Turns recordings into text with speaker labels.",
     /* The reader executors are not migrated in the Java build: say so instead of promising "saving reads it" */
-    ocrNotWired:
-      "This build has not wired up document reading yet: the settings can be saved, but scans and images you upload stay at \"waiting for a reader\" and are not read automatically.",
-    transcribeNotWired:
-      "This build has not wired up transcription yet: the settings can be saved, but recordings you upload are not transcribed automatically.",
     /* Per-endpoint status in the left column */
     statusOk: "Connected",
     statusFail: "Connection failed",
@@ -1441,7 +1242,6 @@ export const en = {
     changeKey: "Change",
     cancelChange: "Cancel",
     keyPlaceholder: "sk-…",
-    keyKeepHint: "Leave blank to keep the saved key.",
     advanced: "Advanced settings",
     advancedHide: "Hide advanced settings",
     revert: "Revert",
@@ -1459,16 +1259,13 @@ export const en = {
     testAllDone: (ok: number, failed: number, skipped: number) =>
       `Tested ${ok + failed}: ${ok} connected${failed ? `, ${failed} failed` : ""}${skipped ? `; ${skipped} not configured` : ""}.`,
     /* Leaving with unsaved changes */
-    leaveTitle: "Unsaved changes",
-    leaveHint: "Changes on this page that you have not saved will be lost.",
+    leaveConfirm: "Changes on this page that you have not saved will be lost.",
     leave: "Leave",
     stay: "Stay on this page"
   },
   ontology: {
     casesShort: "Regression cases",
     casesTitle: "Property regression cases",
-    casesHint:
-      "The last recorded comparisons of expected properties with alignment decisions. Refresh reads these results; property edits trigger the regular alignment process.",
     casesEmpty:
       "No cases yet. Adopt a property proposal or add an open statement from a document.",
     caseStatement: "Statement",
@@ -1487,8 +1284,6 @@ export const en = {
     caseNoProperties:
       "Create a suitable property in Ontology before adding this case.",
     caseHumanBound: "Human decision retained",
-    caseHumanHint:
-      "A manual binding is preserved and counts as passing. This is not an independent model check.",
     caseAdoption: "Proposal adoption",
     casePerson: "Manual case",
     caseUnknownCreator: "Former member",
@@ -1496,8 +1291,6 @@ export const en = {
     caseHideEvidence: "Hide source evidence",
     caseMake: "Add regression case",
     caseAddTitle: "Add a property regression case",
-    caseAddHint:
-      "Save the property and direction this open statement should bind to. Its existing alignment decision will be compared with this expectation.",
     caseExpectedProperty: "Expected property",
     caseDirection: "Direction",
     caseForward: "Subject → Object",
@@ -1508,8 +1301,6 @@ export const en = {
     hint: "Classes & properties",
     tabClasses: "Classes",
     colName: "Name",
-    multiParentHint:
-      "This class has more than one parent; the indentation follows one of them, and the Parent column lists them all",
     colSignature: "Subject → Object",
     colInstances: "Instances",
     colFacts: "Facts",
@@ -1541,8 +1332,6 @@ export const en = {
       "This definition is read-only in this form. You can edit its name and description without changing its expressions or conditions.",
     ruleUnknownExpression: "Unsupported expression (read-only)",
     ruleDependencies: "Potential dependencies",
-    ruleDependenciesHint:
-      "Candidates from rule definitions, not proof of execution. Readings, conditions and time determine what actually runs; disabled definitions are included.",
     ruleDependenciesIncomplete:
       "Some definitions or classes could not be read completely. This list may be incomplete.",
     rulePotentialProducers: "May receive input from",
@@ -1551,8 +1340,6 @@ export const en = {
     rulesTitle: "Business rules",
     /* 说清三件事：谁写的、结论是什么身份、什么时候重算。第三件最容易被误解成
        「保存就生效」，而它其实等下一轮物化 */
-    rulesHint:
-      "Rules that decide a class or compute a value from an entity's own attributes. A conclusion is derived and lapses when its premises do.",
     rulesEmpty: "No rules yet.",
     rulesNoMatch: "No rule matches that.",
     /** 搜的是整条规则，不只是名字——判据里的谓词和值也在里面 */
@@ -1583,7 +1370,6 @@ export const en = {
     ruleNamePlaceholder: "Gas-bearing well",
     ruleDescription: "What it means (optional)",
     ruleSubject: "Applies to",
-    ruleSubjectHint: "and its subclasses",
     ruleConcludes: "Concludes",
     ruleConcludesTyping: "the class",
     ruleConcludesAttribute: "the attribute",
@@ -1595,8 +1381,6 @@ export const en = {
     /* 从前是「当以下全部成立」。**一条规则现在可以写第二种情况**，那句话就
        不再是真的——标签退回一个「当」，全不全由下面那句说明交代 */
     ruleConditions: "When",
-    ruleConditionsHint:
-      "The conditions in a block must all hold. Add another way and any one block is enough.",
     ruleAddCondition: "Add a condition",
     /** 加一整块：同一条判据的另一种满足方式，不是另一条规则 */
     ruleAddGroup: "Another way",
@@ -1610,7 +1394,6 @@ export const en = {
     ruleOpPresent: "is recorded",
     ruleOperandNumber: "12.0",
     ruleOperandSet: "gas anomaly, post-effect gas anomaly",
-    ruleOperandSetHint: "comma separated",
     ruleSave: "Save rule",
     ruleSaved: "Rule saved",
     ruleDeleted: "Rule deleted",
@@ -1655,11 +1438,7 @@ export const en = {
     /* 常驻在卡片上，而不只在跑完那一刻的 toast 里——少推几条与「不满足」
        在结果里长得一样，读的人得随时看得见 */
     ruleCappedChip: "incomplete",
-    ruleCappedHint:
-      "Some entities carry too many readings of the same attribute to expand every combination, so this rule's conclusions for them are incomplete.",
     refineTitle: "Refine types",
-    refineHint:
-      "Narrow entity types that came out broader than they should be.",
     refinePreview: "Look first",
     refineLooking: "Looking…",
     refineRun: "Run and apply",
@@ -1679,11 +1458,7 @@ export const en = {
     instances: "Instances",
     instanceFacts: (n: number) => `${n} facts`,
     description: "Description",
-    descriptionHint:
-      "Guides the extractor: what belongs here, with a couple of examples. Fed straight into the extraction prompt.",
     attributes: "Attributes",
-    attributesHint:
-      "Literal-valued fields of this class (a person's salary, a contract's amount). Extracted with evidence and history, like any fact.",
     newAttribute: "New attribute",
     /* 编辑弹窗（面板只展示，改动在弹窗里）：标题与面板里的入口 */
     edit: "Edit",
@@ -1696,7 +1471,6 @@ export const en = {
     axiomsNone: "None declared.",
     attrDatatype: "Value type",
     attrUnit: "Unit",
-    attrUnitHint: "optional — e.g. CNY, %",
     attrSingle: "Single-valued — a new value closes the previous one",
     datatypeNames: {
       text: "Text",
@@ -1714,23 +1488,14 @@ export const en = {
     subclasses: "Subclasses",
     qualifiers: "Edge attributes",
     noQualifiers: "None",
-    qualifiersHint:
-      "Attributes an edge of this relation may carry, e.g. amount on invested_in",
     noSubclasses: "None",
     disjoint: "Cannot also be",
-    disjointHint:
-      "Classes nothing can belong to at the same time. A Person is not an Organisation. The consistency check uses this to find classes that can never have an instance.",
     noDisjoint: "None declared yet",
     disjointWithParent:
       "This class inherits from a class it says it cannot be — nothing could ever satisfy it.",
     /* 多父时左栏只能画一处，说明画在哪一支下 */
-    primaryParentHint: "Shown in the tree under the first one.",
     /* 类型签名。措辞要说清它是引导不是闸门——本体写错时模型仍可覆盖 */
     signature: "Type signature",
-    signatureHint:
-      "Which classes this relation connects. It goes into the extraction prompt as a hint, " +
-      "not a gate: it steers the model as it writes, and the text still wins when the " +
-      "ontology is wrong.",
     domainLabel: "Subject",
     rangeLabel: "Object",
     anyType: "Any type",
@@ -1742,29 +1507,15 @@ export const en = {
     functional: "Functional (single value at a time)",
     inverseFunctional: "Inverse functional (one subject per object at a time)",
     axioms: "Axioms",
-    axiomsHint:
-      "What this relation guarantees. These are not descriptions — they change what the system does: the temporal engine closes old values, and the reasoning engine adds edges to the graph.",
-    functionalHint:
-      "One subject, one value at a time. A new value closes the old one.",
-    inverseFunctionalHint: "One object, one subject. A project has one lead.",
     transitive: "Transitive",
-    transitiveHint: "A→B and B→C means A→C. The engine will add those edges.",
     symmetric: "Symmetric",
-    symmetricHint: "A→B means B→A. The engine will add the other direction.",
     asymmetric: "Asymmetric",
-    asymmetricHint:
-      "A→B rules out B→A. Both directions get reported as a contradiction.",
     irreflexive: "Irreflexive",
-    irreflexiveHint: "Nothing can point at itself through this relation.",
     axiomConflict:
       "Symmetric and asymmetric together hold only for a relation with no facts at all — one of the two is wrong.",
     noLink: "None",
     inverseOf: "Inverse",
-    inverseOfHint:
-      "The relation that says the same thing the other way round. Declare it on one side only — the other direction follows.",
     subPropertyOf: "Super-property",
-    subPropertyOfHint:
-      "The broader relation this one is a special case of. Stating the specific one also states the broader one.",
     linkMeansInverse: (p: string, q: string) => `A ${p} B also means B ${q} A.`,
     linkMeansSuper: (p: string, q: string) => `A ${p} B also means A ${q} B.`,
     usage: (n: number) => `${n} in use`,
@@ -1775,8 +1526,6 @@ export const en = {
     /* ---- OWL / RDFS 导入 ---- */
     importShort: "Import",
     importTitle: "Import an ontology",
-    importHint:
-      "Import an OWL or RDFS file (.owl, .rdf, .ttl). Classes and properties are matched by IRI, so importing a newer version of the same vocabulary updates what is already here.",
     importPick: "Choose file",
     importChange: "Choose another",
     importReading: "Reading…",
@@ -1801,18 +1550,12 @@ export const en = {
        part_of 那次一个错误的唯一性声明造了 59 条假冲突 */
     warnFunctional: (n: number) =>
       `${n} ${n === 1 ? "relation declares" : "relations declare"} itself functional`,
-    warnFunctionalBody:
-      "A functional relation may hold one value at a time, so a new fact automatically closes the previous one. When the vocabulary claims uniqueness your data does not keep, that shows up as a queue of conflicts. Review these after importing.",
     /* 第二件事：description 逐字进抽取提示词，没有它的类抽得明显差 */
     warnNoDescription: (n: number) =>
       `${n} ${n === 1 ? "class arrives" : "classes arrive"} with no description`,
-    warnNoDescriptionBody:
-      "A class description goes verbatim into the extraction prompt — it is the only thing telling the model what belongs there. Write one for these, or they will quietly under-extract.",
     /* key 撞了：报告不解决。自动加后缀会让下次重导入认不出自己上次建的是哪个 */
     warnKeyTaken: (n: number) =>
       `${n} ${n === 1 ? "key is" : "keys are"} already taken`,
-    warnKeyTakenBody:
-      "Something else already holds this key under a different identity. These are left alone — rename the existing one first if you want the imported version instead.",
     /* 占位者没有 IRI = 这库里手工建的或内置的，那句话比一个空 IRI 有用 */
     importTakenBy: (iri: string | null) =>
       iri
@@ -1820,8 +1563,6 @@ export const en = {
         : "taken by an entry defined in this knowledge base",
     /* 出现过但今天不投影的公理，按名字与次数列出——"暂未投影"不是"已跳过" */
     importUnprojected: "Not projected yet",
-    importUnprojectedBody:
-      "Axioms this file uses that Utopia does not consume yet. Nothing is lost: the source file is stored as uploaded, so a later version can project them.",
     importDone: (created: number, updated: number) =>
       `Imported — ${created} classes created, ${updated} updated.`,
     importHistory: "Previous imports",
@@ -1863,14 +1604,10 @@ export const en = {
     importSize: (bytes: number) =>
       bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(0)} KB`,
     misses: "Not in the ontology yet",
-    missesHint:
-      "What the documents say that the ontology has no place for, and what the agent proposes for it.",
     /* ---- 一端挂着两个以上开放值的谓词（#341） ----
        文案克制：状态一句话，后果一句话，动作在按钮上。这一档的读者要判断的是
        「这条关系一次只能有一个值吗」，不是读一篇关于双时态的说明 */
     uniqueness: "Overlapping values",
-    uniquenessHint:
-      "Say which relations may hold only one value at a time, and a new value will end the old one on its own.",
     uniquenessEmpty: "No overlaps. Every holder has at most one open value.",
     /* 主语侧 / 宾语侧：说人话，不写 functional / inverse functional */
     uniquenessSubject: (n: number) =>
@@ -1905,7 +1642,7 @@ export const en = {
       ]
         .filter(Boolean)
         .join(" and ");
-      return `The documents use ${what} the ontology has no place for. Ask the agent to propose classes and properties for them; nothing is added until you accept it.`;
+      return `The documents use ${what} the ontology has no place for.`;
     },
     approve: "Add",
     /* 映射那一档的按钮。刻意不叫 Add——它不加东西，本体里已经有了。
@@ -1916,11 +1653,8 @@ export const en = {
     /* 自动扩本体的通知：默认开启的前提是它的动作可见且可退。
        只记在审计台账里不算可见——那是查证用的，不是通知用的 */
     proposals: "AI proposals",
-    keyHint: "lowercase_snake_case",
     /* ---- 0061: the ontology agent and its questions ---- */
     askAgent: "Ask the agent",
-    askAgentHint:
-      "Proposes classes and properties from phrases and kind words the ontology does not cover yet, judged against the competency questions.",
     agentQueued:
       "The agent is looking — proposals appear here when it is done.",
     agentWaiting: "Agent working…",
@@ -1937,8 +1671,6 @@ export const en = {
       "Why not? (optional — the agent reads it before proposing again)",
     rejectedProposal: "Rejected",
     questions: "Competency questions",
-    questionsHint:
-      "What this knowledge base should be able to answer. The agent proposes classes and properties that serve these; they are the ontology's acceptance test.",
     questionPlaceholder:
       "e.g. Which companies did each founder start, and when?",
     addQuestion: "Add",
@@ -1949,8 +1681,6 @@ export const en = {
     questionAdded: "Question added",
     questionRetired: "Question retired",
     askQuestions: "Ask the agent for questions",
-    askQuestionsHint:
-      "Proposes questions from what the documents say most. They wait here until you accept them.",
     questionsQueued:
       "The agent is writing questions — they appear here when it is done.",
     acceptQuestion: "Accept",
@@ -1964,16 +1694,10 @@ export const en = {
     } as Record<string, string>,
     questionsScore: (answered: number, checked: number) =>
       `${answered} of ${checked} answered`,
-    questionsScoreHint:
-      "Accepted questions the competency bench asked over the graph, and how many it answered.",
     viaGraph: (withGraph: number, graphOnly: number) =>
       `${withGraph} with graph facts · ${graphOnly} graph only`,
-    viaGraphHint:
-      "Of the answered questions, how many were answered after fetching facts from the graph, and how many without reading document text at all. An answer read from text alone did not need the ontology.",
     proposalsChanged: (changed: number, decided: number) =>
       `${changed} of ${decided} proposals changed`,
-    proposalsChangedHint:
-      "Of the agent's proposals people decided on, how many were rejected or edited before adoption.",
     /* ---- Schema diagram ---- */
     schemaDiagram: "Schema diagram",
     /* 从前这句把「先加个类或导入 OWL 文件」说成了开始的前提，而本体本来就
@@ -1990,14 +1714,8 @@ export const en = {
     schemaLegendDisjoint: "Disjoint",
     schemaLegendRule: "Business rule",
     schemaUnscoped: (n: number) => `Unscoped properties (${n})`,
-    schemaUnscopedHint:
-      "Not limited to specific classes, so no line on the canvas would be honest. Select one to inspect or edit it.",
     // 取景说明：大本体只画库用到的类，这里说没画的有多少、为什么、去哪找
     schemaMoreClasses: (n: number) => (n === 1 ? "+1 class" : `+${n} classes`),
-    schemaScopeInUseHint:
-      "Drawn: the classes with instances, and their ancestors. Pick any other class in the rail to add it.",
-    schemaScopeTopHint:
-      "No class has instances yet, so the top two levels are drawn. Pick any other class in the rail to add it.",
     schemaClosePanel: "Close",
     // 面板里的四段：定义（表单）/ 关系（边）/ 属性（字面值字段）/ 实例。
     // 关系和属性是两种东西——左栏的 Properties 只列关系，属性挂在类下
@@ -2018,7 +1736,6 @@ export const en = {
     schemaNoRelationships:
       "This class takes part in no relationships. Its inheritance is shown under Definition.",
     schemaNoInstances: "No instances yet.",
-    schemaConnectHint: "Connect using an existing relationship",
     schemaConnectPlaceholder: "Search relationships…",
     schemaConnectAs: "As",
     schemaConnect: "Connect",
@@ -2026,7 +1743,6 @@ export const en = {
   },
   mapping: {
     title: "Data mapping",
-    hint: "Which tables and columns each business concept points at, and how it is computed. Ask answers only from confirmed definitions.",
     tabDefinitions: "Definitions",
     tabSources: "Data sources",
     filterAll: "All",
@@ -2043,8 +1759,6 @@ export const en = {
     empty:
       "No definitions yet. Mount a data source, then run Explore to have an agent propose a first batch.",
     emptyFiltered: "No definitions match.",
-    rejectedHint:
-      "Rejected ones are listed too — otherwise “why was this concept never mapped?” has no answer.",
     colConcept: "Concept",
     colSource: "Source",
     colDefinition: "How it is computed",
@@ -2080,13 +1794,9 @@ export const en = {
     cancel: "Cancel",
     needOne: "Fill in at least one of table, expression or SQL.",
     history: "Revision history",
-    historyHint:
-      "A full snapshot of the version before each change. Kept so “how was this number computed last quarter?” has an answer.",
     historyEmpty: "Never revised.",
     historyBy: (who: string) => `Revised by ${who}`,
     historyUnknown: "a removed user",
-    sourcesHint:
-      "Read-only databases mounted here. Mounting ingests the schema so Ask knows which tables exist before writing SQL.",
     mount: "Mount",
     unmount: "Unmount",
     syncSchema: "Refresh schema",
@@ -2096,8 +1806,6 @@ export const en = {
       "The data source is mounted, but its schema could not be ingested — Ask cannot see which tables exist. " +
       "This is in the alert centre; check the connection, then use Refresh schema.",
     explore: "Explore mappings",
-    exploreHint:
-      "An agent reads these schemas and proposes metric and dimension definitions. Proposals land in Pending; Ask uses them only once confirmed.",
     exploreQueued:
       "Exploration queued — proposals will appear under Pending. If nothing can be proposed, the alert bell will say so.",
     // **最近一轮探索的账**——单看列表答不了「漏了多少」（#503）：
@@ -2158,34 +1866,9 @@ export const en = {
     /* 队列术语的 ⓘ 悬停解释（内容区标题旁；数据映射例外在左栏行内）。
        规格 review-terminology.md §2。与 agent 面板长文案的键 `agentHint`
        区分，队列行的这一条叫 `railAgentQueueHint` */
-    railOverviewHint: "Queue sizes, waiting times, and recent activity.",
-    railPendingHint: "Everything waiting for a human decision.",
-    railDuplicatesHint:
-      "Entity resolution: two entities that may be the same thing.",
-    railConflictsHint:
-      "Knowledge conflicts: one property, two contradictory values.",
-    railUnconfirmedHint:
-      "Every source that stated them has since been updated without them.",
-    railLowConfidenceHint: "Facts below the extractor's confidence threshold.",
-    railMappingsHint:
-      "External database fields mapped to ontology properties, pending confirmation.",
-    railViolationsHint:
-      "Facts violating ontology axioms: domain/range mismatches, disjoint classes.",
-    railDefectsHint:
-      "Structural defects of the ontology itself: orphans, inheritance cycles.",
-    railAlignmentHint:
-      "Auto-alignment disagreed with itself on which class an entity belongs to.",
-    railErrataHint:
-      "Retraction/correction proposals from the review agent, awaiting approval.",
-    railDecisionsHint: "Every decision ever made: who, when, what.",
-    railMergesHint: "Executed entity merges, revertible.",
-    railAgentQueueHint:
-      "Proposes or decides based on precedents from past decisions in this base.",
     categoryEmpty: "This queue is clear.",
     // agent 的队列（0025）
     agentTitle: "Agent",
-    agentHint:
-      "What the agent proposed or decided for this base, from the decisions people made here before. Answering here is your decision, and it becomes precedent for the next look.",
     agentEmpty: "The agent has not looked at anything yet.",
     agentActions: {
       merge: "Merge",
@@ -2233,8 +1916,6 @@ export const en = {
     agentDeciding: "The agent is deciding this pair",
     // 总览（#377）
     overviewTitle: "Overview",
-    overviewHint:
-      "What the base needs from you: how much is waiting and for how long, what has been decided, and how much of the base is still provisional.",
     overviewWaiting: "Waiting",
     overviewAllClear: "Nothing is waiting — the base is clean.",
     overviewOldest: (days: number) =>
@@ -2261,8 +1942,6 @@ export const en = {
     overviewContested: "Contested",
     // 决策台账
     decisionsTitle: "Decisions",
-    decisionsHint:
-      "Every review decision, by whom and when — snapshots taken at decision time, kept even after the underlying fact is gone.",
     decisionsEmpty: "No decisions recorded yet.",
     aiActor: "AI adjudicator",
     decisionActions: {
@@ -2314,8 +1993,6 @@ export const en = {
       answered: (n: string) => `one side was named in ${n} answers`
     } as Record<string, (v: string) => string>,
     duplicates: "Duplicates",
-    duplicatesHint:
-      "Same name, different context. The AI adjudicates clear cases in the background; the rest wait for you. Merging is always reversible.",
     stageAdjudicating: "AI adjudicating",
     stageHuman: "Needs your decision",
     similarity: (pct: number) => `${pct}% context similarity`,
@@ -2331,8 +2008,6 @@ export const en = {
     typesConflict: "Types differ",
     typesEmpty: "Nothing in this group.",
     typesDiffer: (a: string, b: string) => `${a} / ${b}`,
-    typesDifferHint:
-      "The two sides are different kinds of thing. Merging them would fold one meaning into another.",
     pickPair: "Select this pair",
     selectPage: "Select this page",
     selected: (n: number) => (n === 1 ? "1 selected" : `${n} selected`),
@@ -2347,8 +2022,6 @@ export const en = {
     lowConfidence: "Low confidence",
     // 对齐队列（#725）
     alignment: "Alignment",
-    alignmentHint:
-      "A phrase between two kinds of thing, or a kind word, where the aligner's two votes disagreed. Pick the property or class the documents' words mean, or say none fits: the statements then stay in the open graph. Your decision stands; the aligner never overrides a person.",
     alignmentValue: "a value",
     alignmentNone: "none fits",
     alignmentForward: "as written",
@@ -2365,12 +2038,6 @@ export const en = {
     alignmentMarksStart: "starts it",
     alignmentMarksEnd: "ends it",
     alignmentMarksNone: "neither",
-    alignmentMarksStartHint:
-      "joined, was appointed, took over: it holds from that date",
-    alignmentMarksEndHint:
-      "left, resigned from, stepped down as: it ends on that date",
-    alignmentMarksNoneHint:
-      "only seen to hold then: statements with a single date stay in the open graph",
     alignmentMarksRequired: "Say what a single date marks first.",
     alignmentAwaitsMarks: (property: string) =>
       `Bound to ${property}, but what a single date marks is not settled. Until you say, statements with a single date stay in the open graph.`,
@@ -2385,8 +2052,6 @@ export const en = {
       "Saved. Implied facts are being computed in the background.",
     // 勘误队列（0044 决定 7）
     errata: "Errata",
-    errataHint:
-      "After extraction an agent rereads each document's typed facts, structural flags first, and retracts, revises or adds with the document's own words as evidence. An action that would reach outside the graph (a derived fact rests on it, someone asked about it, or it would give a one-value property two values) waits here for a person.",
     errataRetract: "wants to retract",
     errataRevise: "wants to revise to",
     errataAdd: "wants to add",
@@ -2423,8 +2088,6 @@ export const en = {
     alignmentAccepted:
       "Decision saved. The typed graph is being recomputed and will refresh here when it is done.",
     defects: "Ontology",
-    defectsHint:
-      "Problems in the definitions themselves — no facts involved. These come first: while a definition contradicts itself, every fact-level finding that rests on it is suspect.",
     defectSymAsym: "Declared both symmetric and asymmetric",
     defectTransFunc: "Transitive and functional at once",
     defectCycle: "subClassOf runs in a circle",
@@ -2456,8 +2119,6 @@ export const en = {
     inferenceCapped: (n: number) =>
       `${n} predicate(s) hit the per-predicate limit and were not closed fully`,
     violations: "Axioms",
-    violationsHint:
-      "Facts that contradict axioms your ontology declares. Nothing here is a guess — a predicate that declares no axioms is never checked.",
     violationSelfLoop: "Points at itself",
     violationAsymmetry: "Both directions hold at once",
     violationCycle: "Cycle through the transitive chain",
@@ -2474,12 +2135,6 @@ export const en = {
       `Derived: ${s} · ${p} · ${o}`,
     derivedBy: (rule: string, via: string) => `by ${rule} on ${via}`,
     assertedLine: (t: string) => `Asserted: ${t}`,
-    hintStale:
-      "The assertion has no end date and the derivation starts later. It may simply have ended.",
-    hintDuplicate: "Two entities share this name. They may be the same one.",
-    hintUnsure:
-      "The assertion was extracted with low confidence. Read its sentence.",
-    hintReadBoth: "Read both sentences and decide which one is wrong.",
     closeAssertion: "Give the assertion an end date",
     retractAssertion: "Retract the assertion",
     seeDuplicates: "See duplicates",
@@ -2490,7 +2145,6 @@ export const en = {
     retractFact: "Data is wrong",
     /** 双事实与环上的违规：撤具体哪一条（#202） */
     retractThis: "Retract",
-    retractThisHint: "Withdraw this fact from the graph; the rest stay.",
     relaxAxiom: "Axiom is wrong",
     /** 互斥组可以不止两条 */
     acceptBoth: (n: number): string =>
@@ -2507,15 +2161,9 @@ export const en = {
     checkNothingNew: "Nothing new",
     checkClean: (n: number) => `${n} facts checked, no contradictions`,
     mappings: "Data mapping",
-    mappingsHint:
-      "Proposed mappings from a business concept to how it is computed. Confirm one and Ask uses it instead of guessing from the schema.",
     mappingDerived: "derived",
     // 记忆抽出、等人点头的事实（0015）
     pending: "Awaiting your nod",
-    pendingHint:
-      "Facts extracted from what you asked the assistant to remember. Nothing here is in the graph yet: " +
-      "the sentence is kept, the facts wait for your nod. Confirm to add with the sentence as evidence; " +
-      "reject and it will not be proposed again.",
     pendingNoPredicate:
       "The ontology has no relation for this; the word is the model's own.",
     pendingOwnWords:
@@ -2529,8 +2177,6 @@ export const en = {
       n === 1
         ? "One fact extracted from this. Confirm to add it to the graph, or reject."
         : `${n} facts extracted from this. Confirm to add them to the graph, or reject.`,
-    lowConfidenceHint:
-      "Extracted with confidence below 75%. Confirm to trust, reject to remove from the graph (the ledger keeps the record).",
     confirm: "Confirm",
     reject: "Reject",
     confidence: (pct: number) => `${pct}%`,
@@ -2541,9 +2187,6 @@ export const en = {
     reverted: "Reverted",
     ongoing: "now",
     conflicts: "Conflicts",
-    conflictsHint:
-      "Two facts claim the same single-valued relation. Clear successions close automatically; " +
-      "these need a human call. Closing is reversible through the ledger.",
     conflictReason: {
       no_time: "new fact has no date",
       simultaneous: "same start date",
@@ -2558,10 +2201,6 @@ export const en = {
     rejectNew: "Reject new",
     closeAtPlaceholder: "2024-06-15 · 2024-06 · 2024 · 2024-06-15T14:32Z",
     unconfirmed: "Unconfirmed",
-    unconfirmedHint:
-      "Every source that stated these facts has since been updated without them. " +
-      "Nothing is deleted automatically — absence isn't negation. Reject extraction " +
-      "errors, or close a fact that genuinely ended (pick the date it ended).",
     closeFact: "Close",
     closeFactAt: (d: string) => `Close at ${d}`
   },
@@ -2581,16 +2220,8 @@ export const en = {
     general: "General",
     members: "Members",
     materialize: "Materialize inferences",
-    materializeNote:
-      "Write facts the ontology entails into the ledger — transitive chains and symmetric pairs. " +
-      "They are marked as derived and kept in their own section, so if the declaration behind " +
-      "them turns out to be wrong, taking them back takes one click.",
     autoResolveTypes: "Resolve entity types after extraction",
-    autoResolveTypesNote:
-      "After each document is extracted, run a round of type resolution on entities the engine has not looked at yet. Only refinements within the current class are applied on their own — a re-classification across the tree still waits for you on the Ontology page. Every batch is listed there and can be undone.",
     governance: "Let the agent work the duplicates queue",
-    governanceNote:
-      "First in, first out. Before deciding a pair the agent reads what people in this base decided on the same names and the same kinds of pairs. It merges only where that history supports it, keeps apart on confidence, and leaves a proposal for everything else. Every decision is listed under Agent on the Review page and can be reverted. Turning this off stops the queue.",
     inferEvery: "Re-derive every",
     minutes: "minutes",
     lastInference: (when: string) => `last run ${when}`,
@@ -2600,40 +2231,18 @@ export const en = {
       n === 1 ? "1 job back in the queue" : `${n} jobs back in the queue`,
     /* 语料语言。措辞要把"这不是界面语言"讲清楚，否则一定有人当成界面开关 */
     cardIdentity: "Name and description",
-    cardIdentityNote:
-      "Up to 64 characters. This is the name in the switcher and at the top of every page of this base.",
-    cardVisibilityNote:
-      "Open means everyone in the deployment can read this base. Invited only means just the people listed under Members.",
     cardVisibilityFoot:
       "Takes effect immediately. Roles granted under Members are kept either way.",
     cardAutomation: "What runs on its own",
-    cardAutomationNote:
-      "Applies from the next extraction on. Everything these do is listed and can be undone.",
     cardJobs: "Background jobs",
     ontologyLang: "Language of this ontology",
-    ontologyLangNote:
-      "Which language class and relation descriptions are written in. Those go straight " +
-      "into the extraction prompt, so the reader is the model while it reads your documents — " +
-      "match your documents, not your interface. Changing this does not rewrite what is " +
-      "already here; it decides the language of descriptions written from now on.",
     defaultOpenLabel: "Open",
-    defaultOpenNote:
-      "This is the deployment's default knowledge base, so visibility is locked: every member " +
-      "gets at least viewer access here, which guarantees nobody signs in to an empty screen. " +
-      "It can't be deleted for the same reason. To give someone more than viewing, grant a " +
-      "role under Members; for a private space, create a separate knowledge base and set it " +
-      "to Invited only.",
     data: "Data",
-    dataHint:
-      "Mounted read-only databases this knowledge base may query from Chat. " +
-      "Mounting ingests the database schema so the assistant knows the tables.",
     dataMount: "Mount",
     dataUnmount: "Unmount",
     dataSyncSchema: "Refresh schema",
     dataSchemaSynced: (n: number) => `Schema ingested (${n} tables)`,
     dataExplore: "Explore mappings",
-    dataExploreHint:
-      "An agent reads the schemas and proposes metric/dimension definitions — review them in Review before Chat uses them.",
     dataExploreQueued:
       "Exploration queued — proposals will appear in Review shortly.",
     dataNone: "No data sources mounted.",
@@ -2641,8 +2250,6 @@ export const en = {
       "No data sources registered yet — ask a deployment admin to register one.",
     dataNewConn: "Register a new connection",
     activity: "Activity",
-    activityHint:
-      "Who changed what in this knowledge base. Pure audit — records are append-only.",
     auditAllActions: "All actions",
     auditSince: "From this date",
     auditUntil: "Up to this date",
@@ -2720,13 +2327,6 @@ export const en = {
       "kb.exported": "exported a knowledge base",
       "mcp.tool_called": "called an MCP tool"
     } as Record<string, string>,
-    membersHintOpen:
-      "Everyone in this deployment can already read this knowledge base, so there is no " +
-      "viewer role to grant — list someone here only to give them write access. " +
-      "Deployment admins always have it.",
-    membersHintRestricted:
-      "Only the people listed here can see this knowledge base, and their role decides " +
-      "what they can change. Deployment admins always have access.",
     addMember: "Add…",
     addMemberTitle: "Add member",
     roles: { viewer: "Viewer", editor: "Editor", admin: "Admin" },
@@ -2737,11 +2337,8 @@ export const en = {
     saved: "Saved",
     danger: "Danger zone",
     deleteKb: "Delete this knowledge base",
-    deleteHint: (name: string) =>
-      `Type “${name}” to confirm. Documents, graph and sources are permanently removed.`,
     deleteBtn: "Delete permanently",
     deleteRowTitle: "Delete this knowledge base",
-    deleteRowHint: "Documents, graph and sources are removed permanently.",
     deleteRowBtn: "Delete"
   },
   members: {
@@ -2750,11 +2347,7 @@ export const en = {
     remove: "Remove",
     deactivate: "Deactivate",
     cancel: "Cancel",
-    deactivateHint:
-      "Cuts off access everywhere — sign-in and any token already issued. What they did stays attributed to them.",
     deactivatedTitle: "Deactivated accounts",
-    deactivatedHint:
-      "They cannot sign in and do not appear in any member list. What they did is still attributed to them — that is why the account is kept rather than deleted.",
     editMember: "Edit member",
     close: "Close",
     save: "Save",

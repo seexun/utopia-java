@@ -366,7 +366,6 @@ export const AttributesCard = defineComponent({
   setup(props) {
     return () => (
       <div>
-        <p class="mb-2 text-aux text-ink-2">{S.ontology.attributesHint}</p>
         <div class="divide-y divide-line">
           {props.attributes.map(a => (
             <URow key={a.id} class="-mx-2">
