@@ -39,6 +39,11 @@ public final class ScriptedModelServer {
     private final java.util.concurrent.atomic.AtomicInteger embeds =
             new java.util.concurrent.atomic.AtomicInteger();
     private final List<JsonNode> requests = new ArrayList<>();
+    /**
+     * chat 与 embeddings 两个端点收到的 {@code Authorization} 头（按到达先后；没带头为 null）
+     * ——settings 连通性测试断言「带出去的是哪一把钥匙」。
+     */
+    private final List<String> authorizations = new ArrayList<>();
     private final HttpServer server;
     /**
      * usage 帧报的 token 数（可配——errata 测试按 Rust 端点报的 123/45 断言
@@ -64,8 +69,18 @@ public final class ScriptedModelServer {
         ScriptedModelServer stub = new ScriptedModelServer(server);
         stub.script.addAll(replies);
         stub.toolScript.addAll(toolTurns);
+        // OCR 连通性测试问的就是 GET /health（MinerU 同路径）——桩兼演 OCR 服务
+        server.createContext("/health", exchange -> {
+            byte[] out = "{\"version\":\"stub\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, out.length);
+            try (OutputStream o = exchange.getResponseBody()) {
+                o.write(out);
+            }
+        });
         server.createContext("/embeddings", exchange -> {
             stub.embeds.incrementAndGet();
+            record(exchange, stub, null);
             com.fasterxml.jackson.databind.node.ArrayNode input;
             try {
                 input = (com.fasterxml.jackson.databind.node.ArrayNode)
@@ -109,8 +124,8 @@ public final class ScriptedModelServer {
                 body = JSON.createObjectNode();
             }
             boolean first;
+            record(exchange, stub, body);
             synchronized (stub.requests) {
-                stub.requests.add(body);
                 first = stub.requests.size() == 1;
             }
             if (first && stub.hold) {
@@ -200,9 +215,27 @@ public final class ScriptedModelServer {
         return this;
     }
 
+    /** chat 请求记请求体，chat / embeddings 都记 Authorization 头。 */
+    private static void record(com.sun.net.httpserver.HttpExchange exchange,
+                               ScriptedModelServer stub, JsonNode chatBody) {
+        synchronized (stub.requests) {
+            if (chatBody != null) {
+                stub.requests.add(chatBody);
+            }
+            stub.authorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
+        }
+    }
+
     public List<JsonNode> requests() {
         synchronized (requests) {
             return new ArrayList<>(requests);
+        }
+    }
+
+    /** 见 {@link #authorizations}。 */
+    public List<String> authorizations() {
+        synchronized (requests) {
+            return new ArrayList<>(authorizations);
         }
     }
 

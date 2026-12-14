@@ -9,8 +9,9 @@ import java.util.UUID;
  *
  * <p>**凭据封印纪律（a_viewer_never_sees_a_credential 同语义）**：四把 api_key 在库里是
  * AES-256-GCM 封印形态（utopia-core/src/secrets.rs:5-17，{@code enc:v1:} 前缀）。本行原样携带
- * 封印串，**任何读面都不得解密**——settings-get 只把「列非空」折成 has_*_key 布尔回显
- * （settings_routes.rs:28/32/37/40：seal 不产生空串，封印列非空 ⟺ 解密后非空）。
+ * 封印串；settings-get 只把「列非空」折成 has_*_key 布尔回显（settings_routes.rs:28/32/37/40：
+ * seal 不产生空串，封印列非空 ⟺ 解密后非空），解密只发生在两处、都不出完整钥匙：
+ * 取末 4 位做界面提示，和连通性测试要拿钥匙去连模型。
  *
  * <p>四把钥匙加 {@code @JsonIgnore}（对齐 Rust 侧 {@code #[serde(skip_serializing)]} 的类型级防线，
  * models.rs:453/457/464/474）：行对象一旦被 valueToTree/直接序列化，密文不带出去。威胁有限

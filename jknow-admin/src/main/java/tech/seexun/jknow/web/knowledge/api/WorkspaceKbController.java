@@ -33,6 +33,7 @@ import tech.seexun.jknow.store.entity.WorkspaceRow;
 import tech.seexun.jknow.store.mapper.AuditMapper;
 import tech.seexun.jknow.store.mapper.KbFamilyMapper;
 import tech.seexun.jknow.store.mapper.WorkspaceMapper;
+import tech.seexun.jknow.store.secrets.SecretsBox;
 
 /**
  * workspace-kb 读族端点（对齐旧仓库 api/workspaces.rs、api/kbs.rs、api/members_routes.rs、
@@ -42,8 +43,9 @@ import tech.seexun.jknow.store.mapper.WorkspaceMapper;
  *
  * <p>非 SQL 语义逐字：kbs.rs:60-71 list=Viewer 起步（先 require_role）；get_one 附带调用者
  * 角色（kbs.rs:167-177）；my_kbs 四键行（kbs.rs:129-154）；audit 分页筛选四参数
- * （kbs.rs:323-383，action 前缀匹配、日期按天或 RFC3339）；settings-get 脱敏视图——
- * 四把 api_key 只回「是否已配置」布尔（settings_routes.rs:15-43），封印串绝不出库。
+ * （kbs.rs:323-383，action 前缀匹配、日期按天或 RFC3339）；settings-get 脱敏视图——四把
+ * api_key 只回「是否已配置」布尔和末 4 位（settings_routes.rs:15-43 只回布尔；末 4 位是
+ * jknow 加的，界面打码显示用），封印串与完整钥匙绝不出库。
  */
 @RestController
 @PreAuthorize("@ss.hasPermi('knowledge:workspace:list')")
@@ -55,16 +57,18 @@ public class WorkspaceKbController {
     private final WorkspaceAccess wsAccess;
     private final KbAccess kbAccess;
     private final ObjectMapper mapper;
+    private final SecretsBox secrets;
 
     public WorkspaceKbController(WorkspaceMapper workspaces, KbFamilyMapper kbFamily,
                                  AuditMapper audit, WorkspaceAccess wsAccess, KbAccess kbAccess,
-                                 ObjectMapper mapper) {
+                                 ObjectMapper mapper, SecretsBox secrets) {
         this.workspaces = workspaces;
         this.kbFamily = kbFamily;
         this.audit = audit;
         this.wsAccess = wsAccess;
         this.kbAccess = kbAccess;
         this.mapper = mapper;
+        this.secrets = secrets;
     }
 
     // ---- GET /api/v1/workspaces（workspaces.rs:29-35 list） ----
@@ -240,9 +244,9 @@ public class WorkspaceKbController {
     // ---- GET /api/v1/workspaces/{id}/settings（settings_routes.rs:15-43 脱敏视图） ----
 
     /**
-     * 密钥只回传是否已配置（has_*_key 布尔）。四把 api_key 以封印形态留在库里
-     * （secrets.rs AES-256-GCM）；本端点**原样读封印列、只折非空布尔，绝不解密**——
-     * seal 不产生空串，封印列非空 ⟺ 解密后非空（settings_routes.rs:28 的语义）。
+     * 密钥不回传：四把 api_key 以封印形态留在库里（secrets.rs AES-256-GCM），这里只回
+     * 「是否已配置」布尔和末 4 位提示（{@link #keyHint}）。seal 不产生空串，封印列非空 ⟺
+     * 解密后非空（settings_routes.rs:28 的语义）——布尔按封印列算，解密只为取末 4 位。
      */
     @GetMapping("/api/v1/workspaces/{id}/settings")
     public JsonNode getSettings(@PathVariable UUID id, HttpServletRequest request) {
@@ -257,23 +261,45 @@ public class WorkspaceKbController {
         out.put("chat_model", s.chatModel());
         out.put("chat_reasoning_effort", s.chatReasoningEffort());
         out.put("has_chat_key", nonEmpty(s.chatApiKey()));
+        out.put("chat_api_key_hint", keyHint(s.chatApiKey()));
         out.put("embed_base_url", s.embedBaseUrl());
         out.put("embed_model", s.embedModel());
         out.put("embed_dim", s.embedDim());
         out.put("has_embed_key", nonEmpty(s.embedApiKey()));
+        out.put("embed_api_key_hint", keyHint(s.embedApiKey()));
         out.put("ocr_provider", s.ocrProvider());
         out.put("ocr_base_url", s.ocrBaseUrl());
         out.put("ocr_backend", s.ocrBackend());
         out.put("ocr_model", s.ocrModel());
         out.put("has_ocr_key", nonEmpty(s.ocrApiKey()));
+        out.put("ocr_api_key_hint", keyHint(s.ocrApiKey()));
         out.put("transcribe_base_url", s.transcribeBaseUrl());
         out.put("transcribe_model", s.transcribeModel());
         out.put("has_transcribe_key", nonEmpty(s.transcribeApiKey()));
+        out.put("transcribe_api_key_hint", keyHint(s.transcribeApiKey()));
         return out;
     }
 
     private static boolean nonEmpty(String sealed) {
         return sealed != null && !sealed.isEmpty();
+    }
+
+    /**
+     * 已保存钥匙的末 4 位（界面打码显示成「••••1234」）：没配回 null；钥匙本身不超过
+     * 4 位回空串——不借提示把整把给出去；封印串打不开也回 null——has_*_key 照常为 true，
+     * 「测试连接」时再报「无法开封」，不让一把坏密文把整页拖成 409。
+     */
+    private String keyHint(String sealed) {
+        if (!nonEmpty(sealed)) {
+            return null;
+        }
+        String plain;
+        try {
+            plain = secrets.openOpt(sealed);
+        } catch (AppException e) {
+            return null;
+        }
+        return plain.length() <= 4 ? "" : plain.substring(plain.length() - 4);
     }
 
     /**
