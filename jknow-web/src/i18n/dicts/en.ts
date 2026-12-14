@@ -1266,8 +1266,7 @@ export const en = {
   ontology: {
     casesShort: "Regression cases",
     casesTitle: "Property regression cases",
-    casesEmpty:
-      "No cases yet. Adopt a property proposal or add an open statement from a document.",
+    casesEmpty: "No cases yet",
     caseStatement: "Statement",
     caseExpected: "Expected",
     caseActual: "Actual",
@@ -2317,6 +2316,7 @@ export const en = {
       "alignment.rule_decided": "decided an alignment rule",
       "alignment.materialized": "materialized alignments",
       "relation_type.reconciled": "reconciled relation types",
+      "ontology.regression_case_added": "added a regression case",
       "conflict.close_old": "resolved a conflict (closed the old fact)",
       "conflict.keep_both": "resolved a conflict (kept both)",
       "conflict.reject_new": "resolved a conflict (rejected the new fact)",

@@ -247,7 +247,7 @@ export const OntologyRegressionsPanel = defineComponent({
               {S.nav.refresh}
             </LinkButton>
           </div>
-          </div>
+        </div>
         {cases.isError.value ? (
           <p role="alert" class="text-body text-danger">
             {(cases.error.value as Error).message}

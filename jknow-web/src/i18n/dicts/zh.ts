@@ -1126,7 +1126,7 @@ export const zh: Strings = {
   ontology: {
     casesShort: "回归案例",
     casesTitle: "属性回归案例",
-    casesEmpty: "还没有案例。采纳属性提案，或从文档中添加一条开放陈述。",
+    casesEmpty: "还没有案例",
     caseStatement: "陈述",
     caseExpected: "预期",
     caseActual: "实际",
@@ -2035,6 +2035,7 @@ export const zh: Strings = {
       "alignment.rule_decided": "拍板了一条对齐规则",
       "alignment.materialized": "物化了一批对齐",
       "relation_type.reconciled": "调和了关系类型",
+      "ontology.regression_case_added": "添加了一条回归案例",
       "conflict.close_old": "解决了知识冲突（关闭旧事实）",
       "conflict.keep_both": "解决了知识冲突（双方都留）",
       "conflict.reject_new": "解决了知识冲突（驳回新事实）",
