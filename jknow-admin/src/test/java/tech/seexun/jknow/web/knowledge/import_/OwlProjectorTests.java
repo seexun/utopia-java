@@ -198,6 +198,16 @@ class OwlProjectorTests {
         assertEquals("has_employee", OwlProjector.keyFromIri("http://x/hr#hasEmployee"));
         assertEquals("person", OwlProjector.keyFromIri("http://x/ns/Person"));
         assertEquals("http_server", OwlProjector.keyFromIri("http://x#HTTP_Server"));
+        // URN（没有 # 也没有 /）：局部名在最后一个冒号之后——本系统导出的缺省形态
+        assertEquals("team", OwlProjector.keyFromIri(
+                "urn:utopia:kb:01a06dc4-f40a-7013-b09f-1b499e2e7441:class:team"));
+        assertEquals("has_manager", OwlProjector.keyFromIri(
+                "urn:utopia:kb:01a06dc4-f40a-7013-b09f-1b499e2e7441:relation:hasManager"));
+        assertEquals("0451450523", OwlProjector.keyFromIri("urn:isbn:0451450523"));
+        // 带 / 或 # 的照旧只认那两个：路径里的冒号不是分隔符
+        assertEquals("category_foo",
+                OwlProjector.keyFromIri("http://dbpedia.org/resource/Category:Foo"));
+        assertEquals("part_12", OwlProjector.keyFromIri("http://x#part:12"));
     }
 
     /** 编号式 IRI 的 key 改从 label 来（#324）。 */

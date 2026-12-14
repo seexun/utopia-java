@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
@@ -15,12 +17,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tech.seexun.jknow.common.uuids.Uuids;
+import tech.seexun.jknow.web.knowledge.export.ExportFormat;
+import tech.seexun.jknow.web.knowledge.export.Names;
+import tech.seexun.jknow.web.knowledge.export.RdfEmitter;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Applied;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Disposition;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Planned;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.PlannedItem;
 import tech.seexun.jknow.web.knowledge.ingest.BlobStore;
+import tech.seexun.jknow.store.ExportStore;
+import tech.seexun.jknow.store.ExportStore.ExportClass;
+import tech.seexun.jknow.store.ExportStore.ExportRelation;
 import tech.seexun.jknow.store.OntologyService;
 
 /**
@@ -354,6 +362,85 @@ class OwlImportDbTests extends StoreTestBase {
                 "plan 不写 blob");
         } finally {
             dropKb(kb);
+        }
+    }
+
+    /**
+     * 导出再导入自己的文件（预览 → 落库 → 再预览）。手建的类没有 IRI，导出时现铸
+     * {@code urn:utopia:kb:{kb}:class:{key}}；导入要凭局部名认出它们——占位者没有 IRI，
+     * 认领——一个重复的类都不多。此前整串 URN 被当成局部名、key 截到 40 字符，全库的类
+     * 坍缩成一个 key：第一个建出一个乱码 key 的重复类，其余全报 key 被占。
+     */
+    @Test
+    void reimportingOurOwnExportRecognisesEveryHandBuiltClass() throws Exception {
+        UUID kb = freshKb();
+        try {
+            UUID well = ontology.createEntityType(kb, "well", "Well", "#7fd0ff", "circle",
+                    List.of(), "A hole in the ground.");
+            ontology.createEntityType(kb, "gas_well", "Gas-Bearing Well", "#7fd0ff", "circle",
+                    List.of(well), "");
+            ontology.createRelationType(kb, "has_manager", "has manager", "state",
+                    OntologyService.RelationAxioms.empty(), "", "relation", List.of(well),
+                    List.of(well), null, null);
+            ontology.createRelationType(kb, "salary", "salary", "state",
+                    OntologyService.RelationAxioms.empty(), "", "attribute", List.of(well),
+                    List.of(), "number", null);
+
+            byte[] exported = exportedVocabulary(kb);
+
+            // 预览：类按 key 认出（认领已有的），key 就是原来的 key
+            Planned planned = importer.plan(kb, "kb.ttl", exported);
+            assertEquals(List.of("gas_well", "well"),
+                    planned.plan().classes().stream().map(PlannedItem::key).sorted().toList());
+            for (PlannedItem c : planned.plan().classes()) {
+                assertEquals(Disposition.UPDATE, c.disposition(),
+                        c.key() + " 是本库手建的类，导回来该认出它");
+                assertEquals("urn:utopia:kb:" + kb + ":class:" + c.key(), c.iri());
+            }
+            // 属性：同 key 已在库里——不重复建
+            for (PlannedItem p : planned.plan().relations()) {
+                assertEquals(Disposition.KEY_TAKEN, p.disposition(), p.key());
+            }
+            for (PlannedItem p : planned.plan().attributes()) {
+                assertEquals(Disposition.KEY_TAKEN, p.disposition(), p.key());
+            }
+
+            // 落库：类的数目不变，每个类记下导出时铸的那个 IRI
+            importer.apply(kb, actor, "kb.ttl", exported);
+            var after = ontology.entityTypesWithIri(kb);
+            assertEquals(2, after.size(), "一个重复的类都不多");
+            for (var t : after) {
+                assertEquals("urn:utopia:kb:" + kb + ":class:" + t.key(), t.iri(), t.key());
+            }
+            assertEquals(2, ontology.relationTypesWithIri(kb).size(), "属性也没有重复");
+
+            // 再导回一次：这一回按 IRI 认出
+            Planned again = importer.plan(kb, "kb.ttl", exported);
+            for (PlannedItem c : again.plan().classes()) {
+                assertEquals(Disposition.UPDATE, c.disposition(), c.key());
+            }
+        } finally {
+            dropKb(kb);
+        }
+    }
+
+    /** 导出文件的词汇表段（类与属性）：与 ExportController.emitAll 开头同一串调用。 */
+    private byte[] exportedVocabulary(UUID kb) throws Exception {
+        try (Connection conn = jdbc.getDataSource().getConnection()) {
+            List<ExportClass> classes = ExportStore.classes(conn, kb);
+            List<ExportRelation> relations = ExportStore.relations(conn, kb);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            RdfEmitter sink = RdfEmitter.start(ExportFormat.TURTLE, out);
+            RdfEmitter.Vocabulary vocab =
+                    RdfEmitter.vocabulary(Names.of(kb, null), classes, relations);
+            for (ExportClass c : classes) {
+                sink.emitClass(vocab, c);
+            }
+            for (ExportRelation r : relations) {
+                sink.emitRelation(vocab, r);
+            }
+            sink.finish();
+            return out.toByteArray();
         }
     }
 }

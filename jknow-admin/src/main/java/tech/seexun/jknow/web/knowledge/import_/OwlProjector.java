@@ -725,9 +725,22 @@ public final class OwlProjector {
         return vals.isEmpty() ? null : vals.get(0).value();
     }
 
-    /** IRI 的局部名：最后一个 {@code #} 或 {@code /} 之后的部分。 */
+    /**
+     * IRI 的局部名：最后一个 {@code #} 或 {@code /} 之后的部分；两者都没有的是冒号分隔的
+     * URN，取最后一个 {@code :} 之后的。
+     *
+     * <p>URN 这一条是旧仓没有的（旧仓 {@code local_name} 只认 {@code #} 与 {@code /}），
+     * 而本系统导出的缺省形态正是 URN：手建的类没有 IRI，导出时现铸
+     * {@code urn:utopia:kb:{kb}:class:{key}}（{@link tech.seexun.jknow.web.knowledge.export.Names}）。
+     * 整串 URN 被当成局部名的话，转成 key 在 40 字符处截断，同一个库导出的类全坍缩成
+     * 同一个 key——导回本库认不出任何一个已有的类，第一个建出一个乱码 key 的重复类、
+     * 其余全报 key 被占；导入别的库也一样。
+     */
     public static String localName(String iri) {
         int i = Math.max(iri.lastIndexOf('#'), iri.lastIndexOf('/'));
+        if (i < 0) {
+            i = iri.lastIndexOf(':');
+        }
         return i < 0 ? iri : iri.substring(i + 1);
     }
 
