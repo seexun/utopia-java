@@ -27,7 +27,8 @@ import tech.seexun.jknow.store.BusinessRulesService.ConclusionInput;
 import tech.seexun.jknow.store.CompetencyQuestionsService;
 import tech.seexun.jknow.store.CompetencyQuestionsService.NewQuestion;
 import tech.seexun.jknow.store.JobsService;
-import tech.seexun.jknow.store.TypedMaterializeService;
+import tech.seexun.jknow.store.ReasoningService;
+import tech.seexun.jknow.store.ReasoningSolver.DeriveReport;
 import tech.seexun.jknow.store.entity.UserRow;
 
 /**
@@ -47,19 +48,19 @@ public class QuestionsRulesWriteController {
     private final CompetencyQuestionsService questions;
     private final BusinessRulesService rules;
     private final JobsService jobs;
-    private final TypedMaterializeService materialize;
+    private final ReasoningService reasoning;
     private final AuditService audit;
     private final AppEventBus events;
 
     public QuestionsRulesWriteController(KbAccess rbac, CompetencyQuestionsService questions,
                                          BusinessRulesService rules, JobsService jobs,
-                                         TypedMaterializeService materialize, AuditService audit,
+                                         ReasoningService reasoning, AuditService audit,
                                          AppEventBus events) {
         this.rbac = rbac;
         this.questions = questions;
         this.rules = rules;
         this.jobs = jobs;
-        this.materialize = materialize;
+        this.reasoning = reasoning;
         this.audit = audit;
         this.events = events;
     }
@@ -211,23 +212,26 @@ public class QuestionsRulesWriteController {
 
     /**
      * rule_routes.rs:227-246 run_now：不等下一个物化周期——写规则的人想立刻看见它推出了什么。
-     * 走的是同一个 materialize（预览与正式是同一条路）。Java 的 Outcome 不分规则子计数
-     * （rules/rounds 族字段缺省 0——台账注记）；单侧步，形状差异不进双打。
+     * 走的是<b>推理物化</b>（{@link ReasoningService#materialize}，与定时重推任务同一条路）：
+     * 业务规则只在这条路上求值。类型化物化（{@link tech.seexun.jknow.store.TypedMaterializeService}）
+     * 只把陈述折算成事实、不读业务规则——接到那边的话规则永远不命中，而响应里看不出区别。
+     * 响应按源形状：rules / hits 是业务规则的条数与命中数，capped 是「前提组合太多没展开完」
+     * 的 (规则, 实体) 对数（不是布尔），rounds 是链跑了几轮。
      */
     @PreAuthorize("@ss.hasPermi('knowledge:review:edit')")
     @PostMapping("/api/v1/kbs/{kbId}/rules/run")
     public ObjectNode runRules(@PathVariable UUID kbId, HttpServletRequest request) {
         rbac.requireKb(user(request), kbId, Role.EDITOR);
-        TypedMaterializeService.Outcome report = materialize.materialize(kbId);
+        DeriveReport report = reasoning.materialize(kbId);
         events.emitGraph(kbId);
         ObjectNode out = mapper().createObjectNode();
-        out.put("rules", 0);
-        out.put("hits", 0);
-        out.put("capped", false);
-        out.put("inserted", report.added());
-        out.put("invalidated", report.retired());
-        out.put("rounds", 0);
-        out.put("rounds_capped", false);
+        out.put("rules", report.attributeRules());
+        out.put("hits", report.ruleHits());
+        out.put("capped", report.ruleCapped());
+        out.put("inserted", report.inserted());
+        out.put("invalidated", report.invalidated());
+        out.put("rounds", report.ruleRounds());
+        out.put("rounds_capped", report.ruleRoundsCapped());
         return out;
     }
 
