@@ -70,24 +70,26 @@ export const constantRoutes = [
     children: [
       /* meta.title（主题色渗透批 2026-11-26）：页签/面包屑按 meta.title 取名——
          补齐后 KB 工作页才进得了页签（addTags 原按 route.name 放行，KB 子路由
-         无 name 被拒收，页签永远只剩"首页"），面包屑也有当前级蓝字可落 */
+         无 name 被拒收，页签永远只剩"首页"），面包屑也有当前级蓝字可落。
+         有菜单项的页面，title 与侧栏菜单名（sys_menu.menu_name，迁移 V0116 起）保持
+         同一个名字——两处要一起改；页内文案走词典，仍是「文库」「本体」这类短叫法 */
       {
         path: ":kbId/graph",
         component: () => import("@/views/jknow/knowledge/graph/index.vue"),
         hidden: true,
-        meta: { title: "图谱" , activeMenu: "/workbench/graph" }
+        meta: { title: "知识图谱" , activeMenu: "/workbench/graph" }
       },
       {
         path: ":kbId/search",
         component: () => import("@/views/jknow/knowledge/search/index.vue"),
         hidden: true,
-        meta: { title: "检索" , activeMenu: "/workbench/search" }
+        meta: { title: "知识检索" , activeMenu: "/workbench/search" }
       },
       {
         path: ":kbId/library",
         component: () => import("@/views/jknow/knowledge/library/index.vue"),
         hidden: true,
-        meta: { title: "文库" , activeMenu: "/knowledge-mgmt/library" }
+        meta: { title: "知识文库" , activeMenu: "/knowledge-mgmt/library" }
       },
       {
         path: ":kbId/doc/:docId",
@@ -99,13 +101,13 @@ export const constantRoutes = [
         path: ":kbId/ontology",
         component: () => import("@/views/jknow/knowledge/ontology/index.vue"),
         hidden: true,
-        meta: { title: "本体" , activeMenu: "/knowledge-mgmt/ontology" }
+        meta: { title: "知识本体" , activeMenu: "/knowledge-mgmt/ontology" }
       },
       {
         path: ":kbId/review",
         component: () => import("@/views/jknow/knowledge/review/index.vue"),
         hidden: true,
-        meta: { title: "审核" , activeMenu: "/knowledge-mgmt/review" }
+        meta: { title: "知识审核" , activeMenu: "/knowledge-mgmt/review" }
       },
       {
         path: ":kbId/mappings",
@@ -117,13 +119,13 @@ export const constantRoutes = [
         path: ":kbId/settings",
         component: () => import("@/views/jknow/knowledge/kb-settings/index.vue"),
         hidden: true,
-        meta: { title: "库设置" , activeMenu: "/config/settings" }
+        meta: { title: "知识库设置" , activeMenu: "/config/settings" }
       },
       {
         path: ":kbId/chat/:conversationId?",
         component: () => import("@/views/jknow/knowledge/chat/index.vue"),
         hidden: true,
-        meta: { title: "对话" , activeMenu: "/workbench/chat" }
+        meta: { title: "智能对话" , activeMenu: "/workbench/chat" }
       },
       {
         path: ":kbId/docs",
