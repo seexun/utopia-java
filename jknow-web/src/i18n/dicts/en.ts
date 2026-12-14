@@ -126,6 +126,7 @@ export const en = {
     saved: "Saved",
     created: "Created",
     deleted: "Deleted",
+    added: "Added to the ontology",
     // 哪一处复制不成都说这一句：页面没有剪贴板 API，浏览器也不让用老办法复制
     copyFailed: "Could not copy. Select the text and copy it by hand."
   },
@@ -1231,7 +1232,19 @@ export const en = {
         .join(" and ");
       return `The documents use ${what} the ontology has no place for.`;
     },
+    approve: "Add",
+    /* 映射那一档的按钮。刻意不叫 Add——它不加东西，本体里已经有了 */
+    mapOver: "Use existing",
     proposals: "AI proposals",
+    /* ---- 0061: the ontology agent ---- */
+    askAgent: "Ask the agent",
+    agentQueued:
+      "The agent is looking — proposals appear here when it is done.",
+    agentWaiting: "Agent working…",
+    rejectProposal: "Reject",
+    rejectReasonPrompt:
+      "Why not? (optional — the agent reads it before proposing again)",
+    rejectedProposal: "Rejected",
     schemaFitView: "Fit view",
     schemaZoomIn: "Zoom in",
     schemaZoomOut: "Zoom out",

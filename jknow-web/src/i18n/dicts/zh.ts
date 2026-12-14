@@ -106,6 +106,7 @@ export const zh: Strings = {
     saved: "已保存",
     created: "已创建",
     deleted: "已删除",
+    added: "已加入本体",
     copyFailed: "无法复制，请选中文字后手动复制。"
   },
   account: {
@@ -1098,7 +1099,16 @@ export const zh: Strings = {
         .join("、");
       return `文档里有 ${what}，本体里还没有位置。`;
     },
+    approve: "加入",
+    mapOver: "用已有的",
     proposals: "AI 提案",
+    /* ---- 0061：本体代理 ---- */
+    askAgent: "请代理提案",
+    agentQueued: "代理在看——看完了提案会出现在这里。",
+    agentWaiting: "代理在看…",
+    rejectProposal: "拒绝",
+    rejectReasonPrompt: "为什么不要？（可不填——代理下次提案前会读）",
+    rejectedProposal: "已拒绝",
     schemaFitView: "归位",
     schemaZoomIn: "放大",
     schemaZoomOut: "缩小",

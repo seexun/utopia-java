@@ -1,13 +1,23 @@
-/* 本体页左栏底部那几个入口的读面（对照旧仓 Ontology.tsx 的面板段）：
-   唯一性候选（读）、回归用例（读）、未匹配信号 + 提案（读）。
-   采纳/拒绝/提问代理等写动作属任务 6。 */
-import { computed, defineComponent, ref, type PropType } from "vue";
-import { useQuery } from "@tanstack/vue-query";
+/* 本体页左栏底部那几个入口（对照旧仓 Ontology.tsx 的面板段）：
+   唯一性候选（读）、回归用例（读）、未匹配信号 + 提案（读，外加请代理提案 / 采纳 / 拒绝）。 */
+import {
+  computed,
+  defineComponent,
+  onUnmounted,
+  ref,
+  watch,
+  type PropType
+} from "vue";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { ElMessageBox } from "element-plus";
 import RefreshCwIcon from "~icons/lucide/refresh-cw";
 import {
   questionReport,
   storedProposals,
-  ontologyRegressions
+  ontologyRegressions,
+  proposeOntology,
+  adoptProposal,
+  decideProposal
 } from "@/api/knowledge/ontology";
 import type {
   UniquenessCandidate,
@@ -16,6 +26,7 @@ import type {
   OntologyProposals
 } from "@/api/knowledge/types";
 import { S } from "@/i18n";
+import { toast } from "@/domain/toast";
 import { fmtObjectValue } from "@/domain/objectValue";
 import { localDateTime } from "@/domain/ui";
 import { UChip, UStatus, LinkButton, Loading } from "@/components/knowledge/kit";
@@ -288,7 +299,7 @@ export const OntologyRegressionsPanel = defineComponent({
   }
 });
 
-/* ---------- 未匹配信号 + 提案（读面） ---------- */
+/* ---------- 未匹配信号 + 提案（读面，外加请代理提案 / 采纳 / 拒绝） ---------- */
 
 function proposalCount(d: OntologyProposals | null | undefined): number {
   if (!d) return 0;
@@ -300,28 +311,150 @@ function proposalCount(d: OntologyProposals | null | undefined): number {
   );
 }
 
+type ProposalSection =
+  | "map_to"
+  | "entity_types"
+  | "relation_types"
+  | "attribute_types";
+
 export const MissesPanel = defineComponent({
   name: "MissesPanel",
-  props: { kbId: { type: String, required: true } },
+  props: {
+    kbId: { type: String, required: true },
+    /** 编辑者起才有动作（服务端同样要 EDITOR）：请代理提案、采纳、拒绝 */
+    canEdit: { type: Boolean, default: false },
+    /** 采纳会在本体里建类 / 建属性，外面的清单要跟着刷新 */
+    onChanged: {
+      type: Function as PropType<() => void>,
+      default: undefined
+    }
+  },
   setup(props) {
+    const queryClient = useQueryClient();
     // 文档说了、本体还放不下的有多少（代理读的那两样）
     const report = useQuery({
       queryKey: computed(() => ["questionReport", props.kbId]),
       queryFn: () => questionReport(props.kbId)
     });
-    // 还没人表态的提案存在库里（0049）
+    // 叫了代理之后等它：任务在后台跑，隔几秒看一眼库里有没有新提案（0061）。
+    // 记的是叫它那一刻提案的条数——多出来了就是它答完了；两分钟没动静就不等了
+    const awaitingAgent = ref<number | null>(null);
+    // 还没人表态的提案存在库里（0049）：刷新页面、切走再回来都从这里捞
     const proposalsQ = useQuery({
       queryKey: computed(() => ["storedProposals", props.kbId]),
-      queryFn: () => storedProposals(props.kbId)
+      queryFn: () => storedProposals(props.kbId),
+      refetchInterval: computed(() => (awaitingAgent.value !== null ? 4000 : false))
     });
+    let giveUp: number | undefined;
+    function stopWaiting() {
+      window.clearTimeout(giveUp);
+      awaitingAgent.value = null;
+    }
+    // 轮询取回的东西没变时库里不换引用，所以超时另起一个计时器——不能等数据变了才想起来看表
+    watch(() => proposalsQ.data.value, data => {
+      if (awaitingAgent.value !== null && data && proposalCount(data) > awaitingAgent.value)
+        stopWaiting();
+    });
+    onUnmounted(() => window.clearTimeout(giveUp));
+
+    const askAgent = useMutation({
+      mutationFn: () => proposeOntology(props.kbId),
+      onSuccess: () => {
+        toast.info(S.ontology.agentQueued);
+        awaitingAgent.value = proposalCount(proposalsQ.data.value);
+        window.clearTimeout(giveUp);
+        giveUp = window.setTimeout(stopWaiting, 120_000);
+      },
+      onError: (e: Error) => toast.error(e.message)
+    });
+    // 采纳走服务端一个端点：建类或属性（或写下人的绑定）、标记提案、排对齐（0061 决定 3）
+    const adopt = useMutation({
+      mutationFn: (v: { section: ProposalSection; key: string }) =>
+        adoptProposal(props.kbId, v.section, v.key),
+      onSuccess: (_d, v) => {
+        toast.success(
+          v.section === "map_to" ? S.toast.saved : S.toast.added
+        );
+        queryClient.invalidateQueries({
+          queryKey: ["storedProposals", props.kbId]
+        });
+        props.onChanged?.();
+      },
+      onError: (e: Error) => toast.error(e.message)
+    });
+    // 拒绝连理由：改状态不删行，理由下一轮代理读得到（0061）
+    const rejectProposal = useMutation({
+      mutationFn: (v: {
+        section: ProposalSection;
+        key: string;
+        reason?: string;
+      }) => decideProposal(props.kbId, v.section, v.key, "rejected", v.reason),
+      onSuccess: () => {
+        toast.success(S.ontology.rejectedProposal);
+        queryClient.invalidateQueries({
+          queryKey: ["storedProposals", props.kbId]
+        });
+      },
+      onError: (e: Error) => toast.error(e.message)
+    });
+    async function reject(section: ProposalSection, key: string) {
+      let reason: string | undefined;
+      try {
+        const r = await ElMessageBox.prompt(
+          S.ontology.rejectReasonPrompt,
+          S.ontology.rejectProposal,
+          {
+            confirmButtonText: S.ontology.rejectProposal,
+            cancelButtonText: S.ontology.cancel
+          }
+        );
+        reason = r.value.trim() || undefined;
+      } catch {
+        return; // 点了取消就是不拒绝
+      }
+      rejectProposal.mutate({ section, key, reason });
+    }
+
     return () => {
       const uncovered = report.data.value?.uncovered;
       const proposals = proposalsQ.data.value;
+      const waiting = awaitingAgent.value !== null;
+      const actions = (section: ProposalSection, key: string, label: string) =>
+        props.canEdit && (
+          <span class="ml-auto flex shrink-0 items-center gap-2">
+            <el-button
+              size="small"
+              type="primary"
+              disabled={adopt.isPending.value}
+              onClick={() => adopt.mutate({ section, key })}
+            >
+              {label}
+            </el-button>
+            <el-button
+              size="small"
+              disabled={rejectProposal.isPending.value}
+              onClick={() => reject(section, key)}
+            >
+              {S.ontology.rejectProposal}
+            </el-button>
+          </span>
+        );
       return (
         <div>
-          <h1 class="mb-6 min-w-0 break-words text-page font-extrabold text-ink">
-            {S.ontology.misses}
-          </h1>
+          <div class="mb-6 flex items-center justify-between gap-3">
+            <h1 class="min-w-0 break-words text-page font-extrabold text-ink">
+              {S.ontology.misses}
+            </h1>
+            {props.canEdit && (
+              <el-button
+                size="small"
+                disabled={askAgent.isPending.value || waiting}
+                onClick={() => askAgent.mutate()}
+              >
+                {waiting ? S.ontology.agentWaiting : S.ontology.askAgent}
+              </el-button>
+            )}
+          </div>
 
           {/* 两个数还没取回来时不说话：先说一句「没有在等的」再改口，比空着更糟 */}
           {uncovered && (
@@ -358,6 +491,7 @@ export const MissesPanel = defineComponent({
                           {p.reason}
                         </span>
                       )}
+                      {actions("map_to", p.key, S.ontology.mapOver)}
                     </div>
                   )
                 )}
@@ -369,6 +503,7 @@ export const MissesPanel = defineComponent({
                     {p.reason && (
                       <span class="truncate text-sub text-ink-2">{p.reason}</span>
                     )}
+                    {actions("entity_types", p.key, S.ontology.approve)}
                   </div>
                 ))}
                 {proposals.relation_types.map(p => (
@@ -380,6 +515,7 @@ export const MissesPanel = defineComponent({
                     {p.reason && (
                       <span class="truncate text-sub text-ink-2">{p.reason}</span>
                     )}
+                    {actions("relation_types", p.key, S.ontology.approve)}
                   </div>
                 ))}
                 {(proposals.attribute_types ?? []).map(p => (
@@ -393,6 +529,7 @@ export const MissesPanel = defineComponent({
                     {p.reason && (
                       <span class="truncate text-sub text-ink-2">{p.reason}</span>
                     )}
+                    {actions("attribute_types", p.key, S.ontology.approve)}
                   </div>
                 ))}
                 {proposalCount(proposals) === 0 && (

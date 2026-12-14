@@ -545,7 +545,12 @@ function afterOntologyChange(created?: {
             :attributes="relation_types.filter(r => r.kind === 'attribute')"
             :relations="relation_types.filter(r => r.kind === 'relation')"
           />
-          <MissesPanel v-else-if="sel?.kind !== 'import'" :kb-id="kbId" />
+          <MissesPanel
+            v-else-if="sel?.kind !== 'import'"
+            :kb-id="kbId"
+            :can-edit="canEdit"
+            :on-changed="afterOntologyChange"
+          />
           <!-- Import（W2 写面板）：预览→确认→落库；Refine 属任务 7 仍占位 -->
           <ImportPanel
             v-if="sel?.kind === 'import'"
