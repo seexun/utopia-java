@@ -1241,10 +1241,37 @@ export const en = {
     agentQueued:
       "The agent is looking — proposals appear here when it is done.",
     agentWaiting: "Agent working…",
+    agentChip: "agent",
+    servesQuestions: (n: number) =>
+      n === 1 ? "serves 1 question" : `serves ${n} questions`,
+    bindsShapes: (n: number) =>
+      n === 1 ? "binds 1 phrase shape" : `binds ${n} phrase shapes`,
+    bindsKindWords: (n: number) => (n === 1 ? "1 kind word" : `${n} kind words`),
+    closestExisting: (key: string, label: string) => `closest: ${key} ${label}`,
     rejectProposal: "Reject",
     rejectReasonPrompt:
       "Why not? (optional — the agent reads it before proposing again)",
     rejectedProposal: "Rejected",
+    /* ---- 0061: competency questions ---- */
+    questions: "Competency questions",
+    addQuestion: "Add",
+    retireQuestion: "Retire",
+    deleteQuestion: "Delete",
+    questionAdded: "Question added",
+    questionRetired: "Question retired",
+    askQuestions: "Ask the agent for questions",
+    questionsQueued:
+      "The agent is writing questions — they appear here when it is done.",
+    acceptQuestion: "Accept",
+    questionAnswered: "answered",
+    questionUnanswered: "not answered",
+    questionVia: { graph: "from the graph", text: "from text", both: "graph and text" },
+    questionsScore: (answered: number, checked: number) =>
+      `${answered} of ${checked} answered`,
+    viaGraph: (withGraph: number, graphOnly: number) =>
+      `${withGraph} with graph facts · ${graphOnly} graph only`,
+    proposalsChanged: (changed: number, decided: number) =>
+      `${changed} of ${decided} proposals changed`,
     schemaFitView: "Fit view",
     schemaZoomIn: "Zoom in",
     schemaZoomOut: "Zoom out",

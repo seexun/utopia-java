@@ -41,7 +41,8 @@ import { RulesPanel } from "./rules-panel";
 import {
   UniquenessPanel,
   OntologyRegressionsPanel,
-  MissesPanel
+  MissesPanel,
+  QuestionsPanel
 } from "./side-panels";
 import {
   ClassDialog,
@@ -545,12 +546,15 @@ function afterOntologyChange(created?: {
             :attributes="relation_types.filter(r => r.kind === 'attribute')"
             :relations="relation_types.filter(r => r.kind === 'relation')"
           />
-          <MissesPanel
-            v-else-if="sel?.kind !== 'import'"
-            :kb-id="kbId"
-            :can-edit="canEdit"
-            :on-changed="afterOntologyChange"
-          />
+          <!-- 未匹配 + 能力问题叠在同一页（旧仓同）：代理提的类与属性要服务已接受的能力问题 -->
+          <template v-else-if="sel?.kind !== 'import'">
+            <MissesPanel
+              :kb-id="kbId"
+              :can-edit="canEdit"
+              :on-changed="afterOntologyChange"
+            />
+            <QuestionsPanel :kb-id="kbId" :can-edit="canEdit" />
+          </template>
           <!-- Import（W2 写面板）：预览→确认→落库；Refine 属任务 7 仍占位 -->
           <ImportPanel
             v-if="sel?.kind === 'import'"

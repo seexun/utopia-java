@@ -1,5 +1,7 @@
 /* 本体页左栏底部那几个入口（对照旧仓 Ontology.tsx 的面板段）：
-   唯一性候选（读）、回归用例（读）、未匹配信号 + 提案（读，外加请代理提案 / 采纳 / 拒绝）。 */
+   唯一性候选（读）、回归用例（读）、未匹配信号 + 提案（读，外加请代理提案 / 采纳 / 拒绝）、
+   能力问题（读，外加写问题 / 请代理提问题 / 接受 / 拒绝 / 退役 / 删除）。
+   后两个面板叠在同一页：代理提的类与属性要服务已接受的能力问题（0061 决定 1）。 */
 import {
   computed,
   defineComponent,
@@ -11,19 +13,27 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ElMessageBox } from "element-plus";
 import RefreshCwIcon from "~icons/lucide/refresh-cw";
+import XIcon from "~icons/lucide/x";
 import {
   questionReport,
   storedProposals,
   ontologyRegressions,
   proposeOntology,
   adoptProposal,
-  decideProposal
+  decideProposal,
+  listQuestions,
+  createQuestion,
+  updateQuestion,
+  deleteQuestion,
+  proposeQuestions
 } from "@/api/knowledge/ontology";
 import type {
   UniquenessCandidate,
   RelationTypeView,
   OntologyRegressionCase,
-  OntologyProposals
+  OntologyProposals,
+  CompetencyQuestion,
+  AgentProposalFields
 } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
@@ -317,6 +327,73 @@ type ProposalSection =
   | "relation_types"
   | "attribute_types";
 
+/**
+ * 类提案按继承排：父类还只是提案的，排在那个父类后面。服务端采纳时要求父类已经存在，
+ * 而代理给的顺序不保证这一点——从上往下一路点「加入」，父类总是先建出来。
+ * 父类不在这一批里的（库里已有）不参与排；循环引用当顶层处理。
+ */
+function parentsFirst<T extends { key: string; parents?: string[] }>(items: T[]): T[] {
+  const byKey = new Map<string, T>(items.map(x => [x.key, x]));
+  const depth = (x: T, trail = new Set<string>()): number => {
+    if (trail.has(x.key)) return 0;
+    const parents = (x.parents ?? []).filter(k => byKey.has(k));
+    if (parents.length === 0) return 0;
+    const next = new Set(trail).add(x.key);
+    return 1 + Math.max(...parents.map(k => depth(byKey.get(k)!, next)));
+  };
+  return items
+    .map((x, i) => ({ x, i, d: depth(x) }))
+    .sort((a, b) => a.d - b.d || a.i - b.i)
+    .map(e => e.x);
+}
+
+/** 代理提案多带的几格（0061）：定义、会绑的形状、类别词、服务的问题。
+    Suggest 的一份没有 proposed_by，什么都不画 */
+const AgentMeta = defineComponent({
+  name: "UAgentMeta",
+  props: {
+    p: {
+      type: Object as PropType<
+        AgentProposalFields & { description?: string; forms?: string[] }
+      >,
+      required: true
+    }
+  },
+  setup(props) {
+    return () => {
+      const p = props.p;
+      if (p.proposed_by !== "agent") return null;
+      const shapes = p.signatures?.phrases ?? [];
+      return (
+        <>
+          <UChip tone="success">{S.ontology.agentChip}</UChip>
+          {p.description && (
+            <span class="truncate text-sub text-ink-2">{p.description}</span>
+          )}
+          {shapes.length > 0 && (
+            <span class="whitespace-nowrap text-sub text-primary">
+              {S.ontology.bindsShapes(shapes.length)}
+            </span>
+          )}
+          {!!p.kind_words?.length && (
+            <span class="whitespace-nowrap text-sub text-primary">
+              {S.ontology.bindsKindWords(p.kind_words.length)}
+            </span>
+          )}
+          {!!p.serves?.length && (
+            <UChip tone="info">{S.ontology.servesQuestions(p.serves.length)}</UChip>
+          )}
+          {!!p.closest?.length && (
+            <span class="whitespace-nowrap text-sub text-ink-2">
+              {S.ontology.closestExisting(p.closest[0].key, p.closest[0].label)}
+            </span>
+          )}
+        </>
+      );
+    };
+  }
+});
+
 export const MissesPanel = defineComponent({
   name: "MissesPanel",
   props: {
@@ -491,11 +568,14 @@ export const MissesPanel = defineComponent({
                           {p.reason}
                         </span>
                       )}
+                      <AgentMeta p={p} />
                       {actions("map_to", p.key, S.ontology.mapOver)}
                     </div>
                   )
                 )}
-                {proposals.entity_types.map(p => (
+                {parentsFirst<OntologyProposals["entity_types"][number]>(
+                  proposals.entity_types
+                ).map(p => (
                   <div key={p.key} class="flex items-center gap-2 text-body">
                     <UChip tone="info">C</UChip>
                     <span class="font-mono text-ink-2">{p.key}</span>
@@ -503,6 +583,7 @@ export const MissesPanel = defineComponent({
                     {p.reason && (
                       <span class="truncate text-sub text-ink-2">{p.reason}</span>
                     )}
+                    <AgentMeta p={p} />
                     {actions("entity_types", p.key, S.ontology.approve)}
                   </div>
                 ))}
@@ -515,6 +596,7 @@ export const MissesPanel = defineComponent({
                     {p.reason && (
                       <span class="truncate text-sub text-ink-2">{p.reason}</span>
                     )}
+                    <AgentMeta p={p} />
                     {actions("relation_types", p.key, S.ontology.approve)}
                   </div>
                 ))}
@@ -529,6 +611,7 @@ export const MissesPanel = defineComponent({
                     {p.reason && (
                       <span class="truncate text-sub text-ink-2">{p.reason}</span>
                     )}
+                    <AgentMeta p={p} />
                     {actions("attribute_types", p.key, S.ontology.approve)}
                   </div>
                 ))}
@@ -536,6 +619,222 @@ export const MissesPanel = defineComponent({
                   <p class="text-body text-ink-2">—</p>
                 )}
               </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+  }
+});
+
+/* ---------- 能力问题（0061 决定 1）：本体该答得上来的问题。人写下即 accepted；退役的留着看 ---------- */
+
+const proposedCount = (rows?: CompetencyQuestion[]) =>
+  (rows ?? []).filter(q => q.status === "proposed").length;
+
+export const QuestionsPanel = defineComponent({
+  name: "QuestionsPanel",
+  props: {
+    kbId: { type: String, required: true },
+    /** 编辑者起才有动作（服务端同样要 EDITOR）：写问题、请代理提问题、接受 / 拒绝 / 退役 / 删除 */
+    canEdit: { type: Boolean, default: false }
+  },
+  setup(props) {
+    const queryClient = useQueryClient();
+    // 叫了代理之后等它提问题：任务在后台跑，隔几秒看一眼库里待表态的问题多了没有。
+    // 记的是叫它那一刻的条数——多出来了就是它写完了；两分钟没动静就不等了
+    const awaiting = ref<number | null>(null);
+    const questionsQ = useQuery({
+      queryKey: computed(() => ["questions", props.kbId]),
+      queryFn: () => listQuestions(props.kbId),
+      refetchInterval: computed(() => (awaiting.value !== null ? 4000 : false))
+    });
+    const report = useQuery({
+      queryKey: computed(() => ["questionReport", props.kbId]),
+      queryFn: () => questionReport(props.kbId)
+    });
+    let giveUp: number | undefined;
+    function stopWaiting() {
+      window.clearTimeout(giveUp);
+      awaiting.value = null;
+    }
+    watch(() => questionsQ.data.value, rows => {
+      if (awaiting.value !== null && rows && proposedCount(rows) > awaiting.value)
+        stopWaiting();
+    });
+    onUnmounted(() => window.clearTimeout(giveUp));
+
+    const refresh = () => {
+      queryClient.invalidateQueries({ queryKey: ["questions", props.kbId] });
+      queryClient.invalidateQueries({ queryKey: ["questionReport", props.kbId] });
+    };
+    const ask = useMutation({
+      mutationFn: () => proposeQuestions(props.kbId),
+      onSuccess: () => {
+        toast.info(S.ontology.questionsQueued);
+        awaiting.value = proposedCount(questionsQ.data.value);
+        window.clearTimeout(giveUp);
+        giveUp = window.setTimeout(stopWaiting, 120_000);
+      },
+      onError: (e: Error) => toast.error(e.message)
+    });
+    const draft = ref("");
+    const add = useMutation({
+      mutationFn: (question: string) => createQuestion(props.kbId, { question }),
+      onSuccess: () => {
+        toast.success(S.ontology.questionAdded);
+        draft.value = "";
+        refresh();
+      },
+      onError: (e: Error) => toast.error(e.message)
+    });
+    const decide = useMutation({
+      mutationFn: (v: {
+        q: CompetencyQuestion;
+        status: "accepted" | "rejected" | "retired";
+      }) => updateQuestion(props.kbId, v.q.id, { status: v.status }),
+      onSuccess: (_d, v) => {
+        if (v.status === "retired") toast.success(S.ontology.questionRetired);
+        refresh();
+      },
+      onError: (e: Error) => toast.error(e.message)
+    });
+    const remove = useMutation({
+      mutationFn: (q: CompetencyQuestion) => deleteQuestion(props.kbId, q.id),
+      onSuccess: refresh,
+      onError: (e: Error) => toast.error(e.message)
+    });
+    const submit = () => {
+      const text = draft.value.trim();
+      if (text) add.mutate(text);
+    };
+
+    return () => {
+      const rows = (questionsQ.data.value ?? []).filter(q => q.status !== "rejected");
+      const q = report.data.value?.questions;
+      const p = report.data.value?.proposals;
+      const waiting = awaiting.value !== null;
+      return (
+        <div class="mt-6 border-t border-line pt-3">
+          <div class="flex items-center gap-2">
+            <h4 class="text-sub font-semibold text-ink-2">{S.ontology.questions}</h4>
+            {q && q.checked > 0 && (
+              <UChip tone="info">{S.ontology.questionsScore(q.answered, q.checked)}</UChip>
+            )}
+            {q && q.answered > 0 && (
+              <UChip>{S.ontology.viaGraph(q.answered_with_graph, q.answered_graph_only)}</UChip>
+            )}
+            {p && p.decided > 0 && (
+              <UChip>{S.ontology.proposalsChanged(p.changed, p.decided)}</UChip>
+            )}
+            {props.canEdit && (
+              <el-button
+                size="small"
+                class="ml-auto"
+                disabled={ask.isPending.value || waiting}
+                onClick={() => ask.mutate()}
+              >
+                {waiting ? S.ontology.agentWaiting : S.ontology.askQuestions}
+              </el-button>
+            )}
+          </div>
+          {props.canEdit && (
+            <div class="mb-2 mt-2 flex items-center gap-2">
+              <el-input
+                modelValue={draft.value}
+                {...{
+                  "onUpdate:modelValue": (v: string) => (draft.value = v),
+                  onKeydown: (e: KeyboardEvent) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      submit();
+                    }
+                  }
+                }}
+              />
+              <el-button
+                size="small"
+                disabled={add.isPending.value || !draft.value.trim()}
+                onClick={submit}
+              >
+                {S.ontology.addQuestion}
+              </el-button>
+            </div>
+          )}
+          {rows.length === 0 ? (
+            <p class="text-body text-ink-2">—</p>
+          ) : (
+            <div class="space-y-1">
+              {rows.map(row => {
+                const result =
+                  row.last_result && typeof row.last_result === "object" &&
+                  "answered" in row.last_result
+                    ? (row.last_result as { answered?: boolean; via?: string })
+                    : null;
+                const via = result?.via ? (S.ontology.questionVia as Record<string, string>)[result.via] : undefined;
+                return (
+                  <div key={row.id} class="flex items-center gap-2 text-body">
+                    <span
+                      class={[
+                        "min-w-0 flex-1 truncate",
+                        row.status === "retired" ? "text-ink-2 line-through" : "text-ink"
+                      ]}
+                      title={row.question}
+                    >
+                      {row.question}
+                    </span>
+                    {row.origin === "agent" && <UChip tone="success">{S.ontology.agentChip}</UChip>}
+                    {result && (
+                      <UChip tone={result.answered ? "success" : "warn"}>
+                        {result.answered
+                          ? S.ontology.questionAnswered
+                          : S.ontology.questionUnanswered}
+                        {via ? ` · ${via}` : ""}
+                      </UChip>
+                    )}
+                    {props.canEdit && row.status === "proposed" && (
+                      <>
+                        <el-button
+                          size="small"
+                          type="primary"
+                          disabled={decide.isPending.value}
+                          onClick={() => decide.mutate({ q: row, status: "accepted" })}
+                        >
+                          {S.ontology.acceptQuestion}
+                        </el-button>
+                        <el-button
+                          size="small"
+                          disabled={decide.isPending.value}
+                          onClick={() => decide.mutate({ q: row, status: "rejected" })}
+                        >
+                          {S.ontology.rejectProposal}
+                        </el-button>
+                      </>
+                    )}
+                    {props.canEdit && row.status === "accepted" && (
+                      <el-button
+                        size="small"
+                        text
+                        disabled={decide.isPending.value}
+                        onClick={() => decide.mutate({ q: row, status: "retired" })}
+                      >
+                        {S.ontology.retireQuestion}
+                      </el-button>
+                    )}
+                    {props.canEdit && (
+                      <el-button
+                        size="small"
+                        text
+                        aria-label={S.ontology.deleteQuestion}
+                        disabled={remove.isPending.value}
+                        onClick={() => remove.mutate(row)}
+                      >
+                        <XIcon width="13" height="13" />
+                      </el-button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

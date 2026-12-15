@@ -87,6 +87,80 @@ describe("本体「未匹配」面板：提案的三个动作", () => {
     expect(buttonNamed(w, S.ontology.rejectProposal)).toHaveLength(0);
   });
 
+  it("代理提的多带几格：谁提的、定义、会绑什么、服务哪个问题、离哪个已有元素最近；没带 proposed_by 的一份什么都不画", async () => {
+    storedMock.mockResolvedValue({
+      ...PROPOSALS,
+      relation_types: [
+        {
+          key: "founded_by",
+          label: "创立",
+          temporal: "state",
+          proposed_by: "agent",
+          description: "谁创办了谁",
+          serves: ["q-1", "q-2"],
+          kind_words: ["公司", "人物"],
+          closest: [{ key: "ceo_of", label: "执掌", distance: 0.21 }],
+          signatures: {
+            phrases: [{ phrase: "创办了", subject: "company", object: "person", value: false }]
+          }
+        }
+      ]
+    });
+    const w = mountPanel({ canEdit: false });
+    await flushPromises();
+    const row = w.findAll("div").filter(d => d.text().includes("founded_by")).at(-1)!;
+    expect(row.text()).toContain(S.ontology.agentChip);
+    expect(row.text()).toContain("谁创办了谁");
+    expect(row.text()).toContain(S.ontology.bindsShapes(1));
+    expect(row.text()).toContain(S.ontology.bindsKindWords(2));
+    expect(row.text()).toContain(S.ontology.servesQuestions(2));
+    expect(row.text()).toContain(S.ontology.closestExisting("ceo_of", "执掌"));
+
+    const plain = w.findAll("div").filter(d => d.text().includes("founded_in")).at(-1)!;
+    expect(plain.text()).not.toContain(S.ontology.agentChip);
+    expect(plain.text()).not.toContain(S.ontology.bindsShapes(0));
+  });
+
+  it("类提案按继承排：父类还只是提案的排在父类后面——从上往下点「加入」，父类总是先建出来", async () => {
+    storedMock.mockResolvedValue({
+      ...PROPOSALS,
+      entity_types: [
+        { key: "office", label: "Office", parents: ["location"] },
+        { key: "location", label: "Location", parents: [] },
+        { key: "person", label: "Person" },
+        { key: "factory", label: "Factory", parents: ["location"] },
+        { key: "headquarters", label: "Headquarters", parents: ["office"] },
+        // 父类在库里已有、不在这一批里：不影响它的位置（仍是顶层）
+        { key: "subsidiary", label: "Subsidiary", parents: ["company_existing"] }
+      ]
+    });
+    const w = mountPanel({ canEdit: true });
+    await flushPromises();
+    const order = w
+      .findAll("span.font-mono")
+      .map(s => s.text())
+      .filter(t => ["office", "location", "person", "factory", "headquarters", "subsidiary"].includes(t));
+    expect(order).toEqual(["location", "person", "subsidiary", "office", "factory", "headquarters"]);
+  });
+
+  it("类提案的继承排到循环引用不卡死：互相指为父类的两条各按原顺序留在顶层", async () => {
+    storedMock.mockResolvedValue({
+      ...PROPOSALS,
+      entity_types: [
+        { key: "aaa", label: "A", parents: ["bbb"] },
+        { key: "bbb", label: "B", parents: ["aaa"] },
+        { key: "zzz", label: "Z", parents: ["bbb"] }
+      ]
+    });
+    const w = mountPanel({ canEdit: false });
+    await flushPromises();
+    const order = w
+      .findAll("span.font-mono")
+      .map(s => s.text())
+      .filter(t => ["aaa", "bbb", "zzz"].includes(t));
+    expect(order).toEqual(["aaa", "bbb", "zzz"]);
+  });
+
   it("编辑者：请代理提案排一份任务；等代理时按钮变字并禁用，提案多出来后恢复", async () => {
     storedMock.mockResolvedValue(PROPOSALS);
     const info = vi.spyOn(toast, "info");
