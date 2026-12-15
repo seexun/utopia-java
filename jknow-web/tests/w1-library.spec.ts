@@ -264,9 +264,20 @@ describe("Library 页危险确认：重建图谱", () => {
     try {
       const w = await mountLibrary();
       await flushPromises();
-      const rebuild = w.findAll("button").find(b => b.text().includes(S.library.rebuild));
+      // 入口在页头的「更多」菜单里（2026-12-15 起不再单摆在表格上方）：先点开三点菜单
+      const more = w
+        .findAll("button")
+        .find(b => b.attributes("aria-label") === S.library.moreActions);
+      expect(more).toBeTruthy();
+      await more!.trigger("click");
+      await flushPromises();
+      await new Promise(r => setTimeout(r, 30));
+      // 菜单项（EP 弹层 teleport 到 body 下）
+      const rebuild = [
+        ...document.body.querySelectorAll<HTMLElement>(".el-dropdown-menu__item")
+      ].find(b => (b.textContent ?? "").trim() === S.library.rebuild);
       expect(rebuild).toBeTruthy();
-      await rebuild!.trigger("click");
+      rebuild!.click();
       await flushPromises();
       const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
       expect(dialog.textContent).toContain(S.library.rebuildWarning);

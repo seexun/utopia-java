@@ -26,6 +26,8 @@ import SettingsIcon from "~icons/lucide/settings";
 import BookOpenIcon from "~icons/lucide/book-open";
 import KeyRoundIcon from "~icons/lucide/key-round";
 import WaypointsIcon from "~icons/lucide/waypoints";
+/* 页头「更多」菜单的入口图标（与对话页的三点菜单同一个图标） */
+import MoreHorizontalIcon from "~icons/lucide/more-horizontal";
 /* 重造新增 import（reskin-b1）：纯展示件——失败徽章图标（统计卡图标随统计并进标题行撤除） */
 import CircleAlertIcon from "~icons/lucide/circle-alert";
 import {
@@ -322,6 +324,11 @@ const rebuildHint = computed(() => {
   if (!c || (c.entities === 0 && c.facts === 0)) return S.library.rebuildWarning;
   return `${S.library.rebuildWarning}${S.library.rebuildClearsImports(c.entities, c.facts)}`;
 });
+/** 页头「更多」菜单的指令。现在只有重建图谱——它只打开确认框（打字级解锁），
+ *  危险色留给确认框里那个真正动手的按钮 */
+function onMoreCommand(cmd: string) {
+  if (cmd === "rebuild") rebuilding.value = true;
+}
 
 /* ---------- 来源级动作（对照旧仓 Library.tsx 的四个来源 mutation；api 函数
    syncSource / cleanupMissing / reExtractSource 此前已随迁但无 UI 调用） ---------- */
@@ -401,8 +408,10 @@ const canUpload = computed(
       selectedSource.value?.kind === "folder")
 );
 const hasDocs = computed(() => pagedDocs.value.length > 0);
-/** 表格卡工具行的两个动作。重试**只在真有失败时出现**——没有失败的库不该看到一个
- *  点了什么都不会发生的按钮；重建是清算语义，仅库管理员、放在全部文档视图 */
+/** 表格卡工具行的动作：重试**只在真有失败时出现**——没有失败的库不该看到一个点了什么
+ *  都不会发生的按钮，没有失败时整行不出。重建是清算语义、仅库管理员、只在全部文档视图给，
+ *  入口在页头的「更多」菜单（2026-12-15 用户走查：原与重试同在工具行，没有失败时孤零零
+ *  占一行，把表格往下压） */
 const showRetry = computed(
   () => (docs.data.value?.failed ?? 0) > 0 && canUpload.value
 );
@@ -568,6 +577,25 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               <UploadIcon width="14" height="14" class="mr-1" />
               {{ S.library.upload }}
             </el-button>
+            <!-- 「更多」：装不常用、也不该一眼看见就点的库级动作（与对话页的三点菜单同一种
+                 做法）。重建图谱只对库管理员、且只在全部文档视图给——没有可装的东西时入口不出 -->
+            <el-dropdown
+              v-if="showRebuild"
+              trigger="click"
+              placement="bottom-end"
+              @command="onMoreCommand"
+            >
+              <el-button :aria-label="S.library.moreActions">
+                <MoreHorizontalIcon width="14" height="14" />
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="rebuild" class="text-danger!">
+                    {{ S.library.rebuild }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </PageHeader>
 
@@ -858,26 +886,16 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                 class="pagecont-bottom lib-table-card"
                 :class="dragging ? 'is-dragging' : ''"
               >
-                <!-- 工具行：一键重试 + 全库重建。重试**只在真有失败时出现**——没有失败的
-                     库不该看到一个点了什么都不会发生的按钮，数字写在按钮上，点之前就知道
-                     会动几篇。重建是清算语义，仅库管理员；**按钮本身是普通色**：它只是
-                     打开确认框，危险色留给确认框里那个真正动手的按钮。两个都没有时整行
-                     不出现 -->
-                <div
-                  v-if="showRetry || showRebuild"
-                  class="mb8 flex flex-wrap items-center gap-2"
-                >
+                <!-- 工具行：一键重试。**只在真有失败时出现**——没有失败的库不该看到一个点了
+                     什么都不会发生的按钮，数字写在按钮上，点之前就知道会动几篇；没有失败时
+                     整行不出现。（全库重建原也在这里，2026-12-15 挪进页头的「更多」菜单） -->
+                <div v-if="showRetry" class="mb8 flex flex-wrap items-center gap-2">
                   <el-button
-                    v-if="showRetry"
                     :disabled="retryFailed.isPending.value"
                     @click="retryFailed.mutate()"
                   >
                     <RefreshCwIcon width="14" height="14" class="mr-1" />
                     {{ S.library.retryFailed(docs.data.value!.failed) }}
-                  </el-button>
-                  <el-button v-if="showRebuild" @click="rebuilding = true">
-                    <RefreshCwIcon width="14" height="14" class="mr-1" />
-                    {{ S.library.rebuild }}
                   </el-button>
                 </div>
 

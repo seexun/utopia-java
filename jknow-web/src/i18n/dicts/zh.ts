@@ -453,6 +453,8 @@ export const zh: Strings = {
     queuedDocs: (n: number) => `已排队 ${n} 篇文档`,
     rebuild: "重建图谱",
     rebuildTitle: "重建知识图谱？",
+    // 页头「更多」菜单入口（三点图标按钮）的无障碍名称
+    moreActions: "更多操作",
     // 「重建」二字说不出会清掉什么——全站唯一留了后果说明的确认框
     rebuildWarning:
       "本知识库的全部实体、事实、合并与待审核项会被永久移除，随后所有文档从头重新抽取；文档、检索索引、本体与决策台账不受影响。",

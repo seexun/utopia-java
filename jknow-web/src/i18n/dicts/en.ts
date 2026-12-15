@@ -507,6 +507,8 @@ export const en = {
     // 全库重建：毁灭性——打字级确认
     rebuild: "Rebuild graph",
     rebuildTitle: "Rebuild the knowledge graph?",
+    // 页头「更多」菜单入口（三点图标按钮）的无障碍名称
+    moreActions: "More actions",
     // 「重建」二字说不出会清掉什么——全站唯一留了后果说明的确认框
     rebuildWarning:
       "Every entity, fact, merge and pending review in this knowledge base is permanently removed, then all documents are re-extracted from scratch. Documents, search indexes, the ontology and the decision ledger are untouched.",
