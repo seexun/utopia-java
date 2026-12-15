@@ -250,6 +250,63 @@ class RdfImportTests extends ApiTestBase {
     }
 
     @Test
+    void aResourceWhoseIriEndsInASlashIsNamedFromTheSegmentBeforeIt() throws Exception {
+        UUID kbId = freshKb();
+        // 链接数据的网址多以「/」收尾：最后一个斜杠之后是空串，没写标签也没写类型的资源
+        // 曾因此建成空名字的实体（2026-12-15 拿真实的 FOAF 名片试导发现）
+        byte[] file = bytes(combinedTtl("星辰智造") + """
+
+                d:acme ex:supplies <https://example.org/partners/portal/> .
+                d:bluesea ex:supplies <https://example.org/> .
+                """);
+
+        ApiTestBase.Resp apply = upload(base(kbId), ownerId, "all.ttl", file);
+        assertEquals(200, apply.status(), apply.raw());
+        UUID importId = UUID.fromString(apply.body().get("id").asText());
+        imports.run(importId);
+        assertEquals("done", imports.get(kbId, importId).status());
+
+        assertEquals("portal", jdbc.queryForObject("SELECT canonical_name FROM entities WHERE id = ?",
+                String.class, entityByIri(kbId, "https://example.org/partners/portal/")));
+        // 去掉结尾的斜杠只剩主机名：就用主机名
+        assertEquals("example.org", jdbc.queryForObject("SELECT canonical_name FROM entities WHERE id = ?",
+                String.class, entityByIri(kbId, "https://example.org/")));
+        assertEquals(0, count("SELECT count(*) FROM entities WHERE kb_id = ? "
+                + "AND (canonical_name IS NULL OR btrim(canonical_name) = '')", kbId), "没有空名字的实体");
+    }
+
+    @Test
+    void aViolationRecordFromTheSystemExportIsNotImportedBackAsAnEntity() throws Exception {
+        UUID kbId = freshKb();
+        // 系统的导出把公理违规（审核项）也写成资源。导回时它不是实体：这些违规由落库后的
+        // 公理检查重新检出、重新进审核（2026-12-15 导出 → 导回实测，4 条违规曾多出 4 个没类型的实体）
+        byte[] file = bytes(combinedTtl("星辰智造") + """
+
+                <urn:utopia:kb:k:violation:1> a <urn:utopia:ns:AxiomViolation> ;
+                    <urn:utopia:ns:kind> "signature" ;
+                    <urn:utopia:ns:onStatement> <urn:utopia:kb:k:fact:f> ;
+                    <urn:utopia:ns:status> "open" ;
+                    <urn:utopia:ns:criterion> rdfs:range ;
+                    <urn:utopia:ns:onRelation> ex:ceo .
+                """);
+
+        ApiTestBase.Resp preview = upload(base(kbId) + "/preview", ownerId, "all.ttl", file);
+        assertEquals(200, preview.status(), preview.raw());
+        JsonNode entities = preview.body().get("entities");
+        assertEquals(4, entities.get("entities").asLong(), "违规记录不算实体");
+        // 类不在本体的还是只有那一个（Startup）：系统的记账类型不进这个名单
+        assertEquals(1, entities.get("unknown_classes").size(), entities.toPrettyString());
+        assertEquals(VOCAB + "Startup", entities.get("unknown_classes").get(0).get(0).asText());
+
+        ApiTestBase.Resp apply = upload(base(kbId), ownerId, "all.ttl", file);
+        assertEquals(200, apply.status(), apply.raw());
+        UUID importId = UUID.fromString(apply.body().get("id").asText());
+        imports.run(importId);
+        assertEquals("done", imports.get(kbId, importId).status());
+        assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+    }
+
+    @Test
     void reimportingTheSameFileAddsNothingAndARenamedLabelBecomesAnotherName() {
         UUID kbId = freshKb();
         byte[] file = bytes(combinedTtl("星辰智造"));

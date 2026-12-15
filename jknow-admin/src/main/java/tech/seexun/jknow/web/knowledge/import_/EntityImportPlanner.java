@@ -371,7 +371,7 @@ public class EntityImportPlanner {
                 if (c == null) {
                     plan.unknownClasses.merge(typeIri, 1, Integer::sum);
                     if (firstUnknown == null) {
-                        firstUnknown = OwlProjector.localName(typeIri);
+                        firstUnknown = iriName(typeIri);
                     }
                 } else if (!known.contains(c)) {
                     known.add(c);
@@ -506,14 +506,14 @@ public class EntityImportPlanner {
         return false;
     }
 
-    /** 第一个非空的 rdfs:label；一个都没有就取 IRI 的局部名（RDF 实例数据里不写标签是常态）。 */
+    /** 第一个非空的 rdfs:label；一个都没有就取 IRI 推出来的名字（RDF 实例数据里不写标签是常态）。 */
     private static String primaryName(Instance in) {
         for (InstanceProjector.Label l : in.labels()) {
             if (!l.text().isBlank()) {
                 return l.text().strip();
             }
         }
-        return OwlProjector.localName(in.iri());
+        return iriName(in.iri());
     }
 
     /**
@@ -543,10 +543,27 @@ public class EntityImportPlanner {
         return false;
     }
 
-    /** 库里用的名字：归一（与抽取、名字事实同一套归一）；归一成空的（整串标点）还是用局部名。 */
+    /** 库里用的名字：归一（与抽取、名字事实同一套归一）；归一成空的（整串标点）还是用 IRI 推出来的名字。 */
     private static String nameOf(Instance in) {
         String n = Names.normalizeName(primaryName(in));
-        return n.isEmpty() ? OwlProjector.localName(in.iri()) : n;
+        return n.isEmpty() ? iriName(in.iri()) : n;
+    }
+
+    /**
+     * IRI 推出来的名字。{@link OwlProjector#localName} 取最后一个「/」「#」之后的那段——链接
+     * 数据的网址多以「/」收尾（{@code https://www.w3.org/People/Berners-Lee/}），那样取出来是
+     * 空串：没写标签、没写类型的资源只要被一条会导的事实指到，就建成了一个空名字的实体
+     * （2026-12-15 拿真实的 FOAF 名片试导发现，三个以「/」结尾的网址各建了一个空白实体）。
+     * 这里先去掉结尾的「/」「#」再取；还取不到（整串都是分隔符）就用整串 IRI。名字不为空。
+     * 只管实体与类别词的名字；词表的键仍走 {@code localName}，那里另有一套规矩。
+     */
+    static String iriName(String iri) {
+        String trimmed = iri;
+        while (trimmed.endsWith("/") || trimmed.endsWith("#")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        String local = trimmed.isEmpty() ? "" : OwlProjector.localName(trimmed);
+        return local.isEmpty() ? iri : local;
     }
 
     private static boolean under(UUID type, List<UUID> allowed, Ontology onto) {

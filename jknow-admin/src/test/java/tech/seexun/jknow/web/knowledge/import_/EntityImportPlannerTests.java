@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 import tech.seexun.jknow.store.temporal.Validity;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Literal;
 
-/** 字面量按属性的数据类型落成账本的值（{@link EntityImportPlanner#mapLiteral}）。 */
+/** 字面量按属性的数据类型落成账本的值（{@link EntityImportPlanner#mapLiteral}）；
+ *  没写标签的实体名字从 IRI 推（{@link EntityImportPlanner#iriName}）。 */
 class EntityImportPlannerTests {
 
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
@@ -76,5 +77,24 @@ class EntityImportPlannerTests {
         assertFalse(value(t).isNumber());
         Object[] typed = EntityImportPlanner.mapLiteral(lit("2019", "gYear"), "text");
         assertEquals("2019", value(typed).asText(), "属性声明成文本就按文本收，不改值");
+    }
+
+    @Test
+    void names_from_iris_skip_trailing_separators_and_are_never_empty() {
+        // 链接数据的网址多以「/」收尾：取斜杠前面那一段，而不是最后一个斜杠之后的空串
+        assertEquals("Berners-Lee",
+                EntityImportPlanner.iriName("https://www.w3.org/People/Berners-Lee/"));
+        assertEquals("timbl", EntityImportPlanner.iriName("http://www.reddit.com/user/timbl/"));
+        assertEquals("type",
+                EntityImportPlanner.iriName("http://www.w3.org/1999/02/22-rdf-syntax-ns#type#"));
+        // 去掉结尾只剩主机名，就用主机名
+        assertEquals("www.w3.org", EntityImportPlanner.iriName("https://www.w3.org/"));
+        // 不以分隔符结尾的照旧：普通 IRI、URN
+        assertEquals("Acme", EntityImportPlanner.iriName("http://dbpedia.org/resource/Acme"));
+        assertEquals("type",
+                EntityImportPlanner.iriName("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"));
+        assertEquals("kb-1", EntityImportPlanner.iriName("urn:utopia:kb:kb-1"));
+        // 整串都是分隔符：用整串，不让名字为空
+        assertEquals("/", EntityImportPlanner.iriName("/"));
     }
 }

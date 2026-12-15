@@ -188,9 +188,13 @@ public final class InstanceProjector {
             // 本体文件开头的那条声明（<词表> a owl:Ontology）：不是知识库里的一个东西
             OWL + "Ontology");
 
-    /** 当类型写了也不算类型的：OWL 的声明性词汇。 */
+    /** 当类型写了也不算类型的：OWL 的声明性词汇；系统自己的导出里给公理违规记的账。 */
     private static final Set<String> NOT_A_TYPE = Set.of(
-            OWL + "NamedIndividual", OWL + "Thing");
+            OWL + "NamedIndividual", OWL + "Thing",
+            // 系统的导出把「公理违规」（定义域 / 值域不符的审核项）也写成资源。它不是知识库里的
+            // 一个东西：导回来时这些违规由落库后的公理检查重新检出、重新进审核。这里要是把它
+            // 当了类型，每条违规就多出一个没类型的实体（2026-12-15 导出 → 导回实测）
+            "urn:utopia:ns:AxiomViolation");
 
     /** 一个实例资源的积累态。 */
     private static final class Builder {

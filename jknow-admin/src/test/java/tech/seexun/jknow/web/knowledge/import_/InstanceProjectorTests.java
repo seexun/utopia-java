@@ -169,4 +169,30 @@ class InstanceProjectorTests {
         assertEquals(5, p.skipped().get("reified_statement"));
         assertTrue(p.facts().isEmpty());
     }
+
+    @Test
+    void a_violation_record_from_the_system_export_is_not_a_type() {
+        // 系统的导出把公理违规（审核项）也写成资源：它的类型不算类型，没标签也没进会导的事实，
+        // 计划器也就不把它建成实体（落库后的公理检查会重新检出这些违规）
+        String ttl = """
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix utopia: <urn:utopia:ns:> .
+
+                d:acme a ex:Company ; rdfs:label "Acme" .
+                <urn:utopia:kb:k:violation:1> a utopia:AxiomViolation ;
+                    utopia:kind "signature" ;
+                    utopia:onStatement <urn:utopia:kb:k:fact:f> ;
+                    utopia:criterion rdfs:range ;
+                    utopia:onRelation ex:ceo .
+                """;
+        Projection p = InstanceProjector.project(ttl.getBytes(StandardCharsets.UTF_8),
+                RdfFormat.TURTLE);
+        assertTrue(p.instances().stream().allMatch(i -> i.types().isEmpty()
+                || i.iri().equals(DATA + "acme")), p.instances().toString());
+        // 普通的未知类型照旧是类型：这里只认系统自己的那一个
+        assertEquals(List.of("http://example.org/vocab#Company"),
+                p.instances().stream().filter(i -> i.iri().equals(DATA + "acme")).findFirst().orElseThrow().types());
+    }
 }
