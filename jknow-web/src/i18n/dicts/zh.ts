@@ -51,10 +51,24 @@ export const zh: Strings = {
     upload_needs_folder: "文件只能上传到「文件夹」类型的来源里。",
     empty_file: "这个文件是空的。",
     file_too_large: "文件太大了——上限是 8 MB。",
-    // RDF 导入的三条：文件上限与文档上传不同，解析不了的是 RDF 不只是 OWL
-    rdf_file_too_large: "RDF 文件太大了——上限是 32 MB。",
+    // 导入（RDF、表格）的几条：文件上限与文档上传不同
+    import_file_too_large: "文件太大了——上限是 32 MB。",
     bad_rdf_file: "这不是一个能读的 RDF 文件。",
     too_many_triples: "这个文件的三元组超过了 50 万条。",
+    bad_table_file: "这个表格读不出来。",
+    unsupported_table_format: "只支持 CSV、TSV、xlsx、xls 四种表格文件。",
+    empty_table: "这张表里没有数据。",
+    sheet_not_found: "这个文件里没有这张工作表。",
+    too_many_rows: "这张表的数据行超过了 20 万行——拆开再导。",
+    too_many_cells: "要导入的格子超过了 100 万个——少映射几列。",
+    bad_mapping: "映射没填全：要有实体类和名称列。",
+    unknown_entity_class: "映射里的实体类不在这个知识库的本体里。",
+    column_not_in_table: "映射里的列在这张表里没有。",
+    duplicate_column: "表里有两列同名，按名字说不出是哪一列——先改掉一个列名。",
+    name_column_mapped: "名称列不能再映射成属性或关系（名字本身就会记下来）。",
+    column_mapped_twice: "同一列映射了两次。",
+    unknown_target: "映射里的属性或关系不在这个知识库的本体里。",
+    target_out_of_domain: "映射里的属性或关系不挂在选定的实体类上。",
     file_missing: "导入时用的那个文件已经不在文件存储里了。",
     bad_name: "名称需要 1–64 个字符。",
     default_kb_open: "默认知识库对所有人开放——需要私密空间就另建一个。",
@@ -699,6 +713,38 @@ export const zh: Strings = {
     by: (who: string, when: string) => `${who} · ${when}`,
     size: (bytes: number) =>
       bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(0)} KB`
+  },
+  /** 导入表格：一张表按映射落成实体与事实（不碰本体） */
+  tableImport: {
+    title: "导入表格",
+    tag: "表格",
+    /** 空态一行：收的是哪几种表（导入对话框空态是全站「不加说明文字」约定的例外） */
+    formats: "CSV、TSV、Excel（xlsx / xls）：一行一个实体，按映射落成实体与事实。",
+    sheet: "工作表",
+    entityType: "实体类",
+    nameColumn: "名称列",
+    column: "列",
+    target: "导入为",
+    skipColumn: "不导入",
+    attributes: "属性",
+    relations: "关系",
+    rows: "数据行",
+    mapping: "映射",
+    rowsN: (n: number) => `${n} 行`,
+    matchedN: (n: number) => `沿用 ${n}`,
+    ambiguousN: (n: number) => `歧义 ${n}`,
+    objectsN: (n: number) => `宾语新建 ${n}`,
+    attributesN: (n: number) => `属性 ${n}`,
+    relationsN: (n: number) => `关系 ${n}`,
+    /** 导不了的那几类（计数是全的，名单只列前几条） */
+    reasons: {
+      row_without_name: "名称为空的行",
+      value_mismatch: "格式对不上的格子",
+      object_ambiguous: "同名宾语，没连",
+      object_not_found: "找不到宾语，没建"
+    },
+    cell: (column: string, cell: string, row: number) => `${column} · 第 ${row} 行 · ${cell}`,
+    done: (entities: number, facts: number) => `导入了 ${entities} 个实体、${facts} 条事实`
   },
   search: {
     placeholder: "检索知识库…（关键词 + 语义）",

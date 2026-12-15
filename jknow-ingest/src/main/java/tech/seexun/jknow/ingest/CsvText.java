@@ -50,8 +50,9 @@ final class CsvText {
     record Result(String text, List<ParseWarning> warnings) {
     }
 
-    /** 手写记录读取器：引号态/裸态两档，坏引号宽容（Rust csv crate 同样不因缺引号失败）。 */
-    private static final class Parser {
+    /** 手写记录读取器：引号态/裸态两档，坏引号宽容（Rust csv crate 同样不因缺引号失败）。
+     *  包内可见：{@link TableRows}（表格导入）拿它逐行读，不另写一个解析器。 */
+    static final class Parser {
         private final String s;
         private final char delim;
         private int i;

@@ -29,7 +29,7 @@ import tech.seexun.jknow.store.temporal.TemporalMath.OpenValue;
 /**
  * 本体扩展读族八端点（M4 任务 6——核销 ontology 剧本 9 挂账步；对照旧仓库
  * ontology_routes.rs / question_routes.rs / rule_routes.rs 的 GET 面，权限/响应/分页逐字；
- * 原第九个 OWL 导入历史随 2026-12-15 的 RDF 导入移到 {@code RdfImportController}）：
+ * 原第九个 OWL 导入历史随 2026-12-15 的 RDF 导入移到 {@code DataImportController}）：
  * <ol>
  *   <li>GET /kbs/{id}/ontology/uniqueness —— uniqueness_candidates 聚合（#341「声明来晚了」：
  *       谁的哪一端挂着两个以上开放值；Viewer；{@code {"candidates":[…]}}，side→axiom 折

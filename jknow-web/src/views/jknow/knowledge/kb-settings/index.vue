@@ -49,9 +49,10 @@ import {
   RdfImportDetailDialog,
   canRetryImport,
   importEntitiesCell,
-  importStatusTone,
   importVocabularyCell
 } from "./rdf-import-panel";
+import { importStatusTone } from "./import-tracking";
+import { TableImportDialog } from "./table-import-dialog";
 
 type Section = "general" | "members" | "imports" | "activity" | "danger";
 
@@ -358,9 +359,10 @@ function resetAuditQuery() {
   auditUntil.value = "";
 }
 
-/* ---------- 数据导入（RDF：一个文件可以同时带本体与实例数据）----------
-   记录表 + 两个写入口（节标题行的「导入 RDF」、行里的「重新导入」），走同一个对话框。
-   导入面板跑完任务失效的是同一个键 ["rdf-imports", kbId]——这张表自己跟上 */
+/* ---------- 数据导入（RDF：一个文件可以同时带本体与实例数据；表格：一张表按映射落成实体与事实）----------
+   记录表 + 三个写入口（节标题行的「导入 RDF」「导入表格」、行里的「重新导入」）。两类导入
+   各有自己的对话框，「重新导入」按那条记录是哪一类打开对应的那个、盯着新任务。
+   对话框跑完任务失效的是同一个键 ["rdf-imports", kbId]——这张表自己跟上 */
 const imports = useQuery({
   queryKey: computed(() => ["rdf-imports", kbId.value]),
   queryFn: () => rdfImports(kbId.value),
@@ -383,6 +385,7 @@ const pagedImports = computed(() =>
   )
 );
 const importing = ref(false);
+const tableImporting = ref(false);
 /** 对话框打开后要盯的那条：「重新导入」排出来的新任务；全新导入是 null */
 const importTrackId = ref<string | null>(null);
 const retryingImport = ref<string | null>(null);
@@ -391,13 +394,21 @@ function openImport() {
   importTrackId.value = null;
   importing.value = true;
 }
+function openTableImport() {
+  importTrackId.value = null;
+  tableImporting.value = true;
+}
 async function retryImport(im: RdfImportView) {
   retryingImport.value = im.id;
   try {
     const res = await retryRdfImport(kbId.value, im.id);
     queryClient.invalidateQueries({ queryKey: ["rdf-imports", kbId.value] });
     importTrackId.value = res.id;
-    importing.value = true;
+    if (im.kind === "table") {
+      tableImporting.value = true;
+    } else {
+      importing.value = true;
+    }
   } catch (e) {
     toast.error(e instanceof Error ? e.message : String(e));
   }
@@ -850,23 +861,25 @@ async function retryImport(im: RdfImportView) {
             </div>
           </template>
 
-          <!-- ======== 数据导入（RDF：本体与实体数据）：节标题行 + 表格卡。没有筛选，不给搜索卡 ======== -->
+          <!-- ======== 数据导入（RDF：本体与实体数据；表格：按映射落实体与事实）：节标题行 + 表格卡。
+               没有筛选，不给搜索卡 ======== -->
           <template v-if="section === 'imports'">
-            <!-- 节标题；右侧动作区是本节唯一的主行动（成员节同位）。导入是写动作：只读成员
-                 不给入口（原在文库页时与「上传」同一道闸，点了也只会在提交时被拒） -->
+            <!-- 节标题；右侧动作区是两个导入入口（成员节同位）。导入是写动作：只读成员不给入口
+                 （原在文库页时与「上传」同一道闸，点了也只会在提交时被拒） -->
             <div class="mb-4 flex shrink-0 items-start justify-between gap-4">
               <h2 class="min-w-0 text-card-title font-semibold text-ink">
                 {{ S.kbset.imports }}
               </h2>
-              <el-button
-                v-if="canWrite"
-                type="primary"
-                class="shrink-0"
-                @click="openImport"
-              >
-                <Icon icon="lucide:upload" width="14" height="14" class="mr-1" />
-                {{ S.rdfImport.title }}
-              </el-button>
+              <div v-if="canWrite" class="flex shrink-0 items-center gap-2">
+                <el-button type="primary" @click="openImport">
+                  <Icon icon="lucide:upload" width="14" height="14" class="mr-1" />
+                  {{ S.rdfImport.title }}
+                </el-button>
+                <el-button @click="openTableImport">
+                  <Icon icon="lucide:table" width="14" height="14" class="mr-1" />
+                  {{ S.tableImport.title }}
+                </el-button>
+              </div>
             </div>
 
             <!-- 表格卡：一行一次导入（两部分的计数、状态），细账在「详情」里 -->
@@ -877,15 +890,18 @@ async function retryImport(im: RdfImportView) {
                   :data="pagedImports"
                   row-key="id"
                 >
-                  <!-- 两行：文件名 + 谁什么时候导的（成员表「名字 + 邮箱」同一个写法）。
+                  <!-- 两行：文件名（前面是类型标签）+ 谁什么时候导的（成员表「名字 + 邮箱」同一个写法）。
                        1366 宽下内容区只有 829px：「导入人 · 时间」单摆一列，各列宽度加起来
                        会把最右的「操作」列挤出可视区（2026-12-15 走查）。
                        「操作」列定宽 176：英文的「Import again」「Detail」并排要这么多，
                        窄了会摞成两行；其余弹性列在 1366 下刚好铺满 -->
                   <el-table-column :label="S.rdfImport.colFile" min-width="200">
                     <template #default="{ row: im }">
-                      <div class="truncate font-mono text-ink" :title="im.filename">
-                        {{ im.filename }}
+                      <div class="flex items-center gap-2">
+                        <UChip tone="neutral">{{ im.kind === "table" ? S.tableImport.tag : "RDF" }}</UChip>
+                        <span class="truncate font-mono text-ink" :title="im.filename">
+                          {{ im.filename }}
+                        </span>
                       </div>
                       <div class="truncate text-sub text-ink-2">
                         {{
@@ -1161,6 +1177,12 @@ async function retryImport(im: RdfImportView) {
          「重新导入」带着新排的那条，打开就盯着进度 -->
     <RdfImportDialog
       v-model:open="importing"
+      :kb-id="kbId"
+      :track-id="importTrackId"
+    />
+    <!-- 导入表格：同一个道理，另一个对话框 -->
+    <TableImportDialog
+      v-model:open="tableImporting"
       :kb-id="kbId"
       :track-id="importTrackId"
     />

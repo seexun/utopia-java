@@ -7,23 +7,26 @@ import org.apache.ibatis.annotations.Param;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * RDF 导入记录（rdf_imports）：一次导入一条——本体与实例数据两部分共用。排任务时建行
- * （queued），任务里推进度、写结果；预览不落行。
+ * 数据导入记录（data_imports）：一次导入一条。两类共用——RDF（本体与实例数据两部分）、
+ * 表格（一张表按映射落成实体与事实），{@code kind} 分。排任务时建行（queued），任务里
+ * 推进度、写结果；预览不落行。
  */
-public interface RdfImportsMapper {
+public interface DataImportsMapper {
 
-    /** 一条记录（imported_by_name 删号后为 null；name_lang 没选时为 null）。 */
+    /** 一条记录（imported_by_name 删号后为 null；name_lang 没选时为 null；mapping 只有表格导入有）。 */
     record ImportRow(UUID id, String sha256, String filename, String format, long byteSize,
                      String status, int progressDone, int progressTotal, String error,
                      JsonNode summary, UUID importedBy, String importedByName,
-                     OffsetDateTime importedAt, String nameLang) {
+                     OffsetDateTime importedAt, String nameLang, String kind, JsonNode mapping) {
     }
 
-    /** 排任务时建行：原文已按内容寻址存进 blob，这里记指纹。{@code nameLang} 见 V0119，可空。 */
+    /** 排任务时建行：原文已按内容寻址存进 blob，这里记指纹。{@code nameLang} / {@code mapping} 可空。 */
     int insertQueued(@Param("id") UUID id, @Param("kbId") UUID kbId,
                      @Param("sha256") String sha256, @Param("filename") String filename,
                      @Param("format") String format, @Param("byteSize") long byteSize,
-                     @Param("actor") UUID actor, @Param("nameLang") String nameLang);
+                     @Param("actor") UUID actor, @Param("kind") String kind,
+                     @Param("nameLang") String nameLang,
+                     @Param("mapping") JsonNode mapping);
 
     /** 单条（任务取原文指纹与文件名、界面轮询进度）。库外的 id 查不到。 */
     ImportRow selectById(@Param("kbId") UUID kbId, @Param("id") UUID id);
@@ -38,7 +41,7 @@ public interface RdfImportsMapper {
     int updateProgress(@Param("kbId") UUID kbId, @Param("id") UUID id,
                        @Param("done") int done, @Param("total") int total);
 
-    /** 跑完：摘要里是两部分的计数。 */
+    /** 跑完：摘要里是各类计数。 */
     int finish(@Param("kbId") UUID kbId, @Param("id") UUID id,
                @Param("summary") JsonNode summary);
 

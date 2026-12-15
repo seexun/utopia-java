@@ -1,4 +1,4 @@
-/* 知识库设置「数据导入」节（RDF 导入的入口，2026-12-15 从文库页头挪来——文库页的一行是
+/* 知识库设置「数据导入」节（RDF 与表格两个导入的入口；RDF 那个 2026-12-15 从文库页头挪来——文库页的一行是
    一篇文档，导进来的本体与实体在文档表里看不见，入口在、结果不在）：
    左栏一节；节标题行的「导入 RDF」是写动作（只读成员不给）；下面是导入记录表——一行一次
    导入，跑完 / 失败 / 被重建清掉的能「重新导入」（排一个新任务，打开对话框盯着它），每行
@@ -15,6 +15,7 @@ import Pagination from "@/components/Pagination/index.vue";
 import type { RdfImportView } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { localDateTime } from "@/domain/ui";
+import { importEntitiesCell, importVocabularyCell } from "@/views/jknow/knowledge/kb-settings/rdf-import-panel";
 
 const m = vi.hoisted(() => ({
   kbDetail: vi.fn(),
@@ -51,6 +52,8 @@ vi.mock("@/api/knowledge/imports", () => ({
   applyRdfImport: vi.fn(),
   rdfImports: m.list,
   rdfImport: m.get,
+  previewTableImport: vi.fn(),
+  applyTableImport: vi.fn(),
   retryRdfImport: m.retry,
   importedCounts: vi.fn()
 }));
@@ -73,6 +76,7 @@ const kbRow = {
 
 const row = (over: Partial<RdfImportView>): RdfImportView => ({
   id: "imp-1",
+  kind: "rdf",
   filename: "kb.ttl",
   format: "turtle",
   byte_size: 2048,
@@ -244,7 +248,7 @@ describe("设置页「数据导入」节：记录表", () => {
     expect(m.get).toHaveBeenCalledWith("kb1", "imp-4");
     expect(dialog()).not.toBeNull();
     expect(dialog()!.textContent).toContain(S.rdfImport.title);
-    expect(dialog()!.querySelector('[data-testid="rdf-import-progress"]')).not.toBeNull();
+    expect(dialog()!.querySelector('[data-testid="import-progress"]')).not.toBeNull();
   });
 
   it("详情：失败的那条把错处亮出来；关掉就收走", async () => {
@@ -254,6 +258,74 @@ describe("设置页「数据导入」节：记录表", () => {
     expect(dialog()!.textContent).toContain("boom");
     await click(dialog()!.querySelector(`button[aria-label="${S.ui.close}"]`));
     expect(dialog()).toBeNull();
+  });
+
+  it("表格导入的记录：文件名前是类型标签，本体一格是「—」；「重新导入」打开的是表格那个对话框", async () => {
+    const TABLED = row({
+      id: "imp-9",
+      kind: "table",
+      filename: "companies.csv",
+      format: "csv",
+      summary: {
+        entities: { entities_created: 6, entities_updated: 0, facts_new: 9, facts_existing: 0 }
+      },
+      mapping: { entity_type: "company", name_column: "name", sheet: null, columns: [] }
+    });
+    m.list.mockResolvedValue({ imports: [TABLED] });
+    m.retry.mockResolvedValue({ id: "imp-10" });
+    m.get.mockResolvedValue(row({ id: "imp-10", status: "queued" }));
+    await mountSettingsAs("owner");
+    const body = document.body.querySelector(".el-table__body")!.textContent ?? "";
+    expect(body).toContain(S.tableImport.tag);
+    expect(body).toContain(S.rdfImport.status.done);
+    expect(body).toContain("6");
+    // 本体那一格：这次没动本体
+    expect(importVocabularyCell(TABLED)).toBe("—");
+    expect(importEntitiesCell(TABLED)).toBe(`${S.rdfImport.entityCount} 6 · ${S.rdfImport.factCount} 9`);
+
+    await click(rowButtons(S.rdfImport.retry)[0]);
+    expect(m.retry).toHaveBeenCalledWith("kb1", "imp-9");
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.textContent).toContain(S.tableImport.title);
+    expect(dialog()!.textContent).not.toContain(S.rdfImport.title);
+    expect(dialog()!.querySelector('[data-testid="import-progress"]')).not.toBeNull();
+  });
+
+  it("详情里的表格导入：映射（类 · 名称列 · 工作表）、行数、没导的原因与名单", async () => {
+    m.list.mockResolvedValue({
+      imports: [
+        row({
+          kind: "table",
+          mapping: { entity_type: "company", name_column: "name", sheet: "公司", columns: [] },
+          summary: {
+            entities: { entities_created: 3, entities_updated: 0, facts_new: 4, facts_existing: 0 },
+            table: {
+              rows: 4,
+              cells: 6,
+              entities: 3,
+              entities_created: 3,
+              entities_matched: 0,
+              entity_ambiguous: 0,
+              objects_created: 0,
+              facts: 4,
+              attributes: 4,
+              relations: 0,
+              skipped: { row_without_name: 1, value_mismatch: 2 },
+              value_mismatches: [["founded", "not-a-year", 4]],
+              object_ambiguous_cells: [],
+              object_not_found_cells: []
+            }
+          }
+        })
+      ]
+    });
+    await mountSettingsAs("viewer");
+    await click(rowButtons(S.rdfImport.detail)[0]);
+    const detail = dialog()!.textContent ?? "";
+    expect(detail).toContain("company · name · 公司");
+    expect(detail).toContain(S.tableImport.reasons.row_without_name);
+    expect(detail).toContain(S.tableImport.cell("founded", "not-a-year", 4));
+    expect(detail).not.toContain(S.rdfImport.statementCount);
   });
 
   it("还没导入过：表格说还没有，没有行，分页条不出", async () => {
@@ -297,14 +369,15 @@ describe("「导入 RDF」与「重新导入」是写动作", () => {
     expect(dialog()).not.toBeNull();
     expect(dialog()!.textContent).toContain(S.rdfImport.title);
     expect(dialog()!.textContent).toContain(S.rdfImport.pick);
-    expect(dialog()!.querySelector('[data-testid="rdf-import-progress"]')).toBeNull();
+    expect(dialog()!.querySelector('[data-testid="import-progress"]')).toBeNull();
     expect(m.get).not.toHaveBeenCalled();
   });
 
-  it("viewer：节标题行不给「导入 RDF」，行里只留「详情」", async () => {
+  it("viewer：节标题行不给两个导入入口，行里只留「详情」", async () => {
     m.list.mockResolvedValue(ROWS);
     await mountSettingsAs("viewer");
     expect(named(S.rdfImport.title)).toHaveLength(0);
+    expect(named(S.tableImport.title)).toHaveLength(0);
     expect(rowActions()).toEqual([[S.rdfImport.detail], [S.rdfImport.detail], [S.rdfImport.detail]]);
   });
 
@@ -312,6 +385,18 @@ describe("「导入 RDF」与「重新导入」是写动作", () => {
     m.list.mockResolvedValue(ROWS);
     await mountSettingsAs("editor");
     expect(named(S.rdfImport.title)).toHaveLength(1);
+    expect(named(S.tableImport.title)).toHaveLength(1);
     expect(rowButtons(S.rdfImport.retry)).toHaveLength(2);
+  });
+
+  it("点「导入表格」：打开的是表格那个对话框——先选文件，没有进度条", async () => {
+    m.list.mockResolvedValue({ imports: [] });
+    await mountSettingsAs("owner");
+    await click(named(S.tableImport.title)[0]);
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.textContent).toContain(S.tableImport.title);
+    expect(dialog()!.textContent).toContain(S.tableImport.formats);
+    expect(dialog()!.querySelector('[data-testid="import-progress"]')).toBeNull();
+    expect(m.get).not.toHaveBeenCalled();
   });
 });

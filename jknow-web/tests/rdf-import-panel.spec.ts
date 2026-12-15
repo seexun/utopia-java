@@ -96,6 +96,7 @@ const PLAN: RdfImportPlan = {
 
 const row = (over: Partial<RdfImportView>): RdfImportView => ({
   id: "imp-1",
+  kind: "rdf",
   filename: "kb.ttl",
   format: "turtle",
   byte_size: 2048,
@@ -360,7 +361,7 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     expect(m.apply).toHaveBeenCalledWith("kb1", expect.any(File), null);
     expect(m.get).toHaveBeenCalledWith("kb1", "imp-1");
     // 没跑完：只有进度，不报数
-    expect(byId("rdf-import-progress")).not.toBeNull();
+    expect(byId("import-progress")).not.toBeNull();
     expect(text()).toContain(S.rdfImport.status.running);
     expect(text()).toContain(S.rdfImport.progress(1, 2));
     expect(success).not.toHaveBeenCalled();
@@ -370,7 +371,7 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     expect(m.get).toHaveBeenCalledTimes(2);
     expect(success).toHaveBeenCalledWith(S.rdfImport.done(3, 1, 6, 9));
     // 跑完进度条收走，预览也不在了
-    expect(byId("rdf-import-progress")).toBeNull();
+    expect(byId("import-progress")).toBeNull();
     expect(elButtons(S.rdfImport.apply)).toHaveLength(0);
     expect(w.emitted("changed")).toHaveLength(1);
   });
@@ -387,7 +388,7 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     await click(elButtons(S.rdfImport.apply)[0]);
     expect(error).toHaveBeenCalledWith("disk full");
     expect(success).not.toHaveBeenCalled();
-    expect(byId("rdf-import-progress")).toBeNull();
+    expect(byId("import-progress")).toBeNull();
     expect(w.emitted("changed")).toHaveLength(1);
   });
 });
@@ -400,7 +401,7 @@ describe("RDF 导入对话框：盯着「重新导入」排出来的那条", () 
     mountDialog({ trackId: "imp-4" });
     await flushPromises();
     expect(m.get).toHaveBeenCalledWith("kb1", "imp-4");
-    expect(byId("rdf-import-progress")).not.toBeNull();
+    expect(byId("import-progress")).not.toBeNull();
     expect(text()).toContain(S.rdfImport.progress(2, 5));
     // 「选择文件」照给：这条跑完（或关掉再开）就能接着导下一个
     expect(elButtons(S.rdfImport.pick)).toHaveLength(1);
@@ -412,10 +413,10 @@ describe("RDF 导入对话框：盯着「重新导入」排出来的那条", () 
     );
     const w = mountDialog({ trackId: "imp-4" });
     await flushPromises();
-    expect(byId("rdf-import-progress")).not.toBeNull();
+    expect(byId("import-progress")).not.toBeNull();
     await w.setProps({ open: false, trackId: null });
     await w.setProps({ open: true });
     await flushPromises();
-    expect(byId("rdf-import-progress")).toBeNull();
+    expect(byId("import-progress")).toBeNull();
   });
 });

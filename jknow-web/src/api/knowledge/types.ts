@@ -1508,10 +1508,66 @@ export interface OntologyImportSummary {
   triples?: number;
 }
 
-/** 一次导入记下的账：词表那一半在顶层，实例那一半在 `entities` 下。
- *  全是可选的——没有那一层就没有那一段，界面按缺失处理而不是显示 0 */
+/** 表格导入：一列落到哪个属性 / 关系（按 key 指本体里的那一条） */
+export interface TableImportTarget {
+  kind: "attribute" | "relation";
+  key: string;
+}
+
+export interface TableImportColumn {
+  column: string;
+  /** 不导这一列 */
+  target: TableImportTarget | null;
+}
+
+/** 表格导入的映射：行是哪个类的实体、哪一列是名字、其余列各落到哪。
+ *  预览的前半程只带了实体类（名称列还没定）；真正导入时四样都齐 */
+export interface TableImportMapping {
+  entity_type: string;
+  name_column?: string | null;
+  sheet?: string | null;
+  columns: TableImportColumn[];
+}
+
+/** 表格导入的计划：多少行、建多少、沿用多少、连多少，哪些格子导不了（名单是 [列, 格子, 行]） */
+export interface TableImportPlan {
+  rows: number;
+  cells: number;
+  entities: number;
+  entities_created: number;
+  entities_matched: number;
+  entity_ambiguous: number;
+  /** 关系列里找不到、按值域类新建的宾语个数（算在 `entities_created` 之外，落库时一起建） */
+  objects_created: number;
+  facts: number;
+  attributes: number;
+  relations: number;
+  /** `row_without_name` / `value_mismatch` / `object_ambiguous` / `object_not_found`，没有的原因不在 */
+  skipped: Record<string, number>;
+  value_mismatches: [string, string, number][];
+  object_ambiguous_cells: [string, string, number][];
+  object_not_found_cells: [string, string, number][];
+}
+
+/** 表格导入的预览：表的形状；选了实体类再给能映射的列；定了名称列再给计划 */
+export interface TableImportPreview {
+  filename: string;
+  format: string;
+  /** csv / tsv 没有工作表 */
+  sheets: string[];
+  sheet: string | null;
+  header: string[];
+  sample_rows: string[][];
+  entity_types: { key: string; label: string }[];
+  targets?: { kind: TableImportTarget["kind"]; key: string; label: string | null }[];
+  plan?: TableImportPlan;
+}
+
+/** 一次导入记下的账：RDF 的词表那一半在顶层、实例那一半在 `entities` 下；表格导入的
+ *  计划在 `table` 下。全是可选的——没有那一层就没有那一段，界面按缺失处理而不是显示 0 */
 export interface RdfImportSummary extends OntologyImportSummary {
   entities?: EntityImportSummary;
+  table?: TableImportPlan;
 }
 
 /** queued 排队 / running 导入中 / done 完成 / failed 失败 / cleared 图谱重建清掉了它导进来的数据 */
@@ -1519,6 +1575,8 @@ export type RdfImportStatus = "queued" | "running" | "done" | "failed" | "cleare
 
 export interface RdfImportView {
   id: string;
+  /** rdf：一个 RDF 文件（本体与实例数据两层）；table：一张表按映射落成实体与事实 */
+  kind: "rdf" | "table";
   filename: string;
   format: string;
   byte_size: number;
@@ -1531,6 +1589,8 @@ export interface RdfImportView {
   imported_at: string;
   /** 这次导入选定的名字语言（没选没有） */
   name_lang?: string;
+  /** 表格导入当时用的映射（重新导入照它重跑） */
+  mapping?: TableImportMapping;
 }
 
 export interface Source {

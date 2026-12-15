@@ -127,9 +127,9 @@ class OwlImportDbTests extends StoreTestBase {
         // blob 先存（内容寻址），原文拿得回来
         byte[] stored = blobs.get(ImportPlanner.sha256Hex(ttl()));
         assertEquals(TTL, new String(stored, StandardCharsets.UTF_8));
-        // 记账：rdf_imports 一行 + 审计 + embed_ontology 已排队
+        // 记账：data_imports 一行 + 审计 + embed_ontology 已排队
         assertEquals(1, jdbc.queryForObject(
-                "SELECT count(*) FROM rdf_imports WHERE kb_id = ?", Long.class, kb));
+                "SELECT count(*) FROM data_imports WHERE kb_id = ?", Long.class, kb));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM audit_events WHERE kb_id = ? AND action = 'ontology.imported'",
                 Long.class, kb));
@@ -350,14 +350,14 @@ class OwlImportDbTests extends StoreTestBase {
         long classesBefore = jdbc.queryForObject(
                 "SELECT count(*) FROM entity_types WHERE kb_id = ?", Long.class, kb);
         long importsBefore = jdbc.queryForObject(
-                "SELECT count(*) FROM rdf_imports WHERE kb_id = ?", Long.class, kb);
+                "SELECT count(*) FROM data_imports WHERE kb_id = ?", Long.class, kb);
         Planned planned = importer.plan(kb, "preview.ttl", ttl.getBytes(StandardCharsets.UTF_8));
         assertEquals(1, planned.plan().classes().size());
         assertEquals(Disposition.CREATE, planned.plan().classes().get(0).disposition());
         assertEquals(classesBefore, jdbc.queryForObject(
                 "SELECT count(*) FROM entity_types WHERE kb_id = ?", Long.class, kb));
         assertEquals(importsBefore, jdbc.queryForObject(
-                "SELECT count(*) FROM rdf_imports WHERE kb_id = ?", Long.class, kb));
+                "SELECT count(*) FROM data_imports WHERE kb_id = ?", Long.class, kb));
         assertFalse(blobs.exists(ImportPlanner.sha256Hex(ttl.getBytes(StandardCharsets.UTF_8))),
                 "plan 不写 blob");
         } finally {

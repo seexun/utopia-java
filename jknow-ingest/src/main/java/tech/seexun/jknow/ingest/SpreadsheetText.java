@@ -174,13 +174,7 @@ final class SpreadsheetText {
         if (cell.getCellType() == CellType.NUMERIC) {
             double v = cell.getNumericCellValue();
             if (DateUtil.isCellDateFormatted(cell)) {
-                LocalDateTime dt = DateUtil.getLocalDateTime(v);
-                if (dt.toLocalTime().equals(java.time.LocalTime.MIDNIGHT)) {
-                    return dt.toLocalDate().toString();
-                }
-                return dt.getSecond() == 0
-                        ? dt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-                        : dt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+                return excelDate(v);
             }
             return excelNumber(v);
         }
@@ -188,8 +182,20 @@ final class SpreadsheetText {
         return text == null ? "" : text;
     }
 
-    /** 数字按 Excel 认的精度写：15 位有效数字（parsers.rs excel_number 同一招）。 */
-    private static String excelNumber(double value) {
+    /** 日期格式的数字给成 ISO 写法：整日给日期，带时间的给到分（有秒给到秒）。
+     *  包内可见：{@link TableRows} 流式读 xlsx 时按样式判出日期格，走同一个写法。 */
+    static String excelDate(double value) {
+        LocalDateTime dt = DateUtil.getLocalDateTime(value);
+        if (dt.toLocalTime().equals(java.time.LocalTime.MIDNIGHT)) {
+            return dt.toLocalDate().toString();
+        }
+        return dt.getSecond() == 0
+                ? dt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                : dt.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+    }
+
+    /** 数字按 Excel 认的精度写：15 位有效数字（parsers.rs excel_number 同一招）。包内可见，同上。 */
+    static String excelNumber(double value) {
         if (!Double.isFinite(value)) {
             return Double.toString(value);
         }

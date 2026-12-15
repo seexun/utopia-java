@@ -61,10 +61,27 @@ export const en = {
     upload_needs_folder: "Files can only be uploaded into a folder source.",
     empty_file: "That file is empty.",
     file_too_large: "That file is too large — the limit is 8 MB.",
-    // RDF 导入的三条：文件上限与文档上传不同，解析不了的是 RDF 不只是 OWL
-    rdf_file_too_large: "That RDF file is too large — the limit is 32 MB.",
+    // 导入（RDF、表格）的几条：文件上限与文档上传不同
+    import_file_too_large: "That file is too large — the limit is 32 MB.",
     bad_rdf_file: "That is not a readable RDF file.",
     too_many_triples: "That file has more than 500,000 triples.",
+    bad_table_file: "That table could not be read.",
+    unsupported_table_format: "Only CSV, TSV, xlsx and xls tables are supported.",
+    empty_table: "That table has no data rows.",
+    sheet_not_found: "That sheet is not in this file.",
+    too_many_rows: "That table has more than 200,000 data rows — split it and import again.",
+    too_many_cells: "More than 1,000,000 cells to import — map fewer columns.",
+    bad_mapping: "The mapping is incomplete: it needs an entity class and a name column.",
+    unknown_entity_class: "The entity class in the mapping is not in this knowledge base.",
+    column_not_in_table: "A column in the mapping is not in that table.",
+    duplicate_column:
+      "Two columns share a name, so the mapping cannot tell them apart — rename one of them.",
+    name_column_mapped:
+      "The name column cannot also map to an attribute or a relation (the name is recorded anyway).",
+    column_mapped_twice: "One column is mapped twice.",
+    unknown_target: "The attribute or relation in the mapping is not in this knowledge base.",
+    target_out_of_domain:
+      "The attribute or relation in the mapping does not apply to the chosen entity class.",
     file_missing: "The imported file is no longer in the file store.",
     bad_name: "Name must be 1-64 characters.",
     default_kb_open:
@@ -762,6 +779,37 @@ export const en = {
     by: (who: string, when: string) => `${who} · ${when}`,
     size: (bytes: number) =>
       bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(0)} KB`
+  },
+  /** Import a table: one row per entity, mapped onto attributes and relations (the ontology is untouched) */
+  tableImport: {
+    title: "Import table",
+    tag: "Table",
+    formats: "CSV, TSV, Excel (xlsx / xls): one row per entity, mapped onto entities and facts.",
+    sheet: "Sheet",
+    entityType: "Entity class",
+    nameColumn: "Name column",
+    column: "Column",
+    target: "Import as",
+    skipColumn: "Not imported",
+    attributes: "Attributes",
+    relations: "Relations",
+    rows: "Rows",
+    mapping: "Mapping",
+    rowsN: (n: number) => `${n} rows`,
+    matchedN: (n: number) => `${n} existing`,
+    ambiguousN: (n: number) => `${n} ambiguous`,
+    objectsN: (n: number) => `${n} new objects`,
+    attributesN: (n: number) => `${n} attributes`,
+    relationsN: (n: number) => `${n} relations`,
+    reasons: {
+      row_without_name: "rows with an empty name",
+      value_mismatch: "cells in the wrong format",
+      object_ambiguous: "ambiguous object names, not linked",
+      object_not_found: "objects not found, not created"
+    },
+    cell: (column: string, cell: string, row: number) => `${column} · row ${row} · ${cell}`,
+    done: (entities: number, facts: number) =>
+      `Imported ${entities} entities and ${facts} facts`
   },
   search: {
     placeholder: "Search the knowledge base… (keyword + semantic)",

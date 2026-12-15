@@ -22,7 +22,7 @@ import tech.seexun.jknow.store.mapper.DocumentsWriteMapper;
  * （调用方在路由层，回收失败只记日志——删除本身已经成功，文件留到下一轮）。
  *
  * <p><b>引用全集是三张表</b>：documents.sha256、document_versions.sha256、
- * rdf_imports.sha256（{@link DocumentsWriteMapper#selectReferencedBlobShas}）。
+ * data_imports.sha256（{@link DocumentsWriteMapper#selectReferencedBlobShas}）。
  * <b>墓碑（软删）文档的行仍算引用</b>——它还能被恢复，真删 purge 落下 purged_at 才算
  * 放手；这与 purge 的独占判定（selectExclusiveBlobs）同一口径。
  *

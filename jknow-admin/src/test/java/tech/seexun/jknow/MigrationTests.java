@@ -47,7 +47,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * V0118 RDF 导入（ontology_imports 改名 rdf_imports 并加状态/进度；entities 加 iri 与 import_id，
  * facts 加 import_id——表数不变：改名一、加列三）与
  * V0119 RDF 导入记下名字语言（rdf_imports 加 name_lang——导入自己的导出时多语言名字按它定主名；
- * 表数不变：加列一）
+ * 表数不变：加列一）与
+ * V0120 导入记录改名 data_imports（装两类导入：rdf | table——加 kind 与 mapping，索引、
+ * 约束的名跟着改；表数不变：改名一、加列二）
  * 为本工程新写。
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -55,8 +57,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
-     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119 */
-    private static final int MIGRATION_COUNT = 120;
+     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
+     *  + V0120 */
+    private static final int MIGRATION_COUNT = 121;
 
     /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
      *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——
@@ -109,7 +112,7 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0119 共 120 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0120 共 121 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
@@ -120,6 +123,27 @@ class MigrationTests {
                         + " + V0109 部署级配置页 4）");
         assertEquals(3, queryInt("select count(*) from sys_job where invoke_target like 'jknowTask.%'"),
                 "sys_job 3 个任务 invoke_target 应全部为 jknowTask.* 前缀（钉住任务 2 改名联动）");
+        // —— V0120 断言：导入记录改名 data_imports、装两类导入（kind / mapping），索引与约束的名跟到位 ——
+        assertEquals(1, queryInt("SELECT count(*) FROM information_schema.tables "
+                + "WHERE table_schema='public' AND table_name='data_imports'"),
+                "V0120：导入记录表应叫 data_imports");
+        assertEquals(0, queryInt("SELECT count(*) FROM information_schema.tables "
+                + "WHERE table_schema='public' AND table_name='rdf_imports'"),
+                "V0120：旧表名 rdf_imports 不应还在");
+        assertEquals(2, queryInt("SELECT count(*) FROM information_schema.columns "
+                + "WHERE table_name='data_imports' AND column_name IN ('kind','mapping')"),
+                "V0120：data_imports 应有 kind 与 mapping 两列");
+        assertEquals(0, queryInt("SELECT count(*) FROM information_schema.columns "
+                + "WHERE table_name='data_imports' AND column_name='kind' "
+                + "AND column_default IS NOT NULL"),
+                "V0120：kind 没有默认值——每一行都写明自己是哪一类");
+        assertEquals(0, queryInt("SELECT count(*) FROM pg_constraint "
+                + "WHERE conrelid='data_imports'::regclass "
+                + "AND (conname LIKE 'ontology_imports%' OR conname LIKE 'rdf_imports%')"),
+                "V0120：约束名不应留着旧表名");
+        assertEquals(0, queryInt("SELECT count(*) FROM pg_indexes WHERE tablename='data_imports' "
+                + "AND (indexname LIKE 'ontology_imports%' OR indexname LIKE 'rdf_imports%')"),
+                "V0120：索引名不应留着旧表名");
         // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 8 C（2120 保留+新 7）+ 16 F = 27（V0105 补回 2）——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299"),

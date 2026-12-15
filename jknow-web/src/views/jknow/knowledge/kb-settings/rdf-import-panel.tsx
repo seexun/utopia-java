@@ -5,22 +5,21 @@
    知识库的内容，所以不归本体页。2026-12-15 从文库页头挪来（用户走查）——文库页的一行
    是一篇文档，导进来的本体与实体在文档表里看不见，入口在、结果不在；挨着「上传文件」
    还容易被当成传文档。 */
-import { computed, defineComponent, ref, watch, type PropType } from "vue";
-import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { previewRdfImport, applyRdfImport, rdfImport } from "@/api/knowledge/imports";
+import { computed, defineComponent, ref, type PropType } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
+import { previewRdfImport, applyRdfImport } from "@/api/knowledge/imports";
 import type {
   EntityImportPlan,
   PlannedItem,
   RdfImportPlan,
-  RdfImportStatus,
   RdfImportView,
   VocabularyPlan
 } from "@/api/knowledge/types";
 import { S } from "@/i18n";
-import { toast } from "@/domain/toast";
 import { localDateTime } from "@/domain/ui";
 import { UDialog } from "@/components/knowledge/dialog";
 import { LinkButton, UChip, type ChipTone } from "@/components/knowledge/kit";
+import { ImportProgress, useImportTracking } from "./import-tracking";
 
 const ACCEPT = ".ttl,.turtle,.n3,.nt,.rdf,.owl,.xml";
 
@@ -34,22 +33,6 @@ function takenCount(p: VocabularyPlan): number {
   return [...p.classes, ...p.relations, ...p.attributes].filter(
     i => i.disposition === "key_taken"
   ).length;
-}
-
-/** 记录表的状态芯片色 */
-export function importStatusTone(status: RdfImportStatus): ChipTone {
-  switch (status) {
-    case "done":
-      return "success";
-    case "failed":
-      return "danger";
-    case "running":
-      return "info";
-    case "cleared":
-      return "warn";
-    default:
-      return "neutral";
-  }
 }
 
 /** 一段计数：`+新建 / ~更新 / ×没导成`，有哪段写哪段；三段都没有是「—」 */
@@ -453,56 +436,16 @@ export const RdfImportPanel = defineComponent({
       applying.value = false;
     }
 
-    // 跟着的那条记录：跑完为止每 1.5 秒看一眼。间隔写成函数——它拿得到上一次的结果，
-    // 不必在查询自己的参数里引用这个查询
-    const tracked = useQuery({
-      queryKey: computed(() => ["rdf-import", props.kbId, props.trackId]),
-      queryFn: () => rdfImport(props.kbId, props.trackId as string),
-      enabled: computed(() => !!props.trackId),
-      refetchInterval: query => {
-        const s = query.state.data?.status;
-        return s === "done" || s === "failed" || s === "cleared" ? false : 1500;
-      }
-    });
-    const percent = computed(() => {
-      const r = tracked.data.value;
-      if (!r || r.progress_total === 0) return 0;
-      return Math.round((100 * r.progress_done) / r.progress_total);
-    });
-    /** 已经弹过收尾提示的那条：进度条收到它为止 */
-    const announced = ref<string | null>(null);
-    watch(tracked.data, row => {
-      if (!row || announced.value === row.id) return;
-      if (row.status !== "done" && row.status !== "failed") return;
-      announced.value = row.id;
-      // 导入改的是本体与图：读面的键全部作废（SSE 也会推，这里不等它）
-      queryClient.invalidateQueries({ queryKey: ["rdf-imports", props.kbId] });
-      queryClient.invalidateQueries({ queryKey: ["ontology", props.kbId] });
-      queryClient.invalidateQueries({ queryKey: ["graph"] });
-      emit("changed");
-      if (row.status === "failed") {
-        toast.error(row.error ?? S.rdfImport.status.failed);
-        return;
-      }
-      const v = row.summary ?? {};
-      const e = v.entities;
-      toast.success(
-        S.rdfImport.done(
-          v.classes_created ?? 0,
-          v.classes_updated ?? 0,
-          e ? e.entities_created + e.entities_updated : 0,
-          e ? e.facts_new + e.facts_existing : 0
-        )
-      );
-    });
+    // 跟着的那条记录：跑到收场（与表格导入对话框同一份）
+    const { tracked, percent, running } = useImportTracking(
+      () => props.kbId,
+      () => props.trackId,
+      () => emit("changed")
+    );
 
     const empty = computed(
       () => plan.value && !plan.value.ontology && !plan.value.entities
     );
-    const running = computed(() => {
-      const row = tracked.data.value;
-      return !!row && announced.value !== row.id;
-    });
 
     return () => (
       <div>
@@ -602,26 +545,7 @@ export const RdfImportPanel = defineComponent({
         )}
 
         {running.value && tracked.data.value && (
-          <div class="mt-4 rounded-card border border-line bg-card px-4 py-3" data-testid="rdf-import-progress">
-            <div class="flex items-center gap-3 text-sub">
-              <UChip tone={importStatusTone(tracked.data.value.status)}>
-                {S.rdfImport.status[tracked.data.value.status]}
-              </UChip>
-              <span class="truncate font-mono text-ink-2" title={tracked.data.value.filename}>
-                {tracked.data.value.filename}
-              </span>
-              {/* 分母要等本体落完、实例开始落才有：那之前不写「0 / 0」 */}
-              {tracked.data.value.progress_total > 0 && (
-                <span class="ml-auto tabular-nums text-ink-2">
-                  {S.rdfImport.progress(
-                    tracked.data.value.progress_done,
-                    tracked.data.value.progress_total
-                  )}
-                </span>
-              )}
-            </div>
-            <el-progress class="mt-2" percentage={percent.value} />
-          </div>
+          <ImportProgress row={tracked.data.value} percent={percent.value} />
         )}
       </div>
     );
@@ -654,6 +578,30 @@ const DetailDialog = defineComponent({
         undefined,
         sumCounts(s.attributes_skipped)
       );
+      // 表格导入：用的哪套映射、多少行、哪些没导（各带前几条名单）
+      const t = s.table;
+      const m = props.row.mapping;
+      if (t && m) {
+        out.push({
+          label: S.tableImport.mapping,
+          value: [m.entity_type, m.name_column, m.sheet].filter(Boolean).join(" · ")
+        });
+        out.push({ label: S.tableImport.rows, value: String(t.rows) });
+        const lists: Record<string, [string, string, number][]> = {
+          value_mismatch: t.value_mismatches,
+          object_ambiguous: t.object_ambiguous_cells,
+          object_not_found: t.object_not_found_cells
+        };
+        for (const [key, n] of Object.entries(t.skipped)) {
+          const cells = (lists[key] ?? [])
+            .slice(0, 3)
+            .map(([column, cell, row]) => S.tableImport.cell(column, cell, row));
+          out.push({
+            label: S.tableImport.reasons[key as keyof typeof S.tableImport.reasons],
+            value: `×${n}${cells.length ? ` ${cells.join("；")}` : ""}`
+          });
+        }
+      }
       const e = s.entities;
       if (e) {
         out.push({

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <!--
-  RDF 导入记录（rdf_imports）：一次导入一条——本体与实例数据两部分共用。排任务时建行
-  （queued），任务里推进度、写结果；预览不落行。
+  数据导入记录（data_imports）：一次导入一条，两类共用（kind = rdf | table）。
+  排任务时建行（queued），任务里推进度、写结果；预览不落行。
 -->
-<mapper namespace="tech.seexun.jknow.store.mapper.RdfImportsMapper">
+<mapper namespace="tech.seexun.jknow.store.mapper.DataImportsMapper">
 
-  <resultMap id="importRow" type="tech.seexun.jknow.store.mapper.RdfImportsMapper$ImportRow">
+  <resultMap id="importRow" type="tech.seexun.jknow.store.mapper.DataImportsMapper$ImportRow">
     <constructor>
       <idArg column="id" javaType="java.util.UUID"/>
       <arg column="sha256" javaType="java.lang.String"/>
@@ -23,61 +23,66 @@
       <arg column="imported_by_name" javaType="java.lang.String"/>
       <arg column="imported_at" javaType="java.time.OffsetDateTime"/>
       <arg column="name_lang" javaType="java.lang.String"/>
+      <arg column="kind" javaType="java.lang.String"/>
+      <arg column="mapping" javaType="com.fasterxml.jackson.databind.JsonNode"
+           typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
     </constructor>
   </resultMap>
 
   <sql id="columns">
     i.id, i.sha256, i.filename, i.format, i.byte_size, i.status, i.progress_done,
     i.progress_total, i.error, i.summary, i.imported_by, u.nick_name AS imported_by_name,
-    i.imported_at, i.name_lang
+    i.imported_at, i.name_lang, i.kind, i.mapping
   </sql>
 
   <insert id="insertQueued">
-    INSERT INTO rdf_imports
-        (id, kb_id, sha256, filename, format, byte_size, summary, imported_by, status, name_lang)
+    INSERT INTO data_imports
+        (id, kb_id, sha256, filename, format, byte_size, summary, imported_by, status,
+         kind, name_lang, mapping)
     VALUES (#{id}, #{kbId}, #{sha256}, #{filename}, #{format}, #{byteSize},
-            '{}'::jsonb, #{actor}, 'queued', #{nameLang})
+            '{}'::jsonb, #{actor}, 'queued', #{kind}, #{nameLang},
+            #{mapping,typeHandler=tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler})
   </insert>
 
   <select id="selectById" resultMap="importRow">
     SELECT <include refid="columns"/>
-    FROM rdf_imports i LEFT JOIN sys_user u ON u.utopia_uuid = i.imported_by
+    FROM data_imports i LEFT JOIN sys_user u ON u.utopia_uuid = i.imported_by
     WHERE i.kb_id = #{kbId} AND i.id = #{id}
   </select>
 
   <select id="selectByKb" resultMap="importRow">
     SELECT <include refid="columns"/>
-    FROM rdf_imports i LEFT JOIN sys_user u ON u.utopia_uuid = i.imported_by
+    FROM data_imports i LEFT JOIN sys_user u ON u.utopia_uuid = i.imported_by
     WHERE i.kb_id = #{kbId}
     ORDER BY i.imported_at DESC LIMIT 50
   </select>
 
   <update id="markRunning">
-    UPDATE rdf_imports SET status = 'running'
+    UPDATE data_imports SET status = 'running'
     WHERE kb_id = #{kbId} AND id = #{id} AND status = 'queued'
   </update>
 
   <update id="updateProgress">
-    UPDATE rdf_imports SET progress_done = #{done}, progress_total = #{total}
+    UPDATE data_imports SET progress_done = #{done}, progress_total = #{total}
     WHERE kb_id = #{kbId} AND id = #{id}
   </update>
 
   <update id="finish">
-    UPDATE rdf_imports
+    UPDATE data_imports
        SET status = 'done', progress_done = progress_total,
            summary = #{summary,typeHandler=tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler}
     WHERE kb_id = #{kbId} AND id = #{id}
   </update>
 
   <update id="fail">
-    UPDATE rdf_imports SET status = 'failed', error = #{error}
+    UPDATE data_imports SET status = 'failed', error = #{error}
     WHERE kb_id = #{kbId} AND id = #{id}
   </update>
 
   <!-- 排着或跑着的记录不动：重建之后它们照旧会跑（或由启动时的孤儿回收重排），
        那次跑的是「当前本体 × 原文件」，与重建的语义一致 -->
   <update id="markCleared">
-    UPDATE rdf_imports SET status = 'cleared'
+    UPDATE data_imports SET status = 'cleared'
     WHERE kb_id = #{kbId} AND status IN ('done', 'failed')
   </update>
 </mapper>

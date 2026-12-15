@@ -16,7 +16,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.store.GraphWriteService;
-import tech.seexun.jknow.store.mapper.RdfImportsMapper;
+import tech.seexun.jknow.store.mapper.DataImportsMapper;
 import tech.seexun.jknow.store.temporal.Validity;
 import tech.seexun.jknow.web.knowledge.import_.RdfImportService;
 
@@ -46,7 +46,7 @@ class RdfImportTests extends ApiTestBase {
     @Autowired
     GraphWriteService writes;
     @Autowired
-    RdfImportsMapper importRows;
+    DataImportsMapper importRows;
 
     private UUID orgId;
     private UUID ownerId;
@@ -479,7 +479,7 @@ class RdfImportTests extends ApiTestBase {
         assertEquals("bad_rdf_file", bad.body().get("code").asText());
         assertEquals(422,
                 upload(base(kbId), ownerId, "broken.ttl", bytes("this is not rdf {{{")).status());
-        assertEquals(0, count("SELECT count(*) FROM rdf_imports WHERE kb_id = ?", kbId));
+        assertEquals(0, count("SELECT count(*) FROM data_imports WHERE kb_id = ?", kbId));
     }
 
     @Test

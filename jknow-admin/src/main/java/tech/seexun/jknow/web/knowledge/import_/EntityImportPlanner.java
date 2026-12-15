@@ -34,6 +34,9 @@ import tech.seexun.jknow.store.temporal.TemporalService;
 import tech.seexun.jknow.store.temporal.Validity;
 import tech.seexun.jknow.store.temporal.WorldTime;
 import tech.seexun.jknow.web.knowledge.export.RdfLiterals;
+import tech.seexun.jknow.web.knowledge.import_.ImportOntology.Clazz;
+import tech.seexun.jknow.web.knowledge.import_.ImportOntology.Prop;
+import tech.seexun.jknow.web.knowledge.import_.ImportOntology.Snapshot;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.PropertyShape;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Vocabulary;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Instance;
@@ -116,94 +119,8 @@ public class EntityImportPlanner {
 
     // ---- 本体与库里的现状 ----
 
-    record Clazz(UUID id, String key, String iri) {
-    }
-
-    record Prop(UUID id, String key, String iri, boolean attribute, String datatype,
-                List<UUID> domains, List<UUID> ranges) {
-    }
-
-    /** 本体现状：按 IRI 与按 key 各一份索引（key 是落库后的查找键），父链闭包给「最具体的类型」与签名检查用。 */
-    record Ontology(Map<String, Clazz> classesByIri, Map<String, Clazz> classesByKey,
-                    Map<UUID, Set<UUID>> ancestors, Map<String, Prop> propsByIri,
-                    Map<String, Prop> propsByKey) {
-    }
-
     /** 库里已带这个 IRI 的实体（合并链已走到存活的那一个）。 */
     record Existing(UUID id, UUID typeId, String name) {
-    }
-
-    private Ontology loadOntology(UUID kbId) {
-        Map<String, Clazz> byIri = new HashMap<>();
-        Map<String, Clazz> byKey = new HashMap<>();
-        List<Clazz> all = jdbc.query(
-                "SELECT id, key, iri FROM entity_types WHERE kb_id = ?",
-                (rs, i) -> new Clazz(rs.getObject("id", UUID.class), rs.getString("key"),
-                        rs.getString("iri")), kbId);
-        Map<UUID, Set<UUID>> parents = new HashMap<>();
-        for (Clazz c : all) {
-            byKey.put(c.key(), c);
-            if (c.iri() != null) {
-                byIri.put(c.iri(), c);
-            }
-            parents.put(c.id(), new HashSet<>());
-        }
-        jdbc.query(
-                "SELECT p.child_id, p.parent_id FROM entity_type_parents p "
-                        + "JOIN entity_types t ON t.id = p.child_id WHERE t.kb_id = ?",
-                rs -> {
-                    parents.get(rs.getObject("child_id", UUID.class))
-                            .add(rs.getObject("parent_id", UUID.class));
-                }, kbId);
-        // 闭包：库里的类以千计、父链很短，逐类上行即可
-        Map<UUID, Set<UUID>> ancestors = new HashMap<>();
-        for (Clazz c : all) {
-            Set<UUID> seen = new HashSet<>();
-            List<UUID> agenda = new ArrayList<>(parents.get(c.id()));
-            while (!agenda.isEmpty()) {
-                UUID p = agenda.remove(agenda.size() - 1);
-                if (seen.add(p) && parents.containsKey(p)) {
-                    agenda.addAll(parents.get(p));
-                }
-            }
-            ancestors.put(c.id(), seen);
-        }
-        Map<UUID, Prop> props = new LinkedHashMap<>();
-        Map<String, Prop> propsByIri = new HashMap<>();
-        Map<String, Prop> propsByKey = new HashMap<>();
-        jdbc.query(
-                "SELECT id, key, iri, kind, datatype FROM relation_types WHERE kb_id = ?",
-                rs -> {
-                    Prop p = new Prop(rs.getObject("id", UUID.class), rs.getString("key"),
-                            rs.getString("iri"), "attribute".equals(rs.getString("kind")),
-                            rs.getString("datatype"), new ArrayList<>(), new ArrayList<>());
-                    props.put(p.id(), p);
-                }, kbId);
-        jdbc.query(
-                "SELECT d.relation_type_id, d.entity_type_id FROM relation_type_domains d "
-                        + "JOIN relation_types r ON r.id = d.relation_type_id WHERE r.kb_id = ?",
-                rs -> {
-                    Prop p = props.get(rs.getObject("relation_type_id", UUID.class));
-                    if (p != null) {
-                        p.domains().add(rs.getObject("entity_type_id", UUID.class));
-                    }
-                }, kbId);
-        jdbc.query(
-                "SELECT g.relation_type_id, g.entity_type_id FROM relation_type_ranges g "
-                        + "JOIN relation_types r ON r.id = g.relation_type_id WHERE r.kb_id = ?",
-                rs -> {
-                    Prop p = props.get(rs.getObject("relation_type_id", UUID.class));
-                    if (p != null) {
-                        p.ranges().add(rs.getObject("entity_type_id", UUID.class));
-                    }
-                }, kbId);
-        for (Prop p : props.values()) {
-            propsByKey.put(p.key(), p);
-            if (p.iri() != null) {
-                propsByIri.put(p.iri(), p);
-            }
-        }
-        return new Ontology(byIri, byKey, Map.copyOf(ancestors), propsByIri, propsByKey);
     }
 
     private Map<String, Existing> loadExisting(UUID kbId) {
@@ -237,10 +154,13 @@ public class EntityImportPlanner {
     // ---- 计划 ----
 
     /**
-     * 一个实体的去向：新建（{@code existing} 为空）或按 IRI 更新。{@code ownIri}：IRI 是本库
-     * 铸的、靠反解认出的已有实体——它的 {@code entities.iri} 还空着，落库时补上。
+     * 一个实体的去向：新建（{@code existing} 为空）或更新已有的那一个。{@code key} 是它在
+     * 这份计划里的身份（事实的主语、宾语按它指过来）：RDF 导入是 IRI，表格导入是自己编的键。
+     * {@code iri} 是新建时记到 {@code entities.iri} 的外部身份，表格导入的实体没有（null）。
+     * {@code ownIri}：IRI 是本库铸的、靠反解认出的已有实体——它的 {@code entities.iri} 还空着，
+     * 落库时补上。
      */
-    record EntityOp(String iri, Existing existing, String name, List<String> extraNames,
+    record EntityOp(String key, String iri, Existing existing, String name, List<String> extraNames,
                     UUID typeId, String specificType, UUID previousTypeId, boolean ownIri) {
 
         boolean create() {
@@ -254,11 +174,11 @@ public class EntityImportPlanner {
     }
 
     /**
-     * 一条事实：主语按 IRI（新建的实体落库时才拿到 id），谓词与值已对好本体。
-     * {@code ledger} 非空 = 它来自一条具体化语句，带着账本字段原样回放；为空 = 普通三元组，
-     * 走写入闸门，当作此刻的观察。
+     * 一条事实：主语、宾语是计划里实体的 {@link EntityOp#key()}（新建的实体落库时才拿到 id），
+     * 谓词与值已对好本体。{@code ledger} 非空 = 它来自一条具体化语句，带着账本字段原样回放；
+     * 为空 = 普通事实，走写入闸门，当作此刻的观察。
      */
-    record FactOp(String subjectIri, Prop prop, String objectIri, JsonNode value,
+    record FactOp(String subject, Prop prop, String object, JsonNode value,
                   Validity validity, Ledger ledger) {
     }
 
@@ -303,6 +223,8 @@ public class EntityImportPlanner {
         final Map<String, Integer> datatypeMismatches = new TreeMap<>();
         final List<EntityOp> entityOps = new ArrayList<>();
         final List<FactOp> factOps = new ArrayList<>();
+        /** 只被事实指到、这次不写的已有实体（表格导入里连上的库内宾语）：计划里的键 → 实体 id。 */
+        final Map<String, UUID> knownIds = new HashMap<>();
 
         public long entities() {
             return entityOps.size();
@@ -375,7 +297,7 @@ public class EntityImportPlanner {
      * （预览时本体还没落）；落库时本体已落，传空。{@code nameLang}：名字用哪种语言，可空。
      */
     public Plan plan(UUID kbId, Projection proj, Vocabulary overlay, String nameLang) {
-        Ontology onto = loadOntology(kbId);
+        Snapshot onto = ImportOntology.load(jdbc, kbId);
         Map<String, Existing> existing = loadExisting(kbId);
         Plan plan = new Plan();
         plan.labelLanguages = proj.labelLanguages();
@@ -551,7 +473,7 @@ public class EntityImportPlanner {
             } else {
                 plan.updated++;
             }
-            EntityOp op = new EntityOp(in.iri(), ex, normalizedName, List.copyOf(extraNames),
+            EntityOp op = new EntityOp(in.iri(), in.iri(), ex, normalizedName, List.copyOf(extraNames),
                     typeId, specificType, previous, ownEntities.contains(in.iri()));
             ops.put(in.iri(), op);
             plan.entityOps.add(op);
@@ -607,7 +529,7 @@ public class EntityImportPlanner {
      * IRI（{@code …:relation:{key}}，尾段就是 key）。内建的名字关系没有定义域，词表那一半不会
      * 替它接 IRI——不按 key 对的话，名字事实永远认不出谓词。
      */
-    private static Prop propFor(String predicate, Ontology onto) {
+    private static Prop propFor(String predicate, Snapshot onto) {
         Prop prop = onto.propsByIri().get(predicate);
         if (prop != null) {
             return prop;
@@ -629,7 +551,7 @@ public class EntityImportPlanner {
      * 这条事实导不导：导，就带着对好本体的形状回来；不导，记下原因、回空。谓词按 IRI 对
      * 本体——库里的，或同一文件里的词表落库之后会有的（{@code overlay}）。
      */
-    private static KeptFact classify(InstanceFact f, Ontology onto, Vocabulary overlay,
+    private static KeptFact classify(InstanceFact f, Snapshot onto, Vocabulary overlay,
                                      Set<String> vocabulary, Plan plan) {
         Prop prop = propFor(f.predicate(), onto);
         if (prop == null && overlay != null) {
@@ -715,7 +637,7 @@ public class EntityImportPlanner {
      * {@code child} 是不是 {@code parent} 的下级：库里的父链（两边都已在本体里）或文件里
      * 声明的父链（预览时类还没落库）。两条都查——同一个实体可以既带库里的类又带文件里的新类。
      */
-    private static boolean descends(Clazz child, Clazz parent, Ontology onto, Vocabulary overlay) {
+    private static boolean descends(Clazz child, Clazz parent, Snapshot onto, Vocabulary overlay) {
         if (child.id() != null && parent.id() != null
                 && onto.ancestors().getOrDefault(child.id(), Set.of()).contains(parent.id())) {
             return true;
@@ -761,9 +683,8 @@ public class EntityImportPlanner {
         return local.isEmpty() ? iri : local;
     }
 
-    private static boolean under(UUID type, List<UUID> allowed, Ontology onto) {
-        return allowed.contains(type)
-                || onto.ancestors().getOrDefault(type, Set.of()).stream().anyMatch(allowed::contains);
+    private static boolean under(UUID type, List<UUID> allowed, Snapshot onto) {
+        return onto.under(type, allowed);
     }
 
     // ---- 具体化语句与同库认身 ----
@@ -856,7 +777,7 @@ public class EntityImportPlanner {
      * 一个账本字段都没带的语句回 null——它就是一条普通事实，照旧走写入闸门（那里有按谓词
      * 时间语义的归一，回放这条路没有）。
      */
-    private Ledger ledgerOf(UUID kbId, Statement st, KeptFact k, Ontology onto, Plan plan) {
+    private Ledger ledgerOf(UUID kbId, Statement st, KeptFact k, Snapshot onto, Plan plan) {
         InstanceProjector.Meta meta = st.meta();
         // 没写记录时间的语句，当作此刻记下（账本的 recorded_at 不为空）
         OffsetDateTime recordedAt = instant(meta.recordedAt());
@@ -984,12 +905,17 @@ public class EntityImportPlanner {
         }
     }
 
-    /**
-     * 字面量按属性的数据类型落成值：[JsonNode 值, 有效期]。类型对不上返回 null。
-     * 日期的值保留原文，同时按它的精度起点有效期（属性日期在账本里一直是这个形状）。
-     */
+    /** RDF 字面量按属性的数据类型落成值；只看它的字面（语言标记在这里没有用）。 */
     static Object[] mapLiteral(Literal lit, String datatype) {
-        String lexical = lit.lexical();
+        return mapLiteral(lit.lexical(), datatype);
+    }
+
+    /**
+     * 一格文字按属性的数据类型落成值：[JsonNode 值, 有效期]。类型对不上返回 null。
+     * 日期的值保留原文，同时按它的精度起点有效期（属性日期在账本里一直是这个形状）。
+     * RDF 导入的字面量与表格导入的格子走这同一个函数。
+     */
+    static Object[] mapLiteral(String lexical, String datatype) {
         String dt = datatype == null ? "text" : datatype;
         switch (dt) {
             case "number" -> {
@@ -1080,8 +1006,9 @@ public class EntityImportPlanner {
         UUID knownAs = names.ensureKnownAs(kbId);
         Map<String, UUID> ids = new HashMap<>();
         for (EntityOp op : plan.entityOps) {
-            ids.put(op.iri(), op.create() ? Uuids.nowV7() : op.existing().id());
+            ids.put(op.key(), op.create() ? Uuids.nowV7() : op.existing().id());
         }
+        plan.knownIds.forEach(ids::put);
 
         long created = 0;
         long updated = 0;
@@ -1091,7 +1018,7 @@ public class EntityImportPlanner {
         List<Runnable> touchups = new ArrayList<>();
         int seen = 0;
         for (EntityOp op : plan.entityOps) {
-            UUID id = ids.get(op.iri());
+            UUID id = ids.get(op.key());
             if (op.create()) {
                 created++;
                 entityRows.add(new Object[]{id, kbId, op.typeId(), op.name(),
@@ -1168,8 +1095,8 @@ public class EntityImportPlanner {
             List<FactOp> rowOps = new ArrayList<>();
             tx.executeWithoutResult(status -> {
                 for (FactOp f : chunk) {
-                    UUID subject = ids.get(f.subjectIri());
-                    UUID object = f.objectIri() == null ? null : ids.get(f.objectIri());
+                    UUID subject = ids.get(f.subject());
+                    UUID object = f.object() == null ? null : ids.get(f.object());
                     // 名字关系在预览时还没有 id（见 propFor）：落库前上面已经建出来了
                     UUID predicate = f.prop().id() == null ? knownAs : f.prop().id();
                     if (f.ledger() == null) {

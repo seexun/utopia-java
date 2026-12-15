@@ -58,7 +58,7 @@ public class GraphController {
     private final GraphWriteService writes;
     private final NamesService names;
     private final ResolutionService resolution;
-    private final tech.seexun.jknow.store.mapper.RdfImportsMapper rdfImports;
+    private final tech.seexun.jknow.store.mapper.DataImportsMapper imports;
     private final DocumentsWriteService documents;
     private final AppEventBus events;
     private final AuditService audit;
@@ -67,7 +67,7 @@ public class GraphController {
                            GraphWriteService writes, DocumentsWriteService documents,
                            AppEventBus events, AuditService audit, NamesService names,
                            ResolutionService resolution,
-                           tech.seexun.jknow.store.mapper.RdfImportsMapper rdfImports) {
+                           tech.seexun.jknow.store.mapper.DataImportsMapper imports) {
         this.rbac = rbac;
         this.graph = graph;
         this.reasoning = reasoning;
@@ -77,7 +77,7 @@ public class GraphController {
         this.audit = audit;
         this.names = names;
         this.resolution = resolution;
-        this.rdfImports = rdfImports;
+        this.imports = imports;
     }
 
     /**
@@ -195,7 +195,7 @@ public class GraphController {
         long[] removed = writes.purgeGraph(id);
         // RDF 导入进来的实体与事实一并清掉（重建放弃的是整个图层）：落完的导入记录改记
         // cleared，原文留着——记录上一键重新导入
-        int importsCleared = rdfImports.markCleared(id);
+        int importsCleared = imports.markCleared(id);
         List<UUID> ids = documents.queueExtraction(id, null);
         for (UUID docId : ids) {
             events.emitDocument(id, docId);
