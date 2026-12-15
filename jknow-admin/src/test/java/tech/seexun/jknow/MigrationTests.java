@@ -45,7 +45,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * V0117 普通角色收回系统菜单（role 2 只留知识区间 27 行——代开的知识区账号连「只读」都曾拿到
  * 系统管理 / 监控 / 工具的全部权限位；关联行 111 → 27，只删不增）与
  * V0118 RDF 导入（ontology_imports 改名 rdf_imports 并加状态/进度；entities 加 iri 与 import_id，
- * facts 加 import_id——表数不变：改名一、加列三）
+ * facts 加 import_id——表数不变：改名一、加列三）与
+ * V0119 RDF 导入记下名字语言（rdf_imports 加 name_lang——导入自己的导出时多语言名字按它定主名；
+ * 表数不变：加列一）
  * 为本工程新写。
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -53,8 +55,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
-     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 */
-    private static final int MIGRATION_COUNT = 119;
+     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119 */
+    private static final int MIGRATION_COUNT = 120;
 
     /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
      *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——
@@ -107,7 +109,7 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0110 共 111 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0119 共 120 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),

@@ -62,6 +62,15 @@ const PLAN: RdfImportPlan = {
         has_description: true,
         disposition: "key_taken",
         conflict_with: "http://ex/RevenueOld"
+      },
+      {
+        // 计划说「新建」，但没写定义域：建不出来，预览不能报「新建」
+        iri: "http://ex/nickname",
+        key: "nickname",
+        label: "nickname",
+        has_description: false,
+        disposition: "create",
+        attr: { outcome: "no_domain" }
       }
     ],
     unprojected: [["http://ex/someAxiom", 3]],
@@ -188,7 +197,8 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     await flushPromises();
     const file = new File(["<http://ex/a> <http://ex/b> <http://ex/c> ."], "kb.ttl");
     await pick(file);
-    expect(m.preview).toHaveBeenCalledWith("kb1", file);
+    // 第三个参数是选定的名字语言：单语言文件不选（null）
+    expect(m.preview).toHaveBeenCalledWith("kb1", file, null);
 
     expect(text()).toContain(S.rdfImport.parsed("turtle", 42));
     expect(text()).toContain("kb.ttl");
@@ -209,6 +219,13 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     expect(text()).toContain(S.rdfImport.disp.update);
     expect(text()).toContain(S.rdfImport.disp.key_taken);
     expect(text()).toContain("http://ex/someAxiom");
+    // 建不出来的属性按原因说，不说「新建」
+    expect(text()).toContain(S.rdfImport.attrOutcomes.no_domain);
+    const nicknameRow = Array.from(document.body.querySelectorAll("li")).find(li =>
+      (li.textContent ?? "").includes("nickname")
+    );
+    expect(labelOf(nicknameRow!)).toContain(S.rdfImport.attrOutcomes.no_domain);
+    expect(labelOf(nicknameRow!)).not.toContain(S.rdfImport.disp.create);
 
     // 实体数据那一块
     expect(byId("rdf-import-entities")).not.toBeNull();
@@ -254,6 +271,64 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     expect(elButtons(S.rdfImport.apply)).toHaveLength(0);
   });
 
+  it("多语言文件：出现名字语言，默认中文并按它再预览一遍；语句那块报数；导入带上选定的语言", async () => {
+    const multi: RdfImportPlan = {
+      ...PLAN,
+      entities: {
+        ...PLAN.entities!,
+        label_languages: [
+          ["zh", 2],
+          ["en", 1]
+        ],
+        statements: { live: 9, retracted: 2, existing: 0 },
+        evidence_not_restored: 3,
+        skipped: { ...PLAN.entities!.skipped, derived_statement: 4, incomplete_statement: 1 }
+      }
+    };
+    m.preview.mockResolvedValue(multi);
+    m.apply.mockResolvedValue({ id: "imp-1" });
+    m.get.mockResolvedValue(DONE);
+    mountDialog();
+    await flushPromises();
+    const file = new File(["x"], "multi.ttl");
+    await pick(file);
+    // 第一次不带语言；报出两种语言后默认中文，带着它再预览一遍（主名字会变）
+    expect(m.preview).toHaveBeenCalledTimes(2);
+    expect(m.preview).toHaveBeenNthCalledWith(1, "kb1", file, null);
+    expect(m.preview).toHaveBeenNthCalledWith(2, "kb1", file, "zh");
+    expect(byId("rdf-import-name-lang")).not.toBeNull();
+    expect(text()).toContain(S.rdfImport.nameLang);
+
+    // 语句那一块：现行 / 已撤销 / 没恢复的出处；读不出的两条原因列在事实那块
+    expect(byId("rdf-import-statements")).not.toBeNull();
+    expect(text()).toContain(S.rdfImport.liveN(9));
+    expect(text()).toContain(S.rdfImport.retractedN(2));
+    expect(text()).toContain(S.rdfImport.evidenceNotRestored(3));
+    expect(text()).toContain(S.rdfImport.reasons.derived_statement);
+    expect(text()).toContain(S.rdfImport.reasons.incomplete_statement);
+
+    await click(elButtons(S.rdfImport.apply)[0]);
+    expect(m.apply).toHaveBeenCalledWith("kb1", file, "zh");
+  });
+
+  it("单语言文件：没有名字语言可选，预览只算一遍；文件里没有语句，也不出语句那一块", async () => {
+    m.preview.mockResolvedValue({
+      ...PLAN,
+      entities: {
+        ...PLAN.entities!,
+        label_languages: [["en", 3]],
+        statements: { live: 0, retracted: 0, existing: 0 },
+        evidence_not_restored: 0
+      }
+    });
+    mountDialog();
+    await flushPromises();
+    await pick(new File(["x"], "kb.ttl"));
+    expect(m.preview).toHaveBeenCalledTimes(1);
+    expect(byId("rdf-import-name-lang")).toBeNull();
+    expect(byId("rdf-import-statements")).toBeNull();
+  });
+
   it("解析不了：把错处亮出来，文件清空，没有「导入」", async () => {
     m.preview.mockRejectedValue(new Error("bad_rdf_file"));
     mountDialog();
@@ -282,7 +357,7 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     await click(elButtons(S.rdfImport.apply)[0]);
 
     // 预览用的是同一个文件：落库前服务端会把它再算一遍
-    expect(m.apply).toHaveBeenCalledWith("kb1", expect.any(File));
+    expect(m.apply).toHaveBeenCalledWith("kb1", expect.any(File), null);
     expect(m.get).toHaveBeenCalledWith("kb1", "imp-1");
     // 没跑完：只有进度，不报数
     expect(byId("rdf-import-progress")).not.toBeNull();

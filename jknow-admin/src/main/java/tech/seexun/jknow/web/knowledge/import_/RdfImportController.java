@@ -52,12 +52,13 @@ public class RdfImportController {
                               HttpServletRequest request) {
         rbac.requireKb(user(request), kbId, Role.EDITOR);
         RdfImportService.Upload upload = RdfImportService.readUpload(multipart);
-        RdfImportService.FilePlan planned = service.plan(kbId, upload.filename(), upload.bytes());
+        RdfImportService.FilePlan planned = service.plan(kbId, upload.filename(), upload.bytes(),
+                nameLang(multipart));
         requireParts(planned);
         return planned.toJson();
     }
 
-    /** 导入：原文进库、建记录、排任务。 */
+    /** 导入：原文进库、建记录、排任务。表单里的 {@code name_lang}（可缺）是实体的主名字用哪种语言。 */
     @PostMapping("/api/v1/kbs/{kbId}/imports")
     @PreAuthorize("@ss.hasAnyPermi('" + ONTOLOGY_EDIT + "," + GRAPH_EDIT + "')")
     public ObjectNode apply(@PathVariable UUID kbId, MultipartHttpServletRequest multipart,
@@ -65,7 +66,8 @@ public class RdfImportController {
         UserRow user = user(request);
         rbac.requireKb(user, kbId, Role.EDITOR);
         RdfImportService.Upload upload = RdfImportService.readUpload(multipart);
-        RdfImportService.FilePlan planned = service.plan(kbId, upload.filename(), upload.bytes());
+        RdfImportService.FilePlan planned = service.plan(kbId, upload.filename(), upload.bytes(),
+                nameLang(multipart));
         requireParts(planned);
         return queued(service.enqueue(kbId, user.id(), planned, upload.bytes()));
     }
@@ -100,7 +102,8 @@ public class RdfImportController {
         UserRow user = user(request);
         rbac.requireKb(user, kbId, Role.EDITOR);
         var source = service.source(kbId, importId);
-        RdfImportService.FilePlan planned = service.plan(kbId, source.filename(), source.bytes());
+        RdfImportService.FilePlan planned = service.plan(kbId, source.filename(), source.bytes(),
+                source.nameLang());
         requireParts(planned);
         return queued(service.enqueue(kbId, user.id(), planned, source.bytes()));
     }
@@ -117,6 +120,12 @@ public class RdfImportController {
         ObjectNode out = JSON.createObjectNode();
         out.put("id", queued.importId().toString());
         return out;
+    }
+
+    /** 表单里选定的名字语言；没带、带了空白都算没选。 */
+    private static String nameLang(MultipartHttpServletRequest multipart) {
+        String lang = multipart.getParameter("name_lang");
+        return lang == null || lang.isBlank() ? null : lang.strip();
     }
 
     /** 文件里有的那一层，得有对应的编辑权。 */

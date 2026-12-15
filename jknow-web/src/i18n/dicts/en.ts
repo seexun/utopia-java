@@ -692,6 +692,12 @@ export const en = {
       superseded: "superseded",
       key_taken: "key taken"
     },
+    attrOutcomes: {
+      no_domain: "not built: no domain",
+      domain_skipped: "not built: domain class was skipped",
+      unknown_domain: "not built: domain class not in this file",
+      unusable_range: "not built: unusable value type"
+    },
     entityCount: "Entities",
     factCount: "Facts",
     createdN: (n: number) => `${n} new`,
@@ -710,13 +716,26 @@ export const en = {
     unknownClasses: "Classes not in the ontology",
     unknownPredicates: "Predicates not in the ontology",
     datatypeMismatches: "Literals of the wrong datatype",
+    // Reified statements (the system's own export hangs the ledger fields on them)
+    statementCount: "Statements",
+    liveN: (n: number) => `${n} current`,
+    retractedN: (n: number) => `${n} retracted`,
+    evidenceNotRestored: (n: number) =>
+      `${n} ${n === 1 ? "statement carries" : "statements carry"} provenance that was not restored`,
+    supersedesUnresolved: (n: number) =>
+      `${n} correction ${n === 1 ? "link" : "links"} could not be resolved`,
+    // The language of the main name, chosen when the file is multilingual
+    nameLang: "Name language",
+    langName: (code: string) => (code === "zh" ? "Chinese" : code === "en" ? "English" : code),
     reasons: {
       unknown_predicate: "predicate not in the ontology",
       object_shape: "object of the wrong shape",
       datatype_mismatch: "literal of the wrong datatype",
       vocabulary_object: "object is a vocabulary term",
       blank_node: "blank node",
-      reified_statement: "reified statement"
+      reified_statement: "OWL annotation block (owl:Axiom)",
+      derived_statement: "derived statement (derived again after the import)",
+      incomplete_statement: "statement without a subject, predicate or object"
     },
     unprojected: "Not projected yet",
     takenBy: (iri: string | null) =>

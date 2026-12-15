@@ -163,7 +163,15 @@ const PlanRow = defineComponent({
   },
   setup(props) {
     const open = ref(true);
-    const chip = (d: PlannedItem["disposition"]) => {
+    const chip = (i: PlannedItem) => {
+      // 属性建不出来的，处置芯片不说「新建」——后端给了原因（attr），照原因说
+      const wontBuild = i.attr
+        ? S.rdfImport.attrOutcomes[i.attr.outcome as keyof typeof S.rdfImport.attrOutcomes]
+        : undefined;
+      if (wontBuild) {
+        return { tone: "danger" as ChipTone, word: wontBuild };
+      }
+      const d = i.disposition;
       const tone: ChipTone =
         d === "create"
           ? "success"
@@ -188,7 +196,7 @@ const PlanRow = defineComponent({
         {open.value && props.items.length > 0 && (
           <ul class="mt-2 space-y-1">
             {props.items.map(i => {
-              const c = chip(i.disposition);
+              const c = chip(i);
               return (
                 <li key={i.key} class="flex flex-wrap items-baseline gap-2 text-sub">
                   <span class="break-all font-mono text-ink-2">{i.key}</span>
@@ -266,6 +274,14 @@ const EntityBlock = defineComponent({
         }))
         .sort((a, b) => b.n - a.n)
     );
+    /** 文件里没有具体化语句（别家工具导出的 RDF 都是这样）就不出这张卡 */
+    const hasStatements = computed(() => {
+      const st = props.plan.statements;
+      return (
+        !!st &&
+        (st.live + st.retracted + st.existing > 0 || (props.plan.evidence_not_restored ?? 0) > 0)
+      );
+    });
     return () => (
       <section data-testid="rdf-import-entities">
         <h4 class="mb-2 text-sub font-medium text-ink-2">{S.rdfImport.entities}</h4>
@@ -303,6 +319,33 @@ const EntityBlock = defineComponent({
             )}
           </div>
         </div>
+        {hasStatements.value && (
+          <div
+            class="mt-3 rounded-card border border-line bg-card px-4 py-3"
+            data-testid="rdf-import-statements"
+          >
+            <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sub">
+              <span class="font-medium text-ink">{S.rdfImport.statementCount}</span>
+              <span class="tabular-nums text-ink-2">
+                {props.plan.statements.live +
+                  props.plan.statements.retracted +
+                  props.plan.statements.existing}
+              </span>
+              <UChip tone="success">{S.rdfImport.liveN(props.plan.statements.live)}</UChip>
+              {props.plan.statements.retracted > 0 && (
+                <UChip tone="warn">{S.rdfImport.retractedN(props.plan.statements.retracted)}</UChip>
+              )}
+              {props.plan.statements.existing > 0 && (
+                <UChip tone="info">{S.rdfImport.existingN(props.plan.statements.existing)}</UChip>
+              )}
+            </div>
+            {(props.plan.evidence_not_restored ?? 0) > 0 && (
+              <div class="mt-1 text-aux text-ink-2">
+                {S.rdfImport.evidenceNotRestored(props.plan.evidence_not_restored ?? 0)}
+              </div>
+            )}
+          </div>
+        )}
         <Warning
           show={props.plan.unknown_classes.length > 0}
           tone="warn"
@@ -357,12 +400,23 @@ export const RdfImportPanel = defineComponent({
     const plan = ref<RdfImportPlan | null>(null);
     const error = ref<string | null>(null);
     const pick = ref<HTMLInputElement | null>(null);
+    /** 选定的名字语言：多语言文件里主名字用哪种。单语言的文件不选（取文件里第一个标签） */
+    const nameLang = ref<string | null>(null);
+    /** 文件里出现过的语言（预览报出来的），两种以上才让人选 */
+    const languages = computed(() => (plan.value?.entities?.label_languages ?? []).map(([c]) => c));
 
-    async function preview(f: File) {
+    async function preview(f: File, lang: string | null) {
       previewing.value = true;
       error.value = null;
       try {
-        plan.value = await previewRdfImport(props.kbId, f);
+        const p = await previewRdfImport(props.kbId, f, lang);
+        plan.value = p;
+        if (!lang && languages.value.length > 1) {
+          // 多语言文件：默认中文，没有就取标签最多的一种。选定了名字会变，按选定的再预览一遍
+          nameLang.value = languages.value.includes("zh") ? "zh" : languages.value[0];
+          await preview(f, nameLang.value);
+          return;
+        }
       } catch (e) {
         file.value = null;
         error.value = e instanceof Error ? e.message : String(e);
@@ -374,16 +428,23 @@ export const RdfImportPanel = defineComponent({
       if (!f) return;
       file.value = f;
       plan.value = null;
-      preview(f);
+      nameLang.value = null;
+      preview(f, null);
+    }
+
+    function changeLang(lang: string) {
+      nameLang.value = lang;
+      if (file.value) preview(file.value, lang);
     }
 
     async function apply() {
       if (!file.value) return;
       applying.value = true;
       try {
-        const res = await applyRdfImport(props.kbId, file.value);
+        const res = await applyRdfImport(props.kbId, file.value, nameLang.value);
         file.value = null;
         plan.value = null;
+        nameLang.value = null;
         queryClient.invalidateQueries({ queryKey: ["rdf-imports", props.kbId] });
         emit("track", res.id);
       } catch (e) {
@@ -474,6 +535,23 @@ export const RdfImportPanel = defineComponent({
           )}
         </div>
         {error.value && <p class="mt-2 text-body text-danger">{error.value}</p>}
+        {languages.value.length > 1 && plan.value?.entities && (
+          <div class="mt-2 flex items-center gap-2 text-sub">
+            <span class="shrink-0 whitespace-nowrap text-ink-2">{S.rdfImport.nameLang}</span>
+            <el-select
+              modelValue={nameLang.value}
+              size="small"
+              class="w-36"
+              disabled={previewing.value || applying.value}
+              data-testid="rdf-import-name-lang"
+              onChange={(v: string) => changeLang(v)}
+            >
+              {languages.value.map(code => (
+                <el-option key={code} value={code} label={S.rdfImport.langName(code)} />
+              ))}
+            </el-select>
+          </div>
+        )}
         {/* 没选文件时说清能导什么（用户 2026-12-15 点名要求——全站「不加说明文字」约定在这里的
             显式例外：用户走查时入口还在文库页，只有一个「选择文件」，看不出收的是 RDF
             还是文档；挪进设置页、标题改成「导入 RDF」以后这一句照样留着）。
@@ -586,6 +664,21 @@ const DetailDialog = defineComponent({
           label: S.rdfImport.factCount,
           value: `${S.rdfImport.newN(e.facts_new)} · ${S.rdfImport.existingN(e.facts_existing)}`
         });
+        const st = e.statements;
+        if (st && st.replayed_live + st.replayed_retracted > 0) {
+          out.push({
+            label: S.rdfImport.statementCount,
+            value: `${S.rdfImport.liveN(st.replayed_live)} · ${S.rdfImport.retractedN(
+              st.replayed_retracted
+            )}`
+          });
+        }
+        if ((e.supersedes_unresolved ?? 0) > 0) {
+          out.push({
+            label: S.rdfImport.statementCount,
+            value: S.rdfImport.supersedesUnresolved(e.supersedes_unresolved ?? 0)
+          });
+        }
       }
       return out;
     });

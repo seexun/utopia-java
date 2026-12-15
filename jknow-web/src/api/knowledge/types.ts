@@ -1415,6 +1415,8 @@ export interface PlannedItem {
   disposition: "create" | "update" | "key_taken" | "aligned" | "superseded";
   functional?: boolean;
   conflict_with?: string | null;
+  /** 属性才有：建得出来吗。datatype / no_range / degraded_to_text 建得出来，其余四种不建（detail 是相关的 IRI） */
+  attr?: { outcome: string; detail?: string | null };
 }
 
 /** 导入里词表那一半的计划：类、关系、属性的去向（预览与落库同一个计划） */
@@ -1449,6 +1451,16 @@ export interface EntityImportPlan {
   unknown_classes: [string, number][];
   unknown_predicates: [string, number][];
   datatype_mismatches: [string, number][];
+  /** 具体化语句（系统自己的导出把账本字段挂在它上面）：现行 / 已撤销 / 库里已有的条数 */
+  statements?: { live: number; retracted: number; existing: number };
+  /** 语句上带着出处、但导不回的条数（导出里没有分块 id，证据行挂不上） */
+  evidence_not_restored?: number;
+  /** 限定词对不上本体或宾语的条数 */
+  qualifiers_unknown?: number;
+  /** 实例名字上出现过的语言（主标签）与标签数，按标签数从多到少 */
+  label_languages?: [string, number][];
+  /** 这次选定的名字语言；没选没有 */
+  name_lang?: string;
 }
 
 /** 一次 RDF 导入的预览：文件里有哪一层就有哪一块 */
@@ -1466,6 +1478,10 @@ export interface EntityImportSummary {
   entities_updated: number;
   facts_new: number;
   facts_existing: number;
+  /** 具体化语句里按账本回放的条数（现行 / 已撤销）；已存在的算在 `facts_existing` 里 */
+  statements?: { replayed_live: number; replayed_retracted: number };
+  /** 订正链指向的语句不在文件里、接不上的条数 */
+  supersedes_unresolved?: number;
 }
 
 /** 导入里词表那一半的账（服务端 `summary` 的顶层键） */
@@ -1513,6 +1529,8 @@ export interface RdfImportView {
   summary: RdfImportSummary;
   imported_by_name?: string;
   imported_at: string;
+  /** 这次导入选定的名字语言（没选没有） */
+  name_lang?: string;
 }
 
 export interface Source {

@@ -635,6 +635,13 @@ export const zh: Strings = {
       superseded: "已被取代",
       key_taken: "键被占"
     },
+    /** 属性的计划写着「新建」、实际建不出来的四种原因（系统自己的导出里内建名字关系就是第一种） */
+    attrOutcomes: {
+      no_domain: "不建：没写定义域",
+      domain_skipped: "不建：定义域的类没导进来",
+      unknown_domain: "不建：定义域的类不在文件里",
+      unusable_range: "不建：取值类型用不了"
+    },
     entityCount: "实体",
     factCount: "事实",
     createdN: (n: number) => `新建 ${n}`,
@@ -650,13 +657,24 @@ export const zh: Strings = {
     unknownClasses: "类不在本体里",
     unknownPredicates: "谓词不在本体里",
     datatypeMismatches: "字面量类型不符",
+    // 具体化语句（系统自己的导出把账本字段挂在它上面）
+    statementCount: "语句",
+    liveN: (n: number) => `现行 ${n}`,
+    retractedN: (n: number) => `已撤销 ${n}`,
+    evidenceNotRestored: (n: number) => `${n} 条语句的出处没有恢复`,
+    supersedesUnresolved: (n: number) => `${n} 条订正链接不上`,
+    // 多语言文件里选主名字的语言
+    nameLang: "名字语言",
+    langName: (code: string) => (code === "zh" ? "中文" : code === "en" ? "English" : code),
     reasons: {
       unknown_predicate: "谓词不在本体里",
       object_shape: "宾语形状不对",
       datatype_mismatch: "字面量类型不符",
       vocabulary_object: "宾语是词表里的概念",
       blank_node: "空白节点",
-      reified_statement: "具体化语句"
+      reified_statement: "OWL 注释块（owl:Axiom）",
+      derived_statement: "派生出来的语句（落完重新推导）",
+      incomplete_statement: "语句缺主语、谓词或宾语"
     },
     unprojected: "暂未投影",
     takenBy: (iri: string | null) =>

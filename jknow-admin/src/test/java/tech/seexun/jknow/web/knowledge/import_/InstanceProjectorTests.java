@@ -1,6 +1,7 @@
 package tech.seexun.jknow.web.knowledge.import_;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -76,10 +77,132 @@ class InstanceProjectorTests {
                         new InstanceFact(DATA + "acme", VOCAB + "supplies", DATA + "bluesea", null),
                         new InstanceFact(DATA + "orphan", VOCAB + "supplies", DATA + "acme", null)),
                 p.facts());
-        // 空白节点三条：宾语是空白节点、那个空白节点自己的一条、主语是空白节点；
-        // 具体化语句（四条，含它自己的类型）另算
+        // 空白节点三条：宾语是空白节点、那个空白节点自己的一条、主语是空白节点。
+        // 具体化语句四条（含它自己的类型）收进 statements，不再算跳过
         assertEquals(3, p.skipped().get("blank_node"));
-        assertEquals(4, p.skipped().get("reified_statement"));
+        assertNull(p.skipped().get("reified_statement"));
+        assertEquals(1, p.statements().size());
+    }
+
+    @Test
+    void a_reified_statement_is_collected_with_its_ledger_fields_not_skipped() {
+        String ttl = """
+                @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+                @prefix utopia: <urn:utopia:ns:> .
+                @prefix prov: <http://www.w3.org/ns/prov#> .
+                @prefix schema: <https://schema.org/> .
+
+                d:acme rdfs:label "Acme" ; ex:ceo d:zhang .
+                <urn:utopia:kb:k:fact:1> a rdf:Statement ;
+                    rdf:subject d:acme ; rdf:predicate ex:ceo ; rdf:object d:zhang ;
+                    schema:validFrom "2019"^^xsd:gYear ; schema:validThrough "2021-06"^^xsd:gYearMonth ;
+                    prov:generatedAtTime "2024-03-01T10:00:00Z"^^xsd:dateTime ;
+                    prov:invalidatedAtTime "2024-05-01T10:00:00Z"^^xsd:dateTime ;
+                    utopia:confidence "0.80"^^xsd:decimal ; utopia:implied true ;
+                    utopia:supersedes <urn:utopia:kb:k:fact:0> ;
+                    prov:wasDerivedFrom <urn:utopia:kb:k:document:d> ;
+                    utopia:quote "张三任 CEO" ; ex:amount 1200 .
+                <urn:utopia:kb:k:derived:2> a rdf:Statement ;
+                    rdf:subject d:acme ; rdf:predicate ex:ceo ; rdf:object d:zhang ;
+                    utopia:derived true ; prov:wasGeneratedBy <urn:utopia:kb:k:rule:r> .
+                [] a rdf:Statement ; rdf:subject d:acme ; rdf:predicate ex:note ;
+                   rdf:object "half told" .
+                """;
+        Projection p = InstanceProjector.project(ttl.getBytes(StandardCharsets.UTF_8),
+                RdfFormat.TURTLE);
+
+        // 三条语句按出现顺序；没有一条算跳过
+        assertEquals(3, p.statements().size());
+        assertNull(p.skipped().get("reified_statement"));
+        assertTrue(p.skipped().isEmpty(), p.skipped().toString());
+
+        InstanceProjector.Statement s = p.statements().get(0);
+        assertEquals("urn:utopia:kb:k:fact:1", s.iri());
+        assertEquals(DATA + "acme", s.subject());
+        assertEquals(VOCAB + "ceo", s.predicate());
+        assertEquals(DATA + "zhang", s.objectIri());
+        InstanceProjector.Meta meta = s.meta();
+        assertEquals("2019", meta.validFrom().lexical());
+        assertEquals(XSD + "gYear", meta.validFrom().datatype());
+        assertEquals("2021-06", meta.validThrough().lexical());
+        assertEquals("2024-03-01T10:00:00Z", meta.recordedAt().lexical());
+        assertEquals("2024-05-01T10:00:00Z", meta.invalidatedAt().lexical());
+        assertEquals("0.80", meta.confidence().lexical());
+        assertTrue(meta.implied());
+        assertFalse(meta.derived());
+        assertFalse(meta.relative());
+        assertEquals("urn:utopia:kb:k:fact:0", meta.supersedes());
+        assertEquals(1, meta.evidenceDocuments());
+        assertEquals(1, meta.quotes());
+        // 其余谓词都当作边上的属性：是不是限定关系，计划里对着本体才知道
+        assertEquals(List.of(new InstanceProjector.Qualifier(VOCAB + "amount", null,
+                        new InstanceProjector.Literal("1200", null, XSD + "integer"))),
+                meta.qualifiers());
+        assertTrue(meta.unhandled().isEmpty());
+
+        assertTrue(p.statements().get(1).meta().derived(), "派生语句带着标记，读不读由计划定");
+        assertTrue(p.statements().get(2).iri().startsWith("_:"), "匿名语句也是语句");
+        assertFalse(p.statements().get(2).meta().derived());
+
+        // 纯三元组与语句并存时两样都留着（同一条只导一次是计划的事）；
+        // 语句的主宾两头登记成实例：被指到的 zhang 是新登记的那个
+        assertEquals(1, p.facts().size());
+        assertEquals(List.of(DATA + "acme", DATA + "zhang"),
+                p.instances().stream().map(Instance::iri).toList());
+    }
+
+    @Test
+    void records_of_the_system_export_are_not_instances() {
+        // 系统的导出还带着四样记录：文档、推理活动 / 规则、事实争议、公理违规。
+        // 它们是关于这个库的账，不是知识库里的实体——从前文档节点带着文件名成一个没类型的实体
+        String ttl = """
+                @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+                @prefix utopia: <urn:utopia:ns:> .
+                @prefix prov: <http://www.w3.org/ns/prov#> .
+
+                <urn:utopia:kb:k:document:d1> a prov:Entity ; rdfs:label "report.pdf" ;
+                    utopia:externalKey "src-7" ; prov:generatedAtTime "2024-03-01T10:00:00Z"^^xsd:dateTime .
+                <urn:utopia:kb:k:rule:r> a prov:Activity, utopia:AxiomRule ; rdfs:label "inverse" ;
+                    utopia:axiomKind "inverse" .
+                <urn:utopia:kb:k:conflict:c> a utopia:FactConflict ;
+                    utopia:priorStatement <urn:utopia:kb:k:fact:1> ;
+                    utopia:incomingStatement <urn:utopia:kb:k:fact:2> .
+                <urn:utopia:kb:k:violation:v> a utopia:AxiomViolation ; utopia:kind "signature" ;
+                    utopia:onStatement <urn:utopia:kb:k:fact:1> .
+                <urn:utopia:kb:k:business:b> a utopia:BusinessRule ; rdfs:label "headcount band" .
+                d:acme a ex:Company ; rdfs:label "Acme" .
+                """;
+        Projection p = InstanceProjector.project(ttl.getBytes(StandardCharsets.UTF_8),
+                RdfFormat.TURTLE);
+        assertEquals(List.of(DATA + "acme"), p.instances().stream().map(Instance::iri).toList(),
+                p.instances().toString());
+        assertEquals(5, p.records());
+        assertTrue(p.facts().isEmpty());
+        assertTrue(p.statements().isEmpty());
+        assertTrue(p.skipped().isEmpty());
+    }
+
+    @Test
+    void label_languages_are_primary_subtags_with_counts() {
+        String ttl = """
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix d: <http://example.org/data#> .
+
+                d:a rdfs:label "甲"@zh-hant, "A"@en .
+                d:b rdfs:label "乙"@zh-cn, "B", "b"@en-GB .
+                """;
+        Projection p = InstanceProjector.project(ttl.getBytes(StandardCharsets.UTF_8),
+                RdfFormat.TURTLE);
+        // zh-hant / zh-cn 都算中文；无语言标记的不计
+        assertEquals(java.util.Map.of("zh", 2, "en", 2), p.labelLanguages());
     }
 
     @Test
@@ -162,8 +285,8 @@ class InstanceProjectorTests {
                 """;
         Projection p = InstanceProjector.project(ttl.getBytes(StandardCharsets.UTF_8),
                 RdfFormat.TURTLE);
-        // 本体声明带着标签也不是实体；注释块（owl:Axiom）与 rdf:Statement 一样当具体化语句
-        // 整块跳过，它点到的 bluesea 不因此成实例
+        // 本体声明带着标签也不是实体；注释块（owl:Axiom）系统不读，整块跳过，
+        // 它点到的 bluesea 不因此成实例（rdf:Statement 是另一回事：收进 statements）
         assertEquals(List.of(DATA + "acme"), p.instances().stream().map(Instance::iri).toList());
         assertEquals(java.util.Set.of("http://example.org/vocab"), p.vocabulary());
         assertEquals(5, p.skipped().get("reified_statement"));

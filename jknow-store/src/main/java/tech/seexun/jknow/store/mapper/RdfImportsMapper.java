@@ -12,18 +12,18 @@ import com.fasterxml.jackson.databind.JsonNode;
  */
 public interface RdfImportsMapper {
 
-    /** 一条记录（imported_by_name 删号后为 null）。 */
+    /** 一条记录（imported_by_name 删号后为 null；name_lang 没选时为 null）。 */
     record ImportRow(UUID id, String sha256, String filename, String format, long byteSize,
                      String status, int progressDone, int progressTotal, String error,
                      JsonNode summary, UUID importedBy, String importedByName,
-                     OffsetDateTime importedAt) {
+                     OffsetDateTime importedAt, String nameLang) {
     }
 
-    /** 排任务时建行：原文已按内容寻址存进 blob，这里记指纹。 */
+    /** 排任务时建行：原文已按内容寻址存进 blob，这里记指纹。{@code nameLang} 见 V0119，可空。 */
     int insertQueued(@Param("id") UUID id, @Param("kbId") UUID kbId,
                      @Param("sha256") String sha256, @Param("filename") String filename,
                      @Param("format") String format, @Param("byteSize") long byteSize,
-                     @Param("actor") UUID actor);
+                     @Param("actor") UUID actor, @Param("nameLang") String nameLang);
 
     /** 单条（任务取原文指纹与文件名、界面轮询进度）。库外的 id 查不到。 */
     ImportRow selectById(@Param("kbId") UUID kbId, @Param("id") UUID id);

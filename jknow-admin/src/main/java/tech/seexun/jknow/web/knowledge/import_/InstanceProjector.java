@@ -23,9 +23,14 @@ import tech.seexun.jknow.web.knowledge.import_.OwlProjector.RdfFormat;
  * <p>与 {@link OwlProjector} 分工：那个读词表（类、属性、公理），这个读词表之外的东西。
  * 一个文件两层都写在里面时两个投影各取各的。
  *
- * <p>什么不算实例：文件里声明成类 / 属性 / 数据类型 / 形状的资源（词表那一半）；
- * 具体化语句（rdf:Statement——导出把区间与出处挂在它上面，这里不读）；空白节点。
- * {@code owl:NamedIndividual}、{@code owl:Thing} 是声明不是类，不当类型。
+ * <p>什么不算实例：文件里声明成类 / 属性 / 数据类型 / 形状的资源（词表那一半）；系统导出里
+ * 的记录（文档、推理活动、争议、违规——{@link #RECORD_TYPES}）；{@code owl:Axiom} 注释块；
+ * 空白节点。{@code owl:NamedIndividual}、{@code owl:Thing} 是声明不是类，不当类型。
+ *
+ * <p><b>具体化语句（rdf:Statement）收起来，不再跳过。</b>系统自己的导出把有效区间、置信度、
+ * 记录与撤销时间、订正链、限定词都挂在它上面（RdfEmitter.emitFact）；从前这里整体跳过，
+ * 导回来的只剩此刻的边，账全丢了。这里只把各字段原样收进 {@link Statement}，读不读、
+ * 怎么落账是计划的事。原系统同样是跳过（utopia-0.1.0-rc9）——这是有意的偏离。
  */
 public final class InstanceProjector {
 
@@ -44,6 +49,9 @@ public final class InstanceProjector {
     private static final String RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
     private static final String OWL = "http://www.w3.org/2002/07/owl#";
     private static final String XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
+    private static final String PROV = "http://www.w3.org/ns/prov#";
+    private static final String SCHEMA = "https://schema.org/";
+    private static final String UTOPIA = "urn:utopia:ns:";
 
     /** 字面量：原文、语言标记（小写，可空）、数据类型 IRI（可空 = 普通字符串）。 */
     public record Literal(String lexical, String lang, String datatype) {
@@ -66,17 +74,49 @@ public final class InstanceProjector {
     }
 
     /**
+     * 一条具体化语句：主谓宾与节点上的账本字段。缺的部分是 null（计划里报「不完整」）。
+     * {@code proposedPredicate} 是本体没接住那条关系时导出留下的原话。
+     */
+    public record Statement(String iri, String subject, String predicate, String proposedPredicate,
+                            String objectIri, Literal object, Meta meta) {
+    }
+
+    /**
+     * 语句节点上的账本字段，与 {@code RdfEmitter.emitFact} 写的一一对应。字面量原样留着
+     * （时间、置信度怎么读是计划的事）；没写的都是 null / false / 空表。
+     *
+     * @param evidenceDocuments 出处指向的文档数
+     * @param quotes 引文条数
+     * @param unhandled 认不出的谓词 → 次数：只报告，不当错误
+     */
+    public record Meta(Literal validFrom, String validFromPrecision, Literal validThrough,
+                       String validThroughPrecision, boolean endedUnknown, Literal recordedAt,
+                       Literal invalidatedAt, Literal confidence, boolean implied, boolean relative,
+                       boolean derived, String supersedes, List<Qualifier> qualifiers,
+                       int evidenceDocuments, int quotes, Map<String, Integer> unhandled) {
+    }
+
+    /** 语句上的一条限定词（边上的属性）：谓词是限定关系的 IRI，宾语是实体或字面量。 */
+    public record Qualifier(String predicate, String objectIri, Literal object) {
+    }
+
+    /**
      * 一次投影。{@code skipped} 是<b>报告</b>不是错误：解析得出来、但这里就不读的三元组
-     * 按原因计数（空白节点、具体化语句）；对不上本体的那些在计划里另有计数。
+     * 按原因计数（空白节点、owl:Axiom 块）；对不上本体的那些在计划里另有计数。
+     * {@code labelLanguages}：实例名字上出现过的语言（主标签）→ 标签数。
+     * {@code records}：系统导出里的记录类资源数，不当实例。
      */
     public record Projection(List<Instance> instances, List<InstanceFact> facts,
-                             Set<String> vocabulary, Map<String, Integer> skipped,
-                             int triples) {
+                             List<Statement> statements, Set<String> vocabulary,
+                             Map<String, Integer> labelLanguages, int records,
+                             Map<String, Integer> skipped, int triples) {
 
         public Projection {
             instances = List.copyOf(instances);
             facts = List.copyOf(facts);
+            statements = List.copyOf(statements);
             vocabulary = Set.copyOf(vocabulary);
+            labelLanguages = Map.copyOf(labelLanguages);
             skipped = Map.copyOf(skipped);
         }
     }
@@ -188,13 +228,19 @@ public final class InstanceProjector {
             // 本体文件开头的那条声明（<词表> a owl:Ontology）：不是知识库里的一个东西
             OWL + "Ontology");
 
-    /** 当类型写了也不算类型的：OWL 的声明性词汇；系统自己的导出里给公理违规记的账。 */
-    private static final Set<String> NOT_A_TYPE = Set.of(
-            OWL + "NamedIndividual", OWL + "Thing",
-            // 系统的导出把「公理违规」（定义域 / 值域不符的审核项）也写成资源。它不是知识库里的
-            // 一个东西：导回来时这些违规由落库后的公理检查重新检出、重新进审核。这里要是把它
-            // 当了类型，每条违规就多出一个没类型的实体（2026-12-15 导出 → 导回实测）
-            "urn:utopia:ns:AxiomViolation");
+    /** 当类型写了也不算类型的：OWL 的声明性词汇。 */
+    private static final Set<String> NOT_A_TYPE = Set.of(OWL + "NamedIndividual", OWL + "Thing");
+
+    /**
+     * 系统导出里的记录：文档、推理活动、规则、事实争议、公理违规。它们是<b>关于这个库的账</b>，
+     * 不是知识库里的实体。导回来时争议与违规由落库后的公理检查重新检出、重新进审核；
+     * 从前只把 AxiomViolation 的类型挡掉，资源本身还是成了一个没类型的实体，文档节点更是
+     * 带着文件名成了一个实体（2026-12-15 导出 → 导回实测）。原系统同样如此，这里一并改掉。
+     */
+    static final Set<String> RECORD_TYPES = Set.of(
+            PROV + "Entity", PROV + "Activity",
+            UTOPIA + "AxiomRule", UTOPIA + "BusinessRule",
+            UTOPIA + "FactConflict", UTOPIA + "AxiomViolation");
 
     /** 一个实例资源的积累态。 */
     private static final class Builder {
@@ -202,30 +248,150 @@ public final class InstanceProjector {
         private final Set<String> types = new LinkedHashSet<>();
     }
 
+    /** 一条语句的积累态：主谓宾与账本字段。 */
+    private static final class StatementBuilder {
+        private final String iri;
+        private String subject;
+        private String predicate;
+        private String proposedPredicate;
+        private String objectIri;
+        private Literal object;
+        private Literal validFrom;
+        private String validFromPrecision;
+        private Literal validThrough;
+        private String validThroughPrecision;
+        private boolean endedUnknown;
+        private Literal recordedAt;
+        private Literal invalidatedAt;
+        private Literal confidence;
+        private boolean implied;
+        private boolean relative;
+        private boolean derived;
+        private String supersedes;
+        private int evidenceDocuments;
+        private int quotes;
+        private final List<Qualifier> qualifiers = new ArrayList<>();
+        private final Map<String, Integer> unhandled = new TreeMap<>();
+
+        private StatementBuilder(String iri) {
+            this.iri = iri;
+        }
+
+        private void take(Raw t) {
+            String p = t.predicate();
+            Literal lit = t.literal();
+            if (p.equals(RDF_NS + "subject")) {
+                if (t.objectIri() != null) {
+                    subject = t.objectIri();
+                }
+            } else if (p.equals(RDF_NS + "predicate")) {
+                if (t.objectIri() != null) {
+                    predicate = t.objectIri();
+                }
+            } else if (p.equals(RDF_NS + "object")) {
+                // 宾语是空白节点时两头都是 null：具体化的三元组指着一个没有名字的东西
+                objectIri = t.objectIri();
+                object = lit;
+            } else if (p.equals(UTOPIA + "proposedPredicate")) {
+                proposedPredicate = lit == null ? null : lit.lexical();
+            } else if (p.equals(SCHEMA + "validFrom")) {
+                validFrom = lit;
+            } else if (p.equals(UTOPIA + "validFromPrecision")) {
+                validFromPrecision = lit == null ? null : lit.lexical();
+            } else if (p.equals(SCHEMA + "validThrough")) {
+                validThrough = lit;
+            } else if (p.equals(UTOPIA + "validThroughPrecision")) {
+                validThroughPrecision = lit == null ? null : lit.lexical();
+            } else if (p.equals(UTOPIA + "endedUnknown")) {
+                endedUnknown = flag(lit);
+            } else if (p.equals(PROV + "generatedAtTime")) {
+                recordedAt = lit;
+            } else if (p.equals(PROV + "invalidatedAtTime")) {
+                invalidatedAt = lit;
+            } else if (p.equals(UTOPIA + "confidence")) {
+                confidence = lit;
+            } else if (p.equals(UTOPIA + "implied")) {
+                implied = flag(lit);
+            } else if (p.equals(UTOPIA + "relativeValue")) {
+                relative = flag(lit);
+            } else if (p.equals(UTOPIA + "derived")) {
+                derived = flag(lit);
+            } else if (p.equals(UTOPIA + "supersedes")) {
+                supersedes = t.objectIri();
+            } else if (p.equals(PROV + "wasDerivedFrom")) {
+                if (t.objectIri() != null) {
+                    evidenceDocuments++;
+                }
+            } else if (p.equals(UTOPIA + "quote")) {
+                if (lit != null) {
+                    quotes++;
+                }
+            } else if (p.equals(UTOPIA + "evidenceOrigin")) {
+                // 引文从哪来（一句原文 / 一段看图描述）：只是出处的注脚，数在出处那笔账里
+            } else if (p.equals(UTOPIA + "evidencePath")) {
+                // 违规的证据链是 rdf:List，语句节点上不会出现；真出现了也只是记一笔
+                unhandled.merge(p, 1, Integer::sum);
+            } else if (lit == null && t.objectIri() == null) {
+                // 宾语是空白节点：限定词指着一个没有名字的东西，不读
+            } else {
+                // 其余的谓词都当作边上的属性：是不是限定关系，计划里对着本体才知道；
+                // 认不出的由计划报数
+                qualifiers.add(new Qualifier(p, t.objectIri(), lit));
+            }
+        }
+
+        private Statement build() {
+            Meta meta = new Meta(validFrom, validFromPrecision, validThrough, validThroughPrecision,
+                    endedUnknown, recordedAt, invalidatedAt, confidence, implied, relative, derived,
+                    supersedes, List.copyOf(qualifiers), evidenceDocuments, quotes,
+                    Map.copyOf(unhandled));
+            return new Statement(iri, subject, predicate, proposedPredicate, objectIri, object,
+                    meta);
+        }
+
+        private static boolean flag(Literal lit) {
+            return lit != null && "true".equals(lit.lexical());
+        }
+    }
+
     private static Projection classify(List<Raw> raw) {
         Set<String> vocabulary = new java.util.HashSet<>();
-        Set<String> reified = new java.util.HashSet<>();
+        Set<String> records = new java.util.HashSet<>();
+        Set<String> axioms = new java.util.HashSet<>();
+        Set<String> statementIris = new LinkedHashSet<>();
         for (Raw t : raw) {
             if (!RDF_TYPE.equals(t.predicate()) || t.objectIri() == null) {
                 continue;
             }
             if (VOCABULARY_TYPES.contains(t.objectIri())) {
                 vocabulary.add(t.subject());
-            } else if (RDF_STATEMENT.equals(t.objectIri()) || (OWL + "Axiom").equals(t.objectIri())) {
-                // 具体化语句的两种写法：rdf:Statement（W3C 具体化）与 owl:Axiom（OWL 2 的注释块）
-                reified.add(t.subject());
+            } else if (RECORD_TYPES.contains(t.objectIri())) {
+                records.add(t.subject());
+            } else if (RDF_STATEMENT.equals(t.objectIri())) {
+                statementIris.add(t.subject());
+            } else if ((OWL + "Axiom").equals(t.objectIri())) {
+                // OWL 2 的注释块（owl:Axiom）是另一种给三元组带备注的写法，系统不读
+                axioms.add(t.subject());
             }
         }
 
         Map<String, Builder> instances = new LinkedHashMap<>();
+        Map<String, StatementBuilder> statements = new LinkedHashMap<>();
+        Map<String, Integer> labelLanguages = new TreeMap<>();
         List<InstanceFact> facts = new ArrayList<>();
         Map<String, Integer> skipped = new TreeMap<>();
         for (Raw t : raw) {
             String s = t.subject();
-            if (vocabulary.contains(s)) {
+            if (vocabulary.contains(s) || records.contains(s)) {
                 continue;
             }
-            if (reified.contains(s)) {
+            if (statementIris.contains(s)) {
+                if (!RDF_TYPE.equals(t.predicate())) {
+                    statements.computeIfAbsent(s, StatementBuilder::new).take(t);
+                }
+                continue;
+            }
+            if (axioms.contains(s)) {
                 skipped.merge("reified_statement", 1, Integer::sum);
                 continue;
             }
@@ -244,23 +410,49 @@ public final class InstanceProjector {
                 }
             } else if (RDFS_LABEL.equals(t.predicate())) {
                 if (t.literal() != null) {
-                    b.labels.add(new Label(t.literal().lexical(), t.literal().lang()));
+                    Label label = new Label(t.literal().lexical(), t.literal().lang());
+                    b.labels.add(label);
+                    if (label.lang() != null) {
+                        // 主标签：zh-hant / zh-cn 都算中文
+                        labelLanguages.merge(label.lang().split("-", 2)[0], 1, Integer::sum);
+                    }
                 }
             } else if (t.objectBlank() != null) {
                 skipped.merge("blank_node", 1, Integer::sum);
             } else {
                 facts.add(new InstanceFact(s, t.predicate(), t.objectIri(), t.literal()));
                 if (t.objectIri() != null && !vocabulary.contains(t.objectIri())
-                        && !reified.contains(t.objectIri())) {
+                        && !records.contains(t.objectIri()) && !axioms.contains(t.objectIri())
+                        && !statementIris.contains(t.objectIri())) {
                     instances.computeIfAbsent(t.objectIri(), k -> new Builder());
                 }
             }
         }
-        List<Instance> out = new ArrayList<>(instances.size());
+
+        List<Statement> out = new ArrayList<>(statements.size());
+        for (StatementBuilder sb : statements.values()) {
+            Statement st = sb.build();
+            // 主宾两头都是实体（除非这条是派生出来的：落完重新推导，两头不必为它登记）
+            if (!st.meta().derived()) {
+                if (st.subject() != null && !records.contains(st.subject())
+                        && !axioms.contains(st.subject()) && !statementIris.contains(st.subject())) {
+                    instances.computeIfAbsent(st.subject(), k -> new Builder());
+                }
+                if (st.objectIri() != null && !vocabulary.contains(st.objectIri())
+                        && !records.contains(st.objectIri()) && !axioms.contains(st.objectIri())
+                        && !statementIris.contains(st.objectIri())) {
+                    instances.computeIfAbsent(st.objectIri(), k -> new Builder());
+                }
+            }
+            out.add(st);
+        }
+
+        List<Instance> ents = new ArrayList<>(instances.size());
         for (Map.Entry<String, Builder> e : instances.entrySet()) {
-            out.add(new Instance(e.getKey(), List.copyOf(e.getValue().labels),
+            ents.add(new Instance(e.getKey(), List.copyOf(e.getValue().labels),
                     List.copyOf(e.getValue().types)));
         }
-        return new Projection(out, facts, vocabulary, skipped, raw.size());
+        return new Projection(ents, facts, out, vocabulary, labelLanguages, records.size(),
+                skipped, raw.size());
     }
 }

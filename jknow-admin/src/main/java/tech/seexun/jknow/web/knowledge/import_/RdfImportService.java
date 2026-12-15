@@ -98,9 +98,9 @@ public class RdfImportService {
         this.baselineTx = new TransactionTemplate(txManager);
     }
 
-    /** 一个文件两部分的计划；没有那一层就是 null。 */
+    /** 一个文件两部分的计划；没有那一层就是 null。{@code nameLang}：名字用哪种语言，没选为 null。 */
     public record FilePlan(String filename, ImportPlanner.Planned vocabularyPart,
-                          EntityImportPlanner.Plan entityPart) {
+                          EntityImportPlanner.Plan entityPart, String nameLang) {
 
         public boolean hasVocabulary() {
             return vocabularyPart != null && (!vocabularyPart.plan().classes().isEmpty()
@@ -132,15 +132,28 @@ public class RdfImportService {
      * 声明的类和属性当作已经在（{@link ImportPlanner#plannedVocabulary}）。
      */
     public FilePlan plan(UUID kbId, String filename, byte[] bytes) {
+        return plan(kbId, filename, bytes, null);
+    }
+
+    /** 同上，{@code nameLang} 指定实体的主名字用哪种语言（可空：取文件里第一个标签）。 */
+    public FilePlan plan(UUID kbId, String filename, byte[] bytes, String nameLang) {
         // 两半各解析一遍：词表那一半沿用本体导入的投影，实例那一半只要三元组本身
         ImportPlanner.Planned voc = vocabulary.plan(kbId, filename, bytes);
         Projection proj = InstanceProjector.project(bytes, voc.format());
         EntityImportPlanner.Plan ent = null;
         if (!proj.instances().isEmpty()) {
             ent = entities.plan(kbId, proj,
-                    hasVocabulary(voc) ? vocabulary.plannedVocabulary(kbId, voc) : null);
+                    hasVocabulary(voc) ? vocabulary.plannedVocabulary(kbId, voc) : null, nameLang);
         }
-        return new FilePlan(filename, voc, ent);
+        return new FilePlan(filename, voc, ent, normalizedLang(nameLang));
+    }
+
+    /** 选定的语言原样记下（去空白、小写）；空串等于没选。 */
+    private static String normalizedLang(String nameLang) {
+        if (nameLang == null || nameLang.isBlank()) {
+            return null;
+        }
+        return nameLang.strip().toLowerCase(java.util.Locale.ROOT);
     }
 
     private static boolean hasVocabulary(ImportPlanner.Planned voc) {
@@ -182,15 +195,19 @@ public class RdfImportService {
         }
         UUID id = Uuids.nowV7();
         imports.insertQueued(id, kbId, sha, planned.filename(),
-                planned.vocabularyPart().format().wireName(), bytes.length, actor);
+                planned.vocabularyPart().format().wireName(), bytes.length, actor,
+                planned.nameLang());
         return id;
     }
 
-    /** 重新导入的原料：那条记录的文件名与原文。 */
-    public Upload source(UUID kbId, UUID importId) {
+    /** 重新导入的原料：那条记录的文件名、原文，以及当时选定的名字语言。 */
+    public record Source(String filename, byte[] bytes, String nameLang) {
+    }
+
+    public Source source(UUID kbId, UUID importId) {
         ImportRow row = get(kbId, importId);
         try {
-            return new Upload(row.filename(), blob.get(row.sha256()));
+            return new Source(row.filename(), blob.get(row.sha256()), row.nameLang());
         } catch (java.io.IOException e) {
             throw AppException.invalid("file_missing",
                     "The imported file is no longer in the file store");
@@ -258,7 +275,7 @@ public class RdfImportService {
         }
         ObjectNode summary = JSON.createObjectNode();
         try {
-            FilePlan planned = plan(kbId, row.filename(), bytes);
+            FilePlan planned = plan(kbId, row.filename(), bytes, row.nameLang());
             if (planned.hasVocabulary()) {
                 summary = applyVocabulary(kbId, actor, planned, bytes);
             }
@@ -302,7 +319,7 @@ public class RdfImportService {
     private ObjectNode importEntities(UUID kbId, UUID importId, byte[] bytes, FilePlan planned) {
         // 本体已落：实例计划对着库里的现状重算一遍（文件里新建的类、属性这时都有了 id）
         Projection proj = InstanceProjector.project(bytes, planned.vocabularyPart().format());
-        EntityImportPlanner.Plan plan = entities.plan(kbId, proj, null);
+        EntityImportPlanner.Plan plan = entities.plan(kbId, proj, null, planned.nameLang());
         int total = (int) Math.min(Integer.MAX_VALUE,
                 (long) plan.opCount());
         imports.updateProgress(kbId, importId, 0, total);
@@ -380,6 +397,9 @@ public class RdfImportService {
             n.put("error", row.error());
         }
         n.set("summary", row.summary());
+        if (row.nameLang() != null) {
+            n.put("name_lang", row.nameLang());
+        }
         if (row.importedByName() != null) {
             n.put("imported_by_name", row.importedByName());
         }

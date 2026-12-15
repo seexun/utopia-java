@@ -2,6 +2,7 @@ package tech.seexun.jknow.web.knowledge.api;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -16,6 +17,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.store.GraphWriteService;
 import tech.seexun.jknow.store.mapper.RdfImportsMapper;
+import tech.seexun.jknow.store.temporal.Validity;
 import tech.seexun.jknow.web.knowledge.import_.RdfImportService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -133,9 +135,18 @@ class RdfImportTests extends ApiTestBase {
 
     private ApiTestBase.Resp upload(String path, UUID as, String filename, byte[] content)
             throws Exception {
+        return upload(path, as, filename, content, null);
+    }
+
+    /** {@code nameLang} 非空时作为表单项 {@code name_lang} 一起交（实体的主名字用哪种语言）。 */
+    private ApiTestBase.Resp upload(String path, UUID as, String filename, byte[] content,
+                                    String nameLang) throws Exception {
         var req = multipart(path)
                 .file(new MockMultipartFile("file", filename, "text/turtle", content))
                 .accept(MediaType.APPLICATION_JSON);
+        if (nameLang != null) {
+            req = req.param("name_lang", nameLang);
+        }
         if (as != null) {
             req = req.with(ruoyi(as));
         }
@@ -143,6 +154,23 @@ class RdfImportTests extends ApiTestBase {
         String raw = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
         JsonNode body = raw.isEmpty() ? null : mapper.readTree(raw);
         return new ApiTestBase.Resp(result.getResponse().getStatus(), body, raw);
+    }
+
+    /** 导出是流式响应：MockMvc 里要等异步分发完才有正文。 */
+    private String exportTtl(UUID kbId) throws Exception {
+        var pending = mockMvc.perform(MockMvcRequestBuilders
+                        .get("/api/v1/kbs/" + kbId + "/export?format=turtle").with(ruoyi(ownerId)))
+                .andReturn();
+        pending.getAsyncResult(30_000);
+        var done = mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(pending)).andReturn();
+        assertEquals(200, done.getResponse().getStatus(),
+                done.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        return done.getResponse().getContentAsString(StandardCharsets.UTF_8);
+    }
+
+    private UUID relation(UUID kbId, String key) {
+        return jdbc.queryForObject("SELECT id FROM relation_types WHERE kb_id = ? AND key = ?",
+                UUID.class, kbId, key);
     }
 
     private static String base(UUID kb) {
@@ -495,5 +523,219 @@ class RdfImportTests extends ApiTestBase {
         assertEquals(0, count("SELECT count(*) FROM entities WHERE kb_id = ? AND iri IN (?, ?, ?, ?)",
                 kbId, "http://acme.example/", DATA + "note1", DATA + "note2",
                 "http://example.org/vocab"));
+    }
+
+    // ---- 导入自己的导出：具体化语句按账本回放 ----
+
+    @Test
+    void anExportBroughtIntoAnotherKbKeepsTheLedgerAndBringingItAgainAddsNothing() throws Exception {
+        UUID source = freshKb();
+        imports.importNow(source, ownerId, "all.ttl", bytes(combinedTtl("星辰智造")));
+        UUID acme = entityByIri(source, DATA + "acme");
+        UUID bluesea = entityByIri(source, DATA + "bluesea");
+        UUID zhang = entityByIri(source, DATA + "zhang");
+        // 源库里改两笔账：一条事实的置信度降下来；一条撤掉，再记一条新的
+        jdbc.update("UPDATE facts SET confidence = 0.6 WHERE kb_id = ? AND subject_id = ? "
+                + "AND predicate_id = ?", source, acme, relation(source, "supplies"));
+        jdbc.update("UPDATE facts SET invalidated_at = now() - interval '10 days' WHERE kb_id = ? "
+                + "AND subject_id = ? AND predicate_id = ?", source, bluesea,
+                relation(source, "ceo"));
+        writes.insertFact(source, bluesea, relation(source, "ceo"), zhang, Validity.empty(), 1.0f);
+
+        UUID target = freshKb();
+        String ttl = exportTtl(source);
+        UUID back = imports.importNow(target, ownerId, "export.ttl", bytes(ttl));
+        var summary = imports.get(target, back).summary().get("entities");
+        // 4 条名字事实与批量插入的名字并在同一行上（已存在）；其余 6 条回放：5 现行 + 1 已撤销
+        assertEquals(4, summary.get("entities_created").asLong(), summary.toPrettyString());
+        assertEquals(6, summary.get("facts_new").asLong(), summary.toPrettyString());
+        assertEquals(4, summary.get("facts_existing").asLong(), summary.toPrettyString());
+        assertEquals(5, summary.get("statements").get("replayed_live").asLong(),
+                summary.toPrettyString());
+        assertEquals(1, summary.get("statements").get("replayed_retracted").asLong(),
+                summary.toPrettyString());
+        assertEquals(0, summary.get("supersedes_unresolved").asLong());
+
+        // 账本原样：实体数、事实总数、已撤销数、置信度、记录时间都对得上
+        String all = "SELECT count(*) FROM facts WHERE kb_id = ?";
+        String retracted = "SELECT count(*) FROM facts WHERE kb_id = ? AND invalidated_at IS NOT NULL";
+        assertEquals(1, count(retracted, source));
+        assertEquals(count(all, source), count(all, target));
+        assertEquals(1, count(retracted, target), "撤掉的那条回来时仍是撤掉的");
+        assertEquals(count("SELECT count(*) FROM entities WHERE kb_id = ?", source),
+                count("SELECT count(*) FROM entities WHERE kb_id = ?", target));
+        assertEquals(0.6f, jdbc.queryForObject("SELECT confidence FROM facts WHERE kb_id = ? "
+                + "AND subject_id = ? AND predicate_id = ?", Float.class, target,
+                entityByIri(target, DATA + "acme"), relation(target, "supplies")));
+        String liveCeo = "SELECT recorded_at FROM facts WHERE kb_id = ? AND subject_id = ? "
+                + "AND predicate_id = ? AND invalidated_at IS NULL";
+        assertEquals(jdbc.queryForObject(liveCeo, OffsetDateTime.class, source, bluesea,
+                        relation(source, "ceo")),
+                jdbc.queryForObject(liveCeo, OffsetDateTime.class, target,
+                        entityByIri(target, DATA + "bluesea"), relation(target, "ceo")),
+                "记录时间原样带回");
+        // 现行事实只有一份：纯三元组与语句说的是同一条，只导一次
+        assertEquals(1, count(liveCeo.replace("SELECT recorded_at", "SELECT count(*)"), target,
+                entityByIri(target, DATA + "bluesea"), relation(target, "ceo")));
+
+        // 同一份文件再导一次：一行不多
+        long facts = count(all, target);
+        var twice = imports.get(target, imports.importNow(target, ownerId, "export.ttl", bytes(ttl)))
+                .summary().get("entities");
+        assertEquals(0, twice.get("entities_created").asLong(), twice.toPrettyString());
+        assertEquals(0, twice.get("facts_new").asLong(), twice.toPrettyString());
+        assertEquals(facts, count(all, target));
+
+        // 词表也原样：导出里带着内建名字关系 known_as 的声明（没 IRI 的行按 key 铸 IRI），
+        // 导回来认得出它就是本库那一行，不能多出一行；第二代的导出再导回来同样不多
+        String vocab = "SELECT key || ':' || kind FROM relation_types WHERE kb_id = ? ORDER BY key";
+        assertEquals(jdbc.queryForList(vocab, String.class, source), jdbc.queryForList(vocab, String.class, target));
+        String own = exportTtl(target);
+        imports.importNow(target, ownerId, "own.ttl", bytes(own));
+        assertEquals(jdbc.queryForList(vocab, String.class, source), jdbc.queryForList(vocab, String.class, target),
+                "第二代导出再导回来，词表不多一行");
+    }
+
+    @Test
+    void anExportBroughtBackIntoItsOwnKbRecognisesItsOwnRowsAndRestoresALostFact() throws Exception {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        // 抽取建的实体没有 IRI：导出时给它铸一个本库的 URN
+        UUID person = Uuids.nowV7();
+        UUID partner = jdbc.queryForObject(
+                "SELECT id FROM entity_types WHERE kb_id = ? AND key = 'partner'", UUID.class, kbId);
+        jdbc.update("INSERT INTO entities (id, kb_id, type_id, canonical_name) VALUES (?, ?, ?, '新伙伴')",
+                person, kbId, partner);
+        UUID acme = entityByIri(kbId, DATA + "acme");
+        GraphWriteService.FactWrite fact = writes.insertFact(kbId, acme, relation(kbId, "supplies"),
+                person, Validity.empty(), 0.75f);
+        String ttl = exportTtl(kbId);
+        // 丢了一条事实（账本不删行，这里模拟丢失）
+        jdbc.update("DELETE FROM facts WHERE id = ?", fact.id());
+
+        UUID back = imports.importNow(kbId, ownerId, "export.ttl", bytes(ttl));
+        var summary = imports.get(kbId, back).summary().get("entities");
+        assertEquals(0, summary.get("entities_created").asLong(), "同库恢复不再把实体复制一遍");
+        assertEquals(5, summary.get("entities_updated").asLong(), summary.toPrettyString());
+        assertEquals(1, summary.get("facts_new").asLong(), "丢的那一条回来了");
+        // 其余每一行都是已存在：回放的 + 已存在的 = 库里现行的事实行
+        long live = count("SELECT count(*) FROM facts WHERE kb_id = ? AND invalidated_at IS NULL", kbId);
+        assertEquals(live, summary.get("statements").get("replayed_live").asLong()
+                + summary.get("statements").get("replayed_retracted").asLong()
+                + summary.get("facts_existing").asLong(), summary.toPrettyString());
+
+        // 回来的还是原来那一行（同一个 id），置信度、记录时间都在
+        assertEquals(0.75f, jdbc.queryForObject("SELECT confidence FROM facts WHERE id = ?",
+                Float.class, fact.id()));
+        assertEquals(jdbc.queryForObject("SELECT recorded_at FROM facts WHERE id = ?",
+                        OffsetDateTime.class, fact.id()).getYear(),
+                OffsetDateTime.now().getYear());
+        // 实体上记下了那个 IRI：下次按 IRI 就认得
+        assertNotNull(jdbc.queryForObject("SELECT iri FROM entities WHERE id = ?", String.class, person));
+
+        long entities = count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId);
+        UUID again = imports.importNow(kbId, ownerId, "export.ttl", bytes(ttl));
+        assertEquals(0, imports.get(kbId, again).summary().get("entities").get("facts_new").asLong());
+        assertEquals(entities, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+    }
+
+    @Test
+    void theChosenNameLanguageDecidesTheMainNameAndTheRestBecomeAliases() throws Exception {
+        String ttl = """
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+
+                d:tencent a ex:Company ; rdfs:label "Tencent"@en, "腾讯"@zh, "騰訊"@zh-hant .
+                """;
+        // 预览报出文件里有哪些语言（主标签，按标签数从多到少）
+        UUID previewKb = freshKb();
+        withOntology(previewKb);
+        JsonNode langs = imports.plan(previewKb, "multi.ttl", bytes(ttl)).entityPart().toJson()
+                .get("label_languages");
+        assertEquals(List.of("zh", 2), List.of(langs.get(0).get(0).asText(), langs.get(0).get(1).asInt()));
+        assertEquals("en", langs.get(1).get(0).asText());
+
+        UUID zhKb = freshKb();
+        withOntology(zhKb);
+        ApiTestBase.Resp apply = upload(base(zhKb), ownerId, "multi.ttl", bytes(ttl), "zh");
+        UUID zhImport = UUID.fromString(apply.body().get("id").asText());
+        assertEquals("zh", imports.get(zhKb, zhImport).nameLang(), "选定的事记在导入记录上");
+        imports.run(zhImport);
+        assertEquals("腾讯", jdbc.queryForObject("SELECT canonical_name FROM entities WHERE id = ?",
+                String.class, entityByIri(zhKb, DATA + "tencent")));
+        // 另外的语言都是名字事实
+        assertEquals(3, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE r.kb_id = ? AND r.key = 'known_as' AND f.subject_id = ?", zhKb,
+                entityByIri(zhKb, DATA + "tencent")));
+
+        UUID enKb = freshKb();
+        withOntology(enKb);
+        UUID enImport = UUID.fromString(upload(base(enKb), ownerId, "multi.ttl", bytes(ttl), "en")
+                .body().get("id").asText());
+        imports.run(enImport);
+        assertEquals("Tencent", jdbc.queryForObject("SELECT canonical_name FROM entities WHERE id = ?",
+                String.class, entityByIri(enKb, DATA + "tencent")));
+
+        // 不选：文件里第一个（原系统的做法）
+        UUID firstKb = freshKb();
+        withOntology(firstKb);
+        imports.importNow(firstKb, ownerId, "multi.ttl", bytes(ttl));
+        assertEquals("Tencent", jdbc.queryForObject("SELECT canonical_name FROM entities WHERE id = ?",
+                String.class, entityByIri(firstKb, DATA + "tencent")));
+    }
+
+    @Test
+    void thePreviewCountsStatementsAndSaysWhatItDoesNotRead() throws Exception {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        // 导出的形状：现行事实既有纯三元组又有语句；派生的语句带标记；另有文档记录
+        String ttl = """
+                @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+                @prefix utopia: <urn:utopia:ns:> .
+                @prefix prov: <http://www.w3.org/ns/prov#> .
+                @prefix schema: <https://schema.org/> .
+
+                d:acme ex:ceo d:zhang .
+                <urn:utopia:kb:x:fact:1> a rdf:Statement ;
+                    rdf:subject d:acme ; rdf:predicate ex:ceo ; rdf:object d:zhang ;
+                    schema:validFrom "2019"^^xsd:gYear ;
+                    prov:generatedAtTime "2024-03-01T10:00:00Z"^^xsd:dateTime ;
+                    utopia:confidence "0.80"^^xsd:decimal ;
+                    prov:wasDerivedFrom <urn:utopia:kb:x:document:9> ; utopia:quote "张三任 CEO" .
+                <urn:utopia:kb:x:derived:2> a rdf:Statement ;
+                    rdf:subject d:acme ; rdf:predicate ex:ceo ; rdf:object d:zhang ; utopia:derived true .
+                <urn:utopia:kb:x:fact:3> a rdf:Statement ; rdf:subject d:acme .
+                <urn:utopia:kb:x:document:9> a prov:Entity ; rdfs:label "report.pdf" .
+                """;
+        JsonNode entities = upload(base(kbId) + "/preview", ownerId, "export.ttl", bytes(ttl))
+                .body().get("entities");
+        // 文档是记录不是实体；acme、zhang 是库里已有的
+        assertEquals(2, entities.get("entities").asLong(), entities.toPrettyString());
+        assertEquals(0, entities.get("entities_created").asLong());
+        JsonNode statements = entities.get("statements");
+        assertEquals(1, statements.get("live").asLong(), statements.toPrettyString());
+        // 两条读不出：派生的（落完重新推导）、缺谓宾的
+        assertEquals(1, entities.get("skipped").get("derived_statement").asLong(),
+                entities.toPrettyString());
+        assertEquals(1, entities.get("skipped").get("incomplete_statement").asLong());
+        assertEquals(1, entities.get("evidence_not_restored").asLong(), "出处导不回，如实报数");
+
+        UUID importId = imports.importNow(kbId, ownerId, "export.ttl", bytes(ttl));
+        assertEquals("done", imports.get(kbId, importId).status());
+        UUID acme = entityByIri(kbId, DATA + "acme");
+        UUID zhang = entityByIri(kbId, DATA + "zhang");
+        // 纯三元组与语句是同一条事实：只落一行，带的是语句上的账
+        var fact = jdbc.queryForMap("SELECT confidence, valid_from_precision FROM facts WHERE kb_id = ? "
+                        + "AND subject_id = ? AND predicate_id = ? AND object_id = ?",
+                kbId, acme, relation(kbId, "ceo"), zhang);
+        assertEquals(0.8f, fact.get("confidence"));
+        assertEquals("year", fact.get("valid_from_precision"));
+        assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId),
+                "文档记录没有成为实体");
     }
 }

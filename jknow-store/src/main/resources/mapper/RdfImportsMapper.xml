@@ -22,20 +22,21 @@
       <arg column="imported_by" javaType="java.util.UUID"/>
       <arg column="imported_by_name" javaType="java.lang.String"/>
       <arg column="imported_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="name_lang" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
 
   <sql id="columns">
     i.id, i.sha256, i.filename, i.format, i.byte_size, i.status, i.progress_done,
     i.progress_total, i.error, i.summary, i.imported_by, u.nick_name AS imported_by_name,
-    i.imported_at
+    i.imported_at, i.name_lang
   </sql>
 
   <insert id="insertQueued">
     INSERT INTO rdf_imports
-        (id, kb_id, sha256, filename, format, byte_size, summary, imported_by, status)
+        (id, kb_id, sha256, filename, format, byte_size, summary, imported_by, status, name_lang)
     VALUES (#{id}, #{kbId}, #{sha256}, #{filename}, #{format}, #{byteSize},
-            '{}'::jsonb, #{actor}, 'queued')
+            '{}'::jsonb, #{actor}, 'queued', #{nameLang})
   </insert>
 
   <select id="selectById" resultMap="importRow">

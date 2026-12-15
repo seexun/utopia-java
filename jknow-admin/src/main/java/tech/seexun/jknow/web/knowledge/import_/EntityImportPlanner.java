@@ -5,6 +5,11 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.Year;
+import java.time.YearMonth;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,16 +27,20 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.extract.ExtractLib;
 import tech.seexun.jknow.store.GraphWriteService;
+import tech.seexun.jknow.store.LedgerReplayService;
 import tech.seexun.jknow.store.Names;
 import tech.seexun.jknow.store.NamesService;
 import tech.seexun.jknow.store.temporal.TemporalService;
 import tech.seexun.jknow.store.temporal.Validity;
+import tech.seexun.jknow.store.temporal.WorldTime;
+import tech.seexun.jknow.web.knowledge.export.RdfLiterals;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.PropertyShape;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Vocabulary;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Instance;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.InstanceFact;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Literal;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Projection;
+import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Statement;
 
 /**
  * 实例数据对本体、对库里已有的东西算出去向（计划），并落库。预览与落库走同一个计划。
@@ -54,6 +63,24 @@ import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Projection;
  * <p>事实走现有的落库闸门（{@link GraphWriteService#insertOnTx}）：同一断言已有活行就并进去，
  * 不绕开去重与时态归并。导入的行 {@code import_id} 记来源；类型记成人工来源，自动归类
  * 不改它。
+ *
+ * <p><b>具体化语句按账本回放</b>（与原系统的偏离——原系统把 rdf:Statement 整体跳过，导回来的
+ * 只剩此刻的边）：系统自己的导出把有效区间、置信度、记录与撤销时间、订正链、限定词挂在
+ * rdf:Statement 上（{@code RdfEmitter.emitFact}）。这些语句不走写入闸门——闸门是「新观察
+ * 到来」的语义（并区间、闭合旧行），拿来重放历史会随文件里的顺序而变——原样写回账本，
+ * 也不参与时间线对账。出处导不回（导出里是三份平行清单，没有分块 id），如实报数。
+ * <ul>
+ *   <li>重导不重复：IRI 是本库铸的且那一行还在 → 已存在；行不在 → 沿用原 id 写回。
+ *       别的库的 IRI：现行语句按「同主谓宾的现行行」判重，已撤销的按
+ *       （主, 谓, 宾, 记录时间）判重；</li>
+ *   <li>实体同理：本库铸的实体 IRI 且实体还在 → 就是它，并把 IRI 记到 {@code entities.iri}
+ *       （同库恢复不再把每个实体复制一遍）；</li>
+ *   <li>派生语句不回放：落完重新推导（断言优先于派生，0002）。</li>
+ * </ul>
+ *
+ * <p><b>名字按语言</b>：指定了语言（{@code name_lang}）就先取那种语言的标签，其次无语言
+ * 标记的，最后文件里第一个；不指定还是文件里第一个非空的标签（原系统的做法）。别的标签
+ * 进别名。
  */
 @Component
 public class EntityImportPlanner {
@@ -67,18 +94,23 @@ public class EntityImportPlanner {
     private static final String INTEGER = "[+-]?\\d+";
     private static final String DECIMAL = "[+-]?(\\d+\\.\\d*|\\.\\d+|\\d+)([eE][+-]?\\d+)?";
 
+    private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
+
     private final JdbcTemplate jdbc;
     private final GraphWriteService writes;
     private final NamesService names;
     private final TemporalService temporal;
+    private final LedgerReplayService replay;
     private final TransactionTemplate tx;
 
     public EntityImportPlanner(JdbcTemplate jdbc, GraphWriteService writes, NamesService names,
-                               TemporalService temporal, PlatformTransactionManager txManager) {
+                               TemporalService temporal, LedgerReplayService replay,
+                               PlatformTransactionManager txManager) {
         this.jdbc = jdbc;
         this.writes = writes;
         this.names = names;
         this.temporal = temporal;
+        this.replay = replay;
         this.tx = new TransactionTemplate(txManager);
     }
 
@@ -204,9 +236,12 @@ public class EntityImportPlanner {
 
     // ---- 计划 ----
 
-    /** 一个实体的去向：新建（{@code existing} 为空）或按 IRI 更新。 */
+    /**
+     * 一个实体的去向：新建（{@code existing} 为空）或按 IRI 更新。{@code ownIri}：IRI 是本库
+     * 铸的、靠反解认出的已有实体——它的 {@code entities.iri} 还空着，落库时补上。
+     */
     record EntityOp(String iri, Existing existing, String name, List<String> extraNames,
-                    UUID typeId, String specificType, UUID previousTypeId) {
+                    UUID typeId, String specificType, UUID previousTypeId, boolean ownIri) {
 
         boolean create() {
             return existing == null;
@@ -218,9 +253,32 @@ public class EntityImportPlanner {
         }
     }
 
-    /** 一条事实：主语按 IRI（新建的实体落库时才拿到 id），谓词与值已对好本体。 */
+    /**
+     * 一条事实：主语按 IRI（新建的实体落库时才拿到 id），谓词与值已对好本体。
+     * {@code ledger} 非空 = 它来自一条具体化语句，带着账本字段原样回放；为空 = 普通三元组，
+     * 走写入闸门，当作此刻的观察。
+     */
     record FactOp(String subjectIri, Prop prop, String objectIri, JsonNode value,
-                  Validity validity) {
+                  Validity validity, Ledger ledger) {
+    }
+
+    /**
+     * 一条语句带的账本字段。{@code iri}：语句自己的 IRI（订正链靠它对上另一条语句）。
+     * {@code validity}：语句上的有效区间（没写就是字面量自带的起点）。{@code ownId}：语句 IRI
+     * 是本库铸的时反解出的事实 id（那一行还在就是已存在；不在就沿用它的 id 写回）。
+     * {@code supersedesIri}：订正链指向的那条语句。
+     */
+    record Ledger(String iri, Validity validity, OffsetDateTime recordedAt,
+                  OffsetDateTime invalidatedAt, float confidence, boolean implied, UUID ownId,
+                  String supersedesIri, List<QualifierOp> qualifiers) {
+
+        boolean retracted() {
+            return invalidatedAt != null;
+        }
+    }
+
+    /** 语句上的一条限定词：限定关系已对上本体，宾语是文件里的实体 IRI 或值。 */
+    record QualifierOp(UUID qualifierTypeId, String objectIri, JsonNode value) {
     }
 
     /** 计划。计数的键就是界面读的键（见 {@link #toJson}）。 */
@@ -232,6 +290,13 @@ public class EntityImportPlanner {
         long namesFromIri;
         long signatureBreaks;
         long extraTypes;
+        long statementsLive;
+        long statementsRetracted;
+        long statementsExisting;
+        long evidenceNotRestored;
+        long qualifiersUnknown;
+        Map<String, Integer> labelLanguages = Map.of();
+        String nameLang;
         final Map<String, Long> skipped = new TreeMap<>();
         final Map<String, Integer> unknownClasses = new TreeMap<>();
         final Map<String, Integer> unknownPredicates = new TreeMap<>();
@@ -270,6 +335,21 @@ public class EntityImportPlanner {
             n.put("extra_types", extraTypes);
             ObjectNode sk = n.putObject("skipped");
             skipped.forEach(sk::put);
+            // 具体化语句：现行 / 已撤销 / 库里已有（只认得出本库铸的 IRI 那一部分）
+            ObjectNode st = n.putObject("statements");
+            st.put("live", statementsLive);
+            st.put("retracted", statementsRetracted);
+            st.put("existing", statementsExisting);
+            n.put("evidence_not_restored", evidenceNotRestored);
+            n.put("qualifiers_unknown", qualifiersUnknown);
+            if (nameLang != null) {
+                n.put("name_lang", nameLang);
+            }
+            var langs = n.putArray("label_languages");
+            labelLanguages.entrySet().stream()
+                    .sorted(Map.Entry.<String, Integer>comparingByValue(
+                            java.util.Comparator.reverseOrder()).thenComparing(Map.Entry.comparingByKey()))
+                    .forEach(e -> langs.addArray().add(e.getKey()).add(e.getValue()));
             putList(n, "unknown_classes", unknownClasses);
             putList(n, "unknown_predicates", unknownPredicates);
             putList(n, "datatype_mismatches", datatypeMismatches);
@@ -285,29 +365,89 @@ public class EntityImportPlanner {
         }
     }
 
+    /** 不指定语言：取文件里第一个非空的标签（建库装本体包、测试走这里）。 */
+    public Plan plan(UUID kbId, Projection proj, Vocabulary overlay) {
+        return plan(kbId, proj, overlay, null);
+    }
+
     /**
      * 对本体算计划，不写任何东西。{@code overlay} 是同一文件里的词表落库之后会多出来的那部分
-     * （预览时本体还没落）；落库时本体已落，传空。
+     * （预览时本体还没落）；落库时本体已落，传空。{@code nameLang}：名字用哪种语言，可空。
      */
-    public Plan plan(UUID kbId, Projection proj, Vocabulary overlay) {
+    public Plan plan(UUID kbId, Projection proj, Vocabulary overlay, String nameLang) {
         Ontology onto = loadOntology(kbId);
         Map<String, Existing> existing = loadExisting(kbId);
         Plan plan = new Plan();
+        plan.labelLanguages = proj.labelLanguages();
+        plan.nameLang = nameLang == null || nameLang.isBlank() ? null
+                : nameLang.strip().toLowerCase(java.util.Locale.ROOT);
+        Set<String> ownEntities = recognizeOwn(kbId, existing, proj);
         Map<String, EntityOp> ops = new LinkedHashMap<>();
+
+        // 纯三元组与语句说的是同一条（导出对现行事实两样都写）：只按语句导一次，带着账本字段
+        Set<String> stated = new HashSet<>();
+        for (Statement st : proj.statements()) {
+            if (complete(st)) {
+                stated.add(factKey(st.subject(),
+                        st.predicate() != null ? st.predicate() : st.proposedPredicate(),
+                        st.objectIri(), st.object()));
+            }
+        }
 
         // 第一遍先判事实导不导。一个资源要是只在导不进的三元组里出现过（谓词不在本体的
         // 那条边的两头、注释里挂的网址），它就不是实体——导不进的三元组不该顺手造出实体来
         List<KeptFact> kept = new ArrayList<>();
         Set<String> inKeptFacts = new HashSet<>();
         for (InstanceFact f : proj.facts()) {
+            if (stated.contains(factKey(f.subject(), f.predicate(), f.objectIri(), f.value()))) {
+                continue;
+            }
             KeptFact k = classify(f, onto, overlay, proj.vocabulary(), plan);
             if (k == null) {
                 continue;
             }
-            kept.add(k);
+            kept.add(new KeptFact(f, k.prop(), k.objectIri(), k.value(), k.validity(), null));
             inKeptFacts.add(f.subject());
             if (k.objectIri() != null) {
                 inKeptFacts.add(k.objectIri());
+            }
+        }
+
+        // 具体化语句：本库铸的事实 IRI 里哪几行还在——它们是「已存在」，同库重导不重复
+        Set<UUID> ownPresent = ownFactsPresent(kbId, proj);
+        for (Statement st : proj.statements()) {
+            if (st.meta().derived()) {
+                // 推导出来的不回放：落完重新推导
+                plan.skipped.merge("derived_statement", 1L, Long::sum);
+                continue;
+            }
+            if (!complete(st)) {
+                plan.skipped.merge("incomplete_statement", 1L, Long::sum);
+                continue;
+            }
+            // 谓词不在本体（导出只留了原话）时拿原话去对：结果仍是「谓词不在本体」，报的是那个词
+            InstanceFact f = new InstanceFact(st.subject(),
+                    st.predicate() != null ? st.predicate() : st.proposedPredicate(),
+                    st.objectIri(), st.object());
+            KeptFact k = classify(f, onto, overlay, proj.vocabulary(), plan);
+            if (k == null) {
+                continue;
+            }
+            Ledger ledger = ledgerOf(kbId, st, k, onto, plan);
+            kept.add(new KeptFact(f, k.prop(), k.objectIri(), k.value(), k.validity(), ledger));
+            inKeptFacts.add(f.subject());
+            if (k.objectIri() != null) {
+                inKeptFacts.add(k.objectIri());
+            }
+            if (ledger == null) {
+                continue;
+            }
+            if (ledger.ownId() != null && ownPresent.contains(ledger.ownId())) {
+                plan.statementsExisting++;
+            } else if (ledger.retracted()) {
+                plan.statementsRetracted++;
+            } else {
+                plan.statementsLive++;
             }
         }
 
@@ -319,7 +459,7 @@ public class EntityImportPlanner {
                 continue;
             }
             if (!existing.containsKey(in.iri())) {
-                wantedNames.add(nameOf(in).toLowerCase(java.util.Locale.ROOT));
+                wantedNames.add(nameOf(in, plan.nameLang).toLowerCase(java.util.Locale.ROOT));
             }
             List<String> all = new ArrayList<>();
             for (InstanceProjector.Label l : in.labels()) {
@@ -346,7 +486,7 @@ public class EntityImportPlanner {
             }
             Existing ex = existing.get(in.iri());
             List<String> allNames = namesByIri.get(in.iri());
-            String normalizedName = nameOf(in);
+            String normalizedName = nameOf(in, plan.nameLang);
             List<String> extraNames = new ArrayList<>();
             for (String n : allNames) {
                 // 同一个名字只记一次：主名字另有名字事实
@@ -412,7 +552,7 @@ public class EntityImportPlanner {
                 plan.updated++;
             }
             EntityOp op = new EntityOp(in.iri(), ex, normalizedName, List.copyOf(extraNames),
-                    typeId, specificType, previous);
+                    typeId, specificType, previous, ownEntities.contains(in.iri()));
             ops.put(in.iri(), op);
             plan.entityOps.add(op);
         }
@@ -432,8 +572,24 @@ public class EntityImportPlanner {
                     plan.signatureBreaks++;
                 }
             }
+            Ledger ledger = k.ledger();
+            if (ledger != null && !ledger.qualifiers().isEmpty()) {
+                // 限定词指着的实体不在这次导的实体里（只在不导的三元组里被点到过）：接不上，报数
+                List<QualifierOp> keptQualifiers = new ArrayList<>();
+                for (QualifierOp q : ledger.qualifiers()) {
+                    if (q.objectIri() == null || ops.containsKey(q.objectIri())) {
+                        keptQualifiers.add(q);
+                    } else {
+                        plan.qualifiersUnknown++;
+                    }
+                }
+                ledger = new Ledger(ledger.iri(), ledger.validity(), ledger.recordedAt(),
+                        ledger.invalidatedAt(), ledger.confidence(), ledger.implied(),
+                        ledger.ownId(), ledger.supersedesIri(), List.copyOf(keptQualifiers));
+            }
+            // 语句带着区间就用语句上的；普通三元组用字面量自带的起点
             plan.factOps.add(new FactOp(k.fact().subject(), prop, k.objectIri(), k.value(),
-                    k.validity()));
+                    ledger == null ? k.validity() : ledger.validity(), ledger));
         }
         for (Map.Entry<String, Integer> e : proj.skipped().entrySet()) {
             plan.skipped.merge(e.getKey(), e.getValue().longValue(), Long::sum);
@@ -441,9 +597,32 @@ public class EntityImportPlanner {
         return plan;
     }
 
-    /** 一条会落库的事实：谓词与宾语的形状已对好本体。 */
+    /** 一条会落库的事实：谓词与宾语的形状已对好本体；{@code ledger} 非空时它来自一条具体化语句。 */
     private record KeptFact(InstanceFact fact, Prop prop, String objectIri, JsonNode value,
-                            Validity validity) {
+                            Validity validity, Ledger ledger) {
+    }
+
+    /**
+     * 谓词 IRI 对上本体的关系：先按 IRI；对不上再看是不是系统导出给本库自己长出来的关系铸的
+     * IRI（{@code …:relation:{key}}，尾段就是 key）。内建的名字关系没有定义域，词表那一半不会
+     * 替它接 IRI——不按 key 对的话，名字事实永远认不出谓词。
+     */
+    private static Prop propFor(String predicate, Ontology onto) {
+        Prop prop = onto.propsByIri().get(predicate);
+        if (prop != null) {
+            return prop;
+        }
+        var minted = tech.seexun.jknow.web.knowledge.export.Names.ownTerm(predicate);
+        if (minted == null || !"relation".equals(minted.kind())) {
+            return null;
+        }
+        prop = onto.propsByKey().get(minted.key());
+        if (prop == null && NamesService.KNOWN_AS.equals(minted.key())) {
+            // 内建的名字关系这个库还没建过（建库时不铺，第一次要时才建；预览不写库）：
+            // 先给一个没有 id 的，落库前 ensureKnownAs 会建出来，那时再取 id
+            prop = new Prop(null, NamesService.KNOWN_AS, predicate, true, "text", List.of(), List.of());
+        }
+        return prop;
     }
 
     /**
@@ -452,7 +631,7 @@ public class EntityImportPlanner {
      */
     private static KeptFact classify(InstanceFact f, Ontology onto, Vocabulary overlay,
                                      Set<String> vocabulary, Plan plan) {
-        Prop prop = onto.propsByIri().get(f.predicate());
+        Prop prop = propFor(f.predicate(), onto);
         if (prop == null && overlay != null) {
             PropertyShape s = overlay.properties().get(f.predicate());
             if (s != null) {
@@ -475,7 +654,7 @@ public class EntityImportPlanner {
                 plan.skipped.merge("vocabulary_object", 1L, Long::sum);
                 return null;
             }
-            return new KeptFact(f, prop, f.objectIri(), null, Validity.empty());
+            return new KeptFact(f, prop, f.objectIri(), null, Validity.empty(), null);
         }
         if (!prop.attribute()) {
             plan.skipped.merge("object_shape", 1L, Long::sum);
@@ -487,7 +666,7 @@ public class EntityImportPlanner {
             plan.datatypeMismatches.merge(f.predicate(), 1, Integer::sum);
             return null;
         }
-        return new KeptFact(f, prop, null, (JsonNode) mapped[0], (Validity) mapped[1]);
+        return new KeptFact(f, prop, null, (JsonNode) mapped[0], (Validity) mapped[1], null);
     }
 
     /**
@@ -506,8 +685,24 @@ public class EntityImportPlanner {
         return false;
     }
 
-    /** 第一个非空的 rdfs:label；一个都没有就取 IRI 推出来的名字（RDF 实例数据里不写标签是常态）。 */
-    private static String primaryName(Instance in) {
+    /**
+     * 主名字：指定了语言就先取那种语言的标签（{@code zh-hant} 也算 {@code zh}），其次无语言标记
+     * 的，最后文件里第一个非空的；没指定语言取第一个非空的。一个标签都没有就取 IRI 推出来的
+     * 名字（RDF 实例数据里不写标签是常态）。
+     */
+    private static String primaryName(Instance in, String nameLang) {
+        if (nameLang != null) {
+            for (InstanceProjector.Label l : in.labels()) {
+                if (!l.text().isBlank() && l.lang() != null && l.lang().startsWith(nameLang)) {
+                    return l.text().strip();
+                }
+            }
+            for (InstanceProjector.Label l : in.labels()) {
+                if (!l.text().isBlank() && l.lang() == null) {
+                    return l.text().strip();
+                }
+            }
+        }
         for (InstanceProjector.Label l : in.labels()) {
             if (!l.text().isBlank()) {
                 return l.text().strip();
@@ -544,8 +739,8 @@ public class EntityImportPlanner {
     }
 
     /** 库里用的名字：归一（与抽取、名字事实同一套归一）；归一成空的（整串标点）还是用 IRI 推出来的名字。 */
-    private static String nameOf(Instance in) {
-        String n = Names.normalizeName(primaryName(in));
+    private static String nameOf(Instance in, String nameLang) {
+        String n = Names.normalizeName(primaryName(in, nameLang));
         return n.isEmpty() ? iriName(in.iri()) : n;
     }
 
@@ -569,6 +764,224 @@ public class EntityImportPlanner {
     private static boolean under(UUID type, List<UUID> allowed, Ontology onto) {
         return allowed.contains(type)
                 || onto.ancestors().getOrDefault(type, Set.of()).stream().anyMatch(allowed::contains);
+    }
+
+    // ---- 具体化语句与同库认身 ----
+
+    /** 主谓宾齐全才算一条语句：缺一头的读不出是哪条事实。 */
+    private static boolean complete(Statement st) {
+        return st.subject() != null
+                && (st.predicate() != null || st.proposedPredicate() != null)
+                && (st.objectIri() != null || st.object() != null);
+    }
+
+    /** 一条事实的身份键（纯三元组与语句对得上号用）。 */
+    private static String factKey(String subject, String predicate, String objectIri, Literal value) {
+        String object = objectIri != null ? "<" + objectIri + ">"
+                : "\"" + value.lexical() + "\"@" + value.lang() + "^^" + value.datatype();
+        return subject + "|" + predicate + "|" + object;
+    }
+
+    /** 本系统铸的 IRI 的反解（{@code export.Names.own}；那里是这套 IRI 的唯一出处）。 */
+    private static tech.seexun.jknow.web.knowledge.export.Names.Own ownOf(String iri) {
+        return tech.seexun.jknow.web.knowledge.export.Names.own(iri);
+    }
+
+    /** 语句 IRI 是本库铸的事实 IRI 时，反解出的事实 id；别的不算。 */
+    private static UUID ownFactId(UUID kbId, String iri) {
+        var own = ownOf(iri);
+        return own != null && own.kbId().equals(kbId) && "fact".equals(own.kind()) ? own.id() : null;
+    }
+
+    /**
+     * 同库认身（实体）：文件里的实体 IRI 是本库铸的（{@code …:entity:{uuid}}），那个 id 的实体
+     * 还在、{@code entities.iri} 还空着——它就是导出时的那一个。不认的话，同库恢复会把每个
+     * 实体再建一遍。认出的记进 {@code existing}（与按 IRI 认出的同一条路），返回它们的 IRI。
+     */
+    private Set<String> recognizeOwn(UUID kbId, Map<String, Existing> existing, Projection proj) {
+        Map<UUID, String> iriById = new LinkedHashMap<>();
+        for (Instance in : proj.instances()) {
+            var own = ownOf(in.iri());
+            if (own != null && own.kbId().equals(kbId) && "entity".equals(own.kind())) {
+                iriById.putIfAbsent(own.id(), in.iri());
+            }
+        }
+        Set<String> out = new HashSet<>();
+        if (iriById.isEmpty()) {
+            return out;
+        }
+        jdbc.query(con -> {
+            java.sql.PreparedStatement ps = con.prepareStatement(
+                    "SELECT id, type_id, canonical_name FROM entities "
+                            + "WHERE kb_id = ? AND id = ANY(?::uuid[]) "
+                            + "AND merged_into IS NULL AND iri IS NULL");
+            ps.setObject(1, kbId);
+            ps.setArray(2, con.createArrayOf("uuid", iriById.keySet().toArray(new UUID[0])));
+            return ps;
+        }, (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+            UUID id = rs.getObject("id", UUID.class);
+            String iri = iriById.get(id);
+            existing.put(iri, new Existing(id, rs.getObject("type_id", UUID.class),
+                    rs.getString("canonical_name")));
+            out.add(iri);
+        });
+        return out;
+    }
+
+    /** 本库铸的事实 IRI 里，哪几行还在库里。 */
+    private Set<UUID> ownFactsPresent(UUID kbId, Projection proj) {
+        Set<UUID> wanted = new HashSet<>();
+        for (Statement st : proj.statements()) {
+            UUID own = ownFactId(kbId, st.iri());
+            if (own != null) {
+                wanted.add(own);
+            }
+        }
+        Set<UUID> out = new HashSet<>();
+        if (wanted.isEmpty()) {
+            return out;
+        }
+        jdbc.query(con -> {
+            java.sql.PreparedStatement ps = con.prepareStatement(
+                    "SELECT id FROM facts WHERE id = ANY(?::uuid[])");
+            ps.setArray(1, con.createArrayOf("uuid", wanted.toArray(new UUID[0])));
+            return ps;
+        }, (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                out.add(rs.getObject("id", UUID.class)));
+        return out;
+    }
+
+    /**
+     * 一条语句的账本字段：区间、记录与撤销时间、置信度、限定词、订正链、本库的行 id。
+     * 一个账本字段都没带的语句回 null——它就是一条普通事实，照旧走写入闸门（那里有按谓词
+     * 时间语义的归一，回放这条路没有）。
+     */
+    private Ledger ledgerOf(UUID kbId, Statement st, KeptFact k, Ontology onto, Plan plan) {
+        InstanceProjector.Meta meta = st.meta();
+        // 没写记录时间的语句，当作此刻记下（账本的 recorded_at 不为空）
+        OffsetDateTime recordedAt = instant(meta.recordedAt());
+        if (recordedAt == null && meta.invalidatedAt() != null) {
+            recordedAt = instant(meta.invalidatedAt());
+        }
+        OffsetDateTime invalidatedAt = instant(meta.invalidatedAt());
+        Validity validity = validityOf(meta, recordedAt);
+        if (!meta.relative() && validity == null && meta.recordedAt() == null
+                && meta.invalidatedAt() == null && meta.confidence() == null
+                && meta.qualifiers().isEmpty()) {
+            // 出处只是账：带了出处的语句其余照普通事实走，出处那笔账照样报数
+            if (meta.evidenceDocuments() + meta.quotes() > 0) {
+                plan.evidenceNotRestored++;
+            }
+            return null;
+        }
+        if (recordedAt == null) {
+            recordedAt = OffsetDateTime.now();
+        }
+        float confidence = meta.confidence() == null ? 1.0f
+                : new BigDecimal(meta.confidence().lexical()).floatValue();
+        if (validity == null) {
+            // 没写区间的语句：按字面量自己带的起点（日期属性的值本身就是一段时间）
+            validity = k.validity();
+        }
+        // 只相对一件事给出的值（「触发日后 45 天」）：导出用一个标记说它不是日期
+        if (meta.relative() && k.value() instanceof ObjectNode obj) {
+            obj.put("relative", true);
+        }
+        List<QualifierOp> qualifiers = new ArrayList<>();
+        for (InstanceProjector.Qualifier q : meta.qualifiers()) {
+            // 限定关系：与事实的谓词同一个对法（IRI，再看本库铸的 key）
+            Prop qp = propFor(q.predicate(), onto);
+            if (q.objectIri() != null) {
+                if (qp != null) {
+                    qualifiers.add(new QualifierOp(qp.id(), q.objectIri(), null));
+                } else {
+                    plan.qualifiersUnknown++;
+                }
+            } else {
+                Object[] mapped = qp == null ? null : mapLiteral(q.object(), qp.datatype());
+                if (mapped == null) {
+                    plan.qualifiersUnknown++;
+                } else {
+                    qualifiers.add(new QualifierOp(qp.id(), null, (JsonNode) mapped[0]));
+                }
+            }
+        }
+        // 出处：导出里是三份平行清单（文档、引文、来源），证据行却必须挂在分块上——对不上，不恢复
+        if (meta.evidenceDocuments() + meta.quotes() > 0) {
+            plan.evidenceNotRestored++;
+        }
+        return new Ledger(st.iri(), validity, recordedAt, invalidatedAt, confidence, meta.implied(),
+                ownFactId(kbId, st.iri()), meta.supersedes(), List.copyOf(qualifiers));
+    }
+
+    /**
+     * 有效区间读回（{@code RdfLiterals.worldTime} 的逆）：gYear / gYearMonth / xsd:date 各带
+     * 自己的精度；xsd:dateTime 是小时以下的精度，导出另写了一条 {@code utopia:*Precision}。
+     * 两头都没写回 null。
+     */
+    private static Validity validityOf(InstanceProjector.Meta meta, OffsetDateTime recordedAt) {
+        String[] precision = new String[1];
+        OffsetDateTime from = worldTime(meta.validFrom(), meta.validFromPrecision(), precision);
+        String fromPrecision = from == null ? null : precision[0];
+        OffsetDateTime to = worldTime(meta.validThrough(), meta.validThroughPrecision(), precision);
+        String toPrecision;
+        if (to == null) {
+            // 「结束了，但不知道哪天」：导出用一个标记说它结束了，没说哪天
+            toPrecision = meta.endedUnknown() ? WorldTime.ENDED_UNKNOWN : null;
+        } else {
+            // 账本的结束端只到日（facts_to_precision_matches_date），小时以下的精度存不下
+            toPrecision = RdfLiterals.subDay(precision[0]) != null ? "day" : precision[0];
+        }
+        if (from == null && to == null && toPrecision == null) {
+            return null;
+        }
+        return new Validity(from, fromPrecision, to, toPrecision, recordedAt, null);
+    }
+
+    /** 导出的时间字面量读回 UTC 的桶起点，精度经 {@code precision[0]} 带出；不是这几种类型回 null。 */
+    static OffsetDateTime worldTime(Literal lit, String subDayPrecision, String[] precision) {
+        if (lit == null || lit.datatype() == null) {
+            return null;
+        }
+        String lex = lit.lexical().strip();
+        try {
+            switch (lit.datatype()) {
+                case XSD + "gYear" -> {
+                    precision[0] = "year";
+                    return Year.parse(lex).atDay(1).atStartOfDay().atOffset(ZoneOffset.UTC);
+                }
+                case XSD + "gYearMonth" -> {
+                    precision[0] = "month";
+                    return YearMonth.parse(lex).atDay(1).atStartOfDay().atOffset(ZoneOffset.UTC);
+                }
+                case XSD + "date" -> {
+                    precision[0] = "day";
+                    return LocalDate.parse(lex).atStartOfDay().atOffset(ZoneOffset.UTC);
+                }
+                case XSD + "dateTime" -> {
+                    String p = subDayPrecision == null ? "" : subDayPrecision.strip();
+                    precision[0] = RdfLiterals.subDay(p) != null ? p : "second";
+                    return OffsetDateTime.parse(lex).withOffsetSameInstant(ZoneOffset.UTC);
+                }
+                default -> {
+                    return null;
+                }
+            }
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /** 导出的时刻（xsd:dateTime）读回 UTC；没写或写得不合式回 null。 */
+    static OffsetDateTime instant(Literal lit) {
+        if (lit == null || lit.datatype() == null || !lit.datatype().equals(XSD + "dateTime")) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(lit.lexical().strip()).withOffsetSameInstant(ZoneOffset.UTC);
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
+        }
     }
 
     /**
@@ -636,9 +1049,13 @@ public class EntityImportPlanner {
 
     // ---- 落库 ----
 
-    /** 落库的产出。 */
+    /**
+     * 落库的产出。{@code factsExisting} 里含具体化语句中「库里已有」的那些；
+     * {@code supersedesUnresolved}：订正链指向的语句不在文件里、接不上的条数。
+     */
     public record Outcome(long entitiesCreated, long entitiesUpdated, long factsNew,
-                          long factsExisting) {
+                          long factsExisting, long statementsLive, long statementsRetracted,
+                          long supersedesUnresolved) {
 
         public ObjectNode toJson() {
             ObjectNode n = JsonNodeFactory.instance.objectNode();
@@ -646,13 +1063,18 @@ public class EntityImportPlanner {
             n.put("entities_updated", entitiesUpdated);
             n.put("facts_new", factsNew);
             n.put("facts_existing", factsExisting);
+            ObjectNode st = n.putObject("statements");
+            st.put("replayed_live", statementsLive);
+            st.put("replayed_retracted", statementsRetracted);
+            n.put("supersedes_unresolved", supersedesUnresolved);
             return n;
         }
     }
 
     /**
-     * 执行计划。新建的实体与其名字事实一批插完；事实走闸门、按批提交，每批提交后做一次
-     * 时态对账（唯一性属性的时间线）。{@code progress} 每落一条收一次累计数。
+     * 执行计划。新建的实体与其名字事实一批插完；事实按批提交：普通三元组走闸门、每批提交后
+     * 做一次时态对账（唯一性属性的时间线），具体化语句按账本回放（不对账）。订正链在全部
+     * 落完之后接——被订正的那条可能在另一批里。{@code progress} 每落一条收一次累计数。
      */
     public Outcome apply(UUID kbId, UUID importId, Plan plan, IntConsumer progress) {
         UUID knownAs = names.ensureKnownAs(kbId);
@@ -665,6 +1087,7 @@ public class EntityImportPlanner {
         long updated = 0;
         List<Object[]> entityRows = new ArrayList<>();
         List<Object[]> nameRows = new ArrayList<>();
+        List<Object[]> claimRows = new ArrayList<>();
         List<Runnable> touchups = new ArrayList<>();
         int seen = 0;
         for (EntityOp op : plan.entityOps) {
@@ -688,6 +1111,10 @@ public class EntityImportPlanner {
             } else {
                 // 「更新」= 按 IRI 认出的已有实体（与预览同一个口径），名字或类型真变了的才动笔
                 updated++;
+                if (op.ownIri()) {
+                    // 靠本库铸的 IRI 认出来的：把那个 IRI 记到它身上，下次按 IRI 就认得
+                    claimRows.add(new Object[]{op.iri(), id});
+                }
                 String current = Names.normalizeName(op.existing().name());
                 boolean renamed = !current.equals(op.name());
                 boolean retyped = op.typeId() != null && !op.typeId().equals(op.previousTypeId());
@@ -697,9 +1124,9 @@ public class EntityImportPlanner {
                     touchups.add(() -> writes.updateEntity(kbId, id, type, name));
                 }
                 // 新名字各多一条名字事实（名字是事实，旧名字的留着）——走闸门，已有的并进去
-                List<String> fresh = new ArrayList<>(renamed ? List.of(op.name()) : List.of());
-                fresh.addAll(op.extraNames());
-                for (String n : fresh) {
+                List<String> freshNames = new ArrayList<>(renamed ? List.of(op.name()) : List.of());
+                freshNames.addAll(op.extraNames());
+                for (String n : freshNames) {
                     touchups.add(() -> names.record(kbId, id, n, null, null));
                 }
             }
@@ -717,24 +1144,65 @@ public class EntityImportPlanner {
                                 + "jsonb_build_object('value', ?::text), 1.0, ?)",
                         nameRows);
             }
+            if (!claimRows.isEmpty()) {
+                jdbc.batchUpdate("UPDATE entities SET iri = ? WHERE id = ? AND iri IS NULL",
+                        claimRows);
+            }
             touchups.forEach(Runnable::run);
         });
 
         long factsNew = 0;
         long factsExisting = 0;
+        // 事务里累计的回放账：[已存在, 现行, 已撤销]（lambda 里只能动数组）
+        long[] tally = new long[3];
+        Map<String, UUID> factOf = new HashMap<>();
+        Map<String, UUID> createdStatements = new HashMap<>();
         int done = plan.entityOps.size();
         for (int from = 0; from < plan.factOps.size(); from += CHUNK) {
             List<FactOp> chunk = plan.factOps.subList(from, Math.min(from + CHUNK, plan.factOps.size()));
-            List<UUID> written = new ArrayList<>();
+            List<UUID> reconciled = new ArrayList<>();
             List<UUID> fresh = new ArrayList<>();
+            // 走闸门的行：[写了多少, 其中新建多少]（lambda 里只能动数组）
+            int[] gate = new int[2];
+            List<LedgerReplayService.Row> rows = new ArrayList<>();
+            List<FactOp> rowOps = new ArrayList<>();
             tx.executeWithoutResult(status -> {
                 for (FactOp f : chunk) {
-                    GraphWriteService.FactWrite w = writes.insertOnTx(kbId, ids.get(f.subjectIri()),
-                            f.prop().id(), f.objectIri() == null ? null : ids.get(f.objectIri()),
-                            f.value(), f.validity(), 1.0f);
-                    written.add(w.id());
-                    if (w.created()) {
+                    UUID subject = ids.get(f.subjectIri());
+                    UUID object = f.objectIri() == null ? null : ids.get(f.objectIri());
+                    // 名字关系在预览时还没有 id（见 propFor）：落库前上面已经建出来了
+                    UUID predicate = f.prop().id() == null ? knownAs : f.prop().id();
+                    if (f.ledger() == null) {
+                        GraphWriteService.FactWrite w = writes.insertOnTx(kbId, subject,
+                                predicate, object, f.value(), f.validity(), 1.0f);
+                        reconciled.add(w.id());
+                        gate[0]++;
+                        if (w.created()) {
+                            gate[1]++;
+                            fresh.add(w.id());
+                        }
+                    } else {
+                        rows.add(toRow(ids, f, subject, object, predicate));
+                        rowOps.add(f);
+                    }
+                }
+                if (!rows.isEmpty()) {
+                    List<LedgerReplayService.Written> written = replay.replay(kbId, importId, rows);
+                    for (int i = 0; i < written.size(); i++) {
+                        Ledger ledger = rowOps.get(i).ledger();
+                        LedgerReplayService.Written w = written.get(i);
+                        factOf.put(ledger.iri(), w.id());
+                        if (!w.created()) {
+                            tally[0]++;
+                            continue;
+                        }
                         fresh.add(w.id());
+                        createdStatements.put(ledger.iri(), w.id());
+                        if (ledger.retracted()) {
+                            tally[2]++;
+                        } else {
+                            tally[1]++;
+                        }
                     }
                 }
                 List<Object[]> marks = new ArrayList<>(fresh.size());
@@ -746,13 +1214,48 @@ public class EntityImportPlanner {
                 }
             });
             factsNew += fresh.size();
-            factsExisting += written.size() - fresh.size();
-            if (!written.isEmpty()) {
-                temporal.reconcileFacts(kbId, written);
+            factsExisting += gate[0] - gate[1];
+            if (!reconciled.isEmpty()) {
+                temporal.reconcileFacts(kbId, reconciled);
             }
             done += chunk.size();
             progress.accept(done);
         }
-        return new Outcome(created, updated, factsNew, factsExisting);
+
+        // 订正链：这次新写的行才接；被订正的那条不在文件里就接不上，报数
+        long unresolved = 0;
+        List<UUID[]> links = new ArrayList<>();
+        for (FactOp f : plan.factOps) {
+            if (f.ledger() == null || f.ledger().supersedesIri() == null) {
+                continue;
+            }
+            UUID self = createdStatements.get(f.ledger().iri());
+            if (self == null) {
+                continue;
+            }
+            UUID target = factOf.get(f.ledger().supersedesIri());
+            if (target == null) {
+                unresolved++;
+            } else {
+                links.add(new UUID[]{self, target});
+            }
+        }
+        replay.linkSupersedes(links);
+        return new Outcome(created, updated, factsNew, factsExisting + tally[0], tally[1], tally[2],
+                unresolved);
+    }
+
+    /** 一条语句换成回放用的一行：主宾换成库里 / 这一批新建的实体 id。 */
+    private static LedgerReplayService.Row toRow(Map<String, UUID> ids, FactOp f, UUID subject,
+                                                 UUID object, UUID predicate) {
+        Ledger l = f.ledger();
+        List<LedgerReplayService.Qualifier> qualifiers = new ArrayList<>();
+        for (QualifierOp q : l.qualifiers()) {
+            qualifiers.add(new LedgerReplayService.Qualifier(q.qualifierTypeId(),
+                    q.objectIri() == null ? null : ids.get(q.objectIri()), q.value()));
+        }
+        return new LedgerReplayService.Row(l.ownId(), subject, predicate, object, f.value(),
+                f.validity(), l.recordedAt(), l.invalidatedAt(), l.confidence(), l.implied(),
+                List.copyOf(qualifiers));
     }
 }

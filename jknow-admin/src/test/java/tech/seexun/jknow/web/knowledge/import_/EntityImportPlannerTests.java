@@ -97,4 +97,43 @@ class EntityImportPlannerTests {
         // 整串都是分隔符：用整串，不让名字为空
         assertEquals("/", EntityImportPlanner.iriName("/"));
     }
+
+    @Test
+    void exported_validity_literals_read_back_to_utc_bucket_starts() {
+        // RdfLiterals.worldTime 的逆：年 / 月 / 日各带自己的精度，时刻是 UTC 的桶起点
+        String[] p = new String[1];
+        assertEquals("2019-01-01T00:00Z", EntityImportPlanner.worldTime(lit("2019", "gYear"), null, p).toString());
+        assertEquals("year", p[0]);
+        assertEquals("2021-06-01T00:00Z", EntityImportPlanner.worldTime(lit("2021-06", "gYearMonth"), null, p).toString());
+        assertEquals("month", p[0]);
+        assertEquals("2019-05-03T00:00Z", EntityImportPlanner.worldTime(lit("2019-05-03", "date"), null, p).toString());
+        assertEquals("day", p[0]);
+        // 钟点：精度由导出另写的一条给；没给就按秒（值本身的分辨率）
+        assertEquals("2019-05-03T10:20:30Z", EntityImportPlanner.worldTime(
+                lit("2019-05-03T10:20:30Z", "dateTime"), "minute", p).toString());
+        assertEquals("minute", p[0]);
+        EntityImportPlanner.worldTime(lit("2019-05-03T10:20:30Z", "dateTime"), null, p);
+        assertEquals("second", p[0]);
+        // 带时区的时刻折成 UTC
+        assertEquals("2019-05-03T02:00Z", EntityImportPlanner.worldTime(
+                lit("2019-05-03T10:00:00+08:00", "dateTime"), "hour", p).toString());
+        // 不是这几种类型、写得不合式的都不读
+        assertNull(EntityImportPlanner.worldTime(lit("2019", null), null, p));
+        assertNull(EntityImportPlanner.worldTime(lit("2019-13", "gYearMonth"), null, p));
+        assertNull(EntityImportPlanner.worldTime(lit("去年", "date"), null, p));
+        assertNull(EntityImportPlanner.worldTime(null, null, p));
+    }
+
+    @Test
+    void exported_instants_read_back_in_utc_and_nothing_else_does() {
+        assertEquals(java.time.OffsetDateTime.of(2024, 3, 1, 10, 0, 0, 0, java.time.ZoneOffset.UTC),
+                EntityImportPlanner.instant(lit("2024-03-01T18:00:00+08:00", "dateTime")));
+        assertEquals(java.time.OffsetDateTime.of(2024, 3, 1, 10, 0, 0, 123_456_000, java.time.ZoneOffset.UTC),
+                EntityImportPlanner.instant(lit("2024-03-01T10:00:00.123456Z", "dateTime")));
+        // 类型不是 xsd:dateTime 的（哪怕是日期）、写得不合式的都不读
+        assertNull(EntityImportPlanner.instant(lit("2024-03-01", "date")));
+        assertNull(EntityImportPlanner.instant(lit("2024-03-01T10:00:00", null)));
+        assertNull(EntityImportPlanner.instant(lit("yesterday", "dateTime")));
+        assertNull(EntityImportPlanner.instant(null));
+    }
 }
