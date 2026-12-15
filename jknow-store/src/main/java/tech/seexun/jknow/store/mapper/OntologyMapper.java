@@ -276,15 +276,6 @@ public interface OntologyMapper {
     /** ontology.rs:1863-1870 open_proposals：还等着人看的提案（新的排前面）。 */
     List<StoredProposalRow> selectOpenProposals(@Param("kbId") UUID kbId);
 
-    /** models.rs:614-622 OntologyImportView 七列（imported_by_name 删号后为 null）。 */
-    record ImportViewRow(UUID id, String filename, String format, long byteSize,
-                         com.fasterxml.jackson.databind.JsonNode summary,
-                         java.time.OffsetDateTime importedAt, String importedByName) {
-    }
-
-    /** ontology.rs:1063-1073 list_imports：一个库的导入历史（近 50 条）。 */
-    List<ImportViewRow> selectOntologyImports(@Param("kbId") UUID kbId);
-
     /** ontology.rs:2053-2062 agent_proposal_report 的四格计数。 */
     record AgentProposalReportRow(long open, long adopted, long adoptedEdited, long rejected) {
     }
@@ -361,13 +352,6 @@ public interface OntologyMapper {
     /** 同上（sub_property_of 一支）。 */
     long linkSubPropertyOfBulk(@Param("kbId") UUID kbId, @Param("src") List<String> src,
                                @Param("dst") List<String> dst);
-
-    /** ontology.rs:1033-1061 record_import：原文已进 blob，这里只记账。 */
-    int insertImport(@Param("id") UUID id, @Param("kbId") UUID kbId,
-                     @Param("sha256") String sha256, @Param("filename") String filename,
-                     @Param("format") String format, @Param("byteSize") long byteSize,
-                     @Param("summary") com.fasterxml.jackson.databind.JsonNode summary,
-                     @Param("actor") UUID actor);
 
     /** ontology.rs:1778-1805 save_agent_proposals：只刷 open 的行（决定的还在）。 */
     int upsertAgentProposal(@Param("id") UUID id, @Param("kbId") UUID kbId,

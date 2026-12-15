@@ -54,8 +54,9 @@ public final class OwlProjector {
     }
 
     /**
-     * 一次解析的结果。{@code unprojected} 是<b>报告</b>不是错误——出现过但我们今天不
-     * 消费的谓词 → 次数，给预览页「暂未投影」那一栏。
+     * 一次解析的结果。{@code unprojected} 是<b>报告</b>不是错误——词表资源身上出现过、
+     * 但我们今天不消费的谓词 → 次数，给预览页「暂未投影」那一栏。只数词表资源（类 /
+     * 属性 / 形状 / 本体声明）身上的：主语是实例的那些是实例数据，由实例那一半按原因报。
      */
     public record OwlProjection(List<OwlClass> classes, List<OwlProperty> properties,
                                 Map<String, Integer> unprojected, int triples,
@@ -145,7 +146,9 @@ public final class OwlProjector {
                 break;
             }
         }
-        if (lower.endsWith(".ttl") || lower.endsWith(".turtle") || lower.endsWith(".n3")) {
+        // N-Triples 是 Turtle 的语法子集，同一个解析器收
+        if (lower.endsWith(".ttl") || lower.endsWith(".turtle") || lower.endsWith(".n3")
+                || lower.endsWith(".nt")) {
             return RdfFormat.TURTLE;
         }
         if (lower.endsWith(".rdf") || lower.endsWith(".owl") || lower.endsWith(".xml")) {
@@ -257,6 +260,9 @@ public final class OwlProjector {
         TreeSet<String> plainProps = new TreeSet<>();
         TreeSet<String> datatypeRoots = new TreeSet<>();
         TreeSet<String> nodeShapes = new TreeSet<>();
+        // 本体文件开头的那条声明（<词表> a owl:Ontology）：它上面的版本号、导入清单
+        // 是词表的公理，不是实例
+        TreeSet<String> ontologies = new TreeSet<>();
         // 属性之间的三条关系（不是类型声明，所以单独收；都是「多写几条只留第一条」）
         Map<String, String> inverseOf = new TreeMap<>();
         Map<String, String> subPropertyOf = new TreeMap<>();
@@ -299,7 +305,17 @@ public final class OwlProjector {
                 datatypeRoots.add(o);
             } else if (o.equals(SH + "NodeShape")) {
                 nodeShapes.add(subj);
+            } else if (o.equals(OWL + "Ontology")) {
+                ontologies.add(subj);
             }
+        }
+
+        // 词表资源：文件里声明成类 / 属性 / 形状 / 数据类型 / 本体的那些
+        Set<String> declared = new TreeSet<>(ontologies);
+        for (TreeSet<String> group : List.of(classes, objProps, dataProps, plainProps, functional,
+                inverseFunctional, transitive, symmetric, asymmetric, irreflexive,
+                datatypeRoots, nodeShapes)) {
+            declared.addAll(group);
         }
 
         // 再收集标签、注释、父类、domain/range
@@ -369,7 +385,7 @@ public final class OwlProjector {
                     ranges.computeIfAbsent(subj, k -> new ArrayList<>()).add(t.objectIri());
                     unionRanged.add(subj);
                 }
-            } else if (!known(p)) {
+            } else if (!known(p) && declared.contains(subj)) {
                 // 报告而不是丢弃：预览页要能说清「这个文件里还有什么我们没消费」
                 unprojected.merge(p, 1, Integer::sum);
             }

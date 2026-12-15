@@ -27,8 +27,9 @@ import tech.seexun.jknow.store.entity.UserRow;
 import tech.seexun.jknow.store.temporal.TemporalMath.OpenValue;
 
 /**
- * 本体扩展读族九端点（M4 任务 6——核销 ontology 剧本 9 挂账步；对照旧仓库
- * ontology_routes.rs / question_routes.rs / rule_routes.rs 的 GET 面，权限/响应/分页逐字）：
+ * 本体扩展读族八端点（M4 任务 6——核销 ontology 剧本 9 挂账步；对照旧仓库
+ * ontology_routes.rs / question_routes.rs / rule_routes.rs 的 GET 面，权限/响应/分页逐字；
+ * 原第九个 OWL 导入历史随 2026-12-15 的 RDF 导入移到 {@code RdfImportController}）：
  * <ol>
  *   <li>GET /kbs/{id}/ontology/uniqueness —— uniqueness_candidates 聚合（#341「声明来晚了」：
  *       谁的哪一端挂着两个以上开放值；Viewer；{@code {"candidates":[…]}}，side→axiom 折
@@ -37,7 +38,6 @@ import tech.seexun.jknow.store.temporal.TemporalMath.OpenValue;
  *       Suggest 路已退役，老库遗留提案摆出来只是一排点不动的按钮；四节空数组起步）；</li>
  *   <li>GET /kbs/{id}/questions —— 能力问题列表（0061：本体由问题验收；新的在前）；</li>
  *   <li>GET /kbs/{id}/questions/report —— 问题命中报告（两个数 + uncovered + 提案采纳率）；</li>
- *   <li>GET /kbs/{id}/ontology/imports —— OWL 导入历史（近 50 条，带导入人显示名）；</li>
  *   <li>GET /kbs/{id}/rules —— 业务规则列表（含条件与「现在推出了多少条」）；</li>
  *   <li>GET /kbs/{id}/rules/{rid}/matches —— 规则命中分页（per 缺省 20 钳 [1,100]）；</li>
  *   <li>GET /kbs/{id}/rules/{rid}/versions —— 规则定义史（0060）。unknown rule 404。</li>
@@ -205,17 +205,6 @@ public class OntologyReadFamilyController {
             pn.putNull("changed_share");
         }
         return out;
-    }
-
-    // ---- GET /api/v1/kbs/{id}/ontology/imports（ontology_routes.rs:661-669） ----
-
-    record ImportsResponse(List<OntologyMapper.ImportViewRow> imports) {
-    }
-
-    @GetMapping("/api/v1/kbs/{kbId}/ontology/imports")
-    public ImportsResponse listImports(@PathVariable UUID kbId, HttpServletRequest request) {
-        rbac.requireKb(user(request), kbId, Role.VIEWER);
-        return new ImportsResponse(ontology.selectOntologyImports(kbId));
     }
 
     // ---- GET /api/v1/kbs/{id}/rules（rule_routes.rs:67-75） ----

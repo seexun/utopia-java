@@ -21,7 +21,6 @@ import org.springframework.stereotype.Component;
 import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.web.knowledge.auth.AuditService;
-import tech.seexun.jknow.web.knowledge.ingest.BlobStore;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.OwlClass;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.OwlProjection;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.OwlProperty;
@@ -52,14 +51,11 @@ public class ImportPlanner {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private final OntologyService ontology;
-    private final BlobStore blob;
     private final JobsService jobs;
     private final AuditService audit;
 
-    public ImportPlanner(OntologyService ontology, BlobStore blob, JobsService jobs,
-                         AuditService audit) {
+    public ImportPlanner(OntologyService ontology, JobsService jobs, AuditService audit) {
         this.ontology = ontology;
-        this.blob = blob;
         this.jobs = jobs;
         this.audit = audit;
     }
@@ -246,8 +242,8 @@ public class ImportPlanner {
         try {
             proj = OwlProjector.project(bytes, format);
         } catch (Exception e) {
-            throw AppException.invalidDetail("bad_ontology_file",
-                    "Could not parse this ontology file",
+            throw AppException.invalidDetail("bad_rdf_file",
+                    "Could not parse this RDF file",
                     e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
 
@@ -442,27 +438,32 @@ public class ImportPlanner {
         };
     }
 
-    /** apply 的产物：导入 id + 执行的计划。 */
-    public record Applied(UUID importId, ImportPlan plan) {
+    /** 一个属性落库之后的形状：对象属性（关系）还是属性，属性的话值是什么类型。 */
+    public record PropertyShape(String key, boolean attribute, String datatype) {
     }
 
     /**
-     * 执行计划（apply）。属性在类之后落库——它们要挂在 domain 上，而 domain 要等类
-     * 先建好并解析 IRI → id（就是下面那个 id_of）。
+     * 文件里的词表落库之后，本体里哪些 IRI 对得上什么（类 IRI → key，属性 IRI → 形状）。
+     * 给实例部分用：同一文件里的实例 triple 引用的类和属性要先落本体再对 IRI。
+     * 被跳过的（key 被占、已被取代）不在里面——落完库也还是没有它们。
+     * {@code classParents} 是文件里声明的父类边（子类 key → 父类 key）：预览时这些类还没进库，
+     * 「取最具体的类型」要靠它判谁是子类。
      */
-    public Applied apply(UUID kbId, UUID actor, String filename, byte[] bytes) {
-        Planned planned = plan(kbId, filename, bytes);
+    public record Vocabulary(Map<String, String> classKeys,
+                             Map<String, PropertyShape> properties,
+                             Map<String, List<String>> classParents) {
+    }
+
+    /**
+     * 执行计划（apply）的本体部分。属性在类之后落库——它们要挂在 domain 上，而 domain 要等类
+     * 先建好并解析 IRI → id（就是下面那个 id_of）。原文进 blob 与记账由调用方
+     * （{@link RdfImportService}）做：一次导入一条记录，本体与实例两部分共用。
+     *
+     * @return 这次本体部分的摘要（各类计数），进导入记录
+     */
+    public ObjectNode applyVocabulary(UUID kbId, UUID actor, Planned planned, byte[] bytes) {
         ImportPlan plan = planned.plan();
         OwlProjection proj = planned.proj();
-
-        // 第一层：原文按内容寻址进 blob。**先存原文再改本体**——投影失败可以重来，
-        // 原文丢了就永远回不去
-        String sha = sha256Hex(bytes);
-        try {
-            blob.put(sha, bytes);
-        } catch (Exception e) {
-            throw AppException.other("could not store the ontology file", e);
-        }
 
         Map<String, OwlClass> byIri = new HashMap<>();
         for (OwlClass c : proj.classes()) {
@@ -731,8 +732,6 @@ public class ImportPlanner {
         plan.unprojected().stream().limit(30).forEach(
                 u -> unprojectedNode.addArray().add((String) u[0]).add((Integer) u[1]));
         summary.put("triples", plan.triples());
-        UUID importId = ontology.recordImport(kbId, sha, filename, planned.format().wireName(),
-                bytes.length, summary, actor);
 
         audit.recordOpt(null, kbId, actor, "ontology.imported", "kb", kbId,
                 summary.toString());
@@ -745,7 +744,62 @@ public class ImportPlanner {
             log.warn("kb={} embed_ontology 没排上（索引自愈，下一个用到检索的人会补）: {}",
                     kbId, e.getMessage());
         }
-        return new Applied(importId, plan);
+        return summary;
+    }
+
+    /**
+     * 文件里的词表落库之后多出来的那部分（{@link Vocabulary}）：类按处置对到 key（认领占位、
+     * 对齐到已有类的都算对上），属性按去向给形状。库里原有的不在这里——实例部分先查库。
+     */
+    public Vocabulary plannedVocabulary(UUID kbId, Planned planned) {
+        List<IdKeyIri> etypes = ontology.entityTypesWithIri(kbId);
+        Map<String, IdKeyIri> eByIri = byIri(etypes);
+        Map<String, IdKeyIri> eByKey = byKey(etypes);
+        Map<String, String> classKeys = new HashMap<>();
+        for (PlannedItem c : planned.plan().classes()) {
+            switch (c.disposition()) {
+                case CREATE -> classKeys.put(c.iri(), c.key());
+                case UPDATE -> classKeys.put(c.iri(), eByIri.containsKey(c.iri())
+                        ? eByIri.get(c.iri()).key() : eByKey.get(c.key()).key());
+                case ALIGNED -> classKeys.put(c.iri(), eByIri.get(c.conflictWith()).key());
+                default -> {
+                    // key 被占 / 不适用：落完库也没有这个 IRI
+                }
+            }
+        }
+        Map<String, PropertyShape> properties = new HashMap<>();
+        for (PlannedItem r : planned.plan().relations()) {
+            if (r.disposition() == Disposition.CREATE || r.disposition() == Disposition.UPDATE) {
+                properties.put(r.iri(), new PropertyShape(r.key(), false, null));
+            }
+        }
+        for (PlannedItem a : planned.plan().attributes()) {
+            if (a.disposition() == Disposition.CREATE || a.disposition() == Disposition.UPDATE) {
+                String datatype = a.attr() == null ? "text" : attrDatatype(a.attr());
+                if (datatype != null) {
+                    properties.put(a.iri(), new PropertyShape(a.key(), true, datatype));
+                }
+            }
+        }
+        // 文件里声明的父类边，按 key 记：子与父都落得了库的才算
+        Map<String, List<String>> classParents = new HashMap<>();
+        for (OwlClass c : planned.proj().classes()) {
+            String child = classKeys.get(c.iri());
+            if (child == null) {
+                continue;
+            }
+            for (String parentIri : c.parents()) {
+                String parent = classKeys.get(parentIri);
+                if (parent == null && eByIri.containsKey(parentIri)) {
+                    parent = eByIri.get(parentIri).key();
+                }
+                if (parent != null) {
+                    classParents.computeIfAbsent(child, k -> new ArrayList<>()).add(parent);
+                }
+            }
+        }
+        return new Vocabulary(Map.copyOf(classKeys), Map.copyOf(properties),
+                Map.copyOf(classParents));
     }
 
     /** domain/range 的 IRI → id：本文件新建/更新的优先，库里已有的算数。 */
@@ -779,8 +833,8 @@ public class ImportPlanner {
         try {
             proj = OwlProjector.project(bytes, format);
         } catch (Exception e) {
-            throw AppException.invalidDetail("bad_ontology_file",
-                    "Could not parse this ontology file",
+            throw AppException.invalidDetail("bad_rdf_file",
+                    "Could not parse this RDF file",
                     e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
         Map<String, UUID> classes = new HashMap<>();

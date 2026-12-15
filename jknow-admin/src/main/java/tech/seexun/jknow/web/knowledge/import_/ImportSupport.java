@@ -20,8 +20,8 @@ import tech.seexun.jknow.web.knowledge.import_.OntologyPacks.Pack;
  * <p><b>一个包失败不回滚已装的</b>：本体是加法，装了一半的库仍然可用，而回滚要撤
  * 已经建好的类——那正是 0008 决定不做导入撤销的理由。失败信息里带上是哪个包。
  *
- * <p>只被建库调用（0062 的前提）：新库没有事实就没有违规可对账，所以这里不像
- * {@link OntologyImportController} 那样做基线 + 判据对账。
+ * <p>只被建库调用：走 {@link RdfImportService#importNow}（同步跑完，不排任务）——库建
+ * 出来本体就该是齐的。新库没有事实，导入前后的违规对账在那里是空转。
  */
 @Component
 public class ImportSupport {
@@ -29,9 +29,11 @@ public class ImportSupport {
     private static final Logger log = LoggerFactory.getLogger(ImportSupport.class);
 
     private final ImportPlanner planner;
+    private final RdfImportService imports;
 
-    public ImportSupport(ImportPlanner planner) {
+    public ImportSupport(ImportPlanner planner, RdfImportService imports) {
         this.planner = planner;
+        this.imports = imports;
     }
 
     /**
@@ -64,7 +66,7 @@ public class ImportSupport {
         }
         for (Pack pack : packs) {
             try {
-                planner.apply(kbId, actor, pack.filename(), OntologyPacks.bytes(pack));
+                imports.importNow(kbId, actor, pack.filename(), OntologyPacks.bytes(pack));
             } catch (Exception e) {
                 throw AppException.other("装本体包 " + pack.id() + " 失败：" + e.getMessage(), e);
             }

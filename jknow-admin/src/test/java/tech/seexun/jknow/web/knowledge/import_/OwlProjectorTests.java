@@ -720,4 +720,27 @@ class OwlProjectorTests {
         assertTrue(person.disjointWith().stream().anyMatch(d -> d.endsWith("Organization")),
                 "foaf:Person 该与 Organization 互斥，实得 " + person.disjointWith());
     }
+
+    /** 合并文件里实例三元组的谓词不进「暂未投影」：那是实例数据，由实例那一半按原因报。 */
+    @Test
+    void instance_triples_are_not_counted_as_unprojected_axioms() {
+        String ttl = """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <http://example.org/v#> .
+
+                <http://example.org/v> a owl:Ontology ; owl:versionInfo "1.0" .
+                ex:Company a owl:Class ; owl:equivalentClass ex:Corporation .
+                ex:employs a owl:ObjectProperty ; rdfs:domain ex:Company ; rdfs:range ex:Company .
+                ex:acme a ex:Company ; ex:employs ex:alice ; ex:ceo ex:alice .
+                """;
+        OwlProjection p = project(ttl);
+        // 词表资源身上的照旧报：类上的、本体声明上的
+        assertEquals(1, p.unprojected().get(OWL + "equivalentClass"));
+        assertEquals(1, p.unprojected().get(OWL + "versionInfo"));
+        // 实例三元组的谓词（文件里声明过的 employs、没声明的 ceo）不在这里
+        assertEquals(2, p.unprojected().size(), p.unprojected().toString());
+        assertFalse(p.unprojected().containsKey("http://example.org/v#employs"));
+        assertFalse(p.unprojected().containsKey("http://example.org/v#ceo"));
+    }
 }

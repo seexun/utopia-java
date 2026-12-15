@@ -43,7 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * V0116 侧栏菜单名统一 3–5 个字（九个页面名只加前后缀、不换词；文库页按钮行 2161/2162
  * 摄取→文库；只改 menu_name，行数零变动）与
  * V0117 普通角色收回系统菜单（role 2 只留知识区间 27 行——代开的知识区账号连「只读」都曾拿到
- * 系统管理 / 监控 / 工具的全部权限位；关联行 111 → 27，只删不增）
+ * 系统管理 / 监控 / 工具的全部权限位；关联行 111 → 27，只删不增）与
+ * V0118 RDF 导入（ontology_imports 改名 rdf_imports 并加状态/进度；entities 加 iri 与 import_id，
+ * facts 加 import_id——表数不变：改名一、加列三）
  * 为本工程新写。
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -51,8 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
-     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 */
-    private static final int MIGRATION_COUNT = 118;
+     *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 */
+    private static final int MIGRATION_COUNT = 119;
 
     /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
      *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——

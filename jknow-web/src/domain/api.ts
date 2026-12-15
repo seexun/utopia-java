@@ -1467,8 +1467,8 @@ export interface PlannedItem {
   conflict_with?: string | null;
 }
 
-/** 预览与落库返回同一个计划：点确认之后发生的事就是刚看过的事 */
-export interface ImportPlan {
+/** 导入里词表那一半的计划：类、关系、属性的去向（预览与落库同一个计划） */
+export interface VocabularyPlan {
   format: string;
   triples: number;
   classes: PlannedItem[];
@@ -1478,6 +1478,32 @@ export interface ImportPlan {
   unprojected: [string, number][];
   classes_without_description: number;
   functional_relations: number;
+}
+
+/** 导入里实例数据那一半的计划：实体按 IRI 认，事实对本体；导不进的按原因报数 */
+export interface EntityImportPlan {
+  entities: number;
+  entities_created: number;
+  entities_updated: number;
+  same_name: number;
+  untyped: number;
+  names_from_iri: number;
+  facts: number;
+  signature_breaks: number;
+  extra_types: number;
+  skipped: Record<string, number>;
+  unknown_classes: [string, number][];
+  unknown_predicates: [string, number][];
+  datatype_mismatches: [string, number][];
+}
+
+/** 一次 RDF 导入的预览：文件里有哪一层就有哪一块 */
+export interface RdfImportPlan {
+  filename: string;
+  format: string;
+  triples: number;
+  ontology?: VocabularyPlan;
+  entities?: EntityImportPlan;
 }
 
 /** 一次导入记下的账。**键与 `owl_import.rs` 写进 `summary` 的一一对应**；
@@ -1505,13 +1531,33 @@ export interface OntologyImportSummary {
   triples?: number;
 }
 
-export interface OntologyImportView {
+/** 落库后实例那一半的账 */
+export interface EntityImportSummary {
+  entities_created: number;
+  entities_updated: number;
+  facts_new: number;
+  facts_existing: number;
+}
+
+/** 一次导入记下的账：词表那一半在顶层，实例那一半在 `entities` 下（全是可选的） */
+export interface RdfImportSummary extends OntologyImportSummary {
+  entities?: EntityImportSummary;
+}
+
+/** queued 排队 / running 导入中 / done 完成 / failed 失败 / cleared 图谱重建清掉了它导进来的数据 */
+export type RdfImportStatus = "queued" | "running" | "done" | "failed" | "cleared";
+
+export interface RdfImportView {
   id: string;
   filename: string;
   format: string;
   byte_size: number;
-  summary: OntologyImportSummary;
-  imported_by_name: string | null;
+  status: RdfImportStatus;
+  progress_done: number;
+  progress_total: number;
+  error?: string;
+  summary: RdfImportSummary;
+  imported_by_name?: string;
   imported_at: string;
 }
 
@@ -2432,28 +2478,36 @@ export const api = {
   questionReport: (kbId: string) =>
     request<QuestionReport>(`/api/v1/kbs/${kbId}/questions/report`),
 
-  /** 上传本体文件只算出计划，一个字节都不写库 */
-  previewOntologyImport: (kbId: string, file: File) => {
+  /** 上传 RDF 文件只算出计划（本体 + 实例两块），一个字节都不写库 */
+  previewRdfImport: (kbId: string, file: File) => {
     const form = new FormData();
     form.append("file", file, file.name);
-    return request<{ filename: string; plan: ImportPlan }>(
-      `/api/v1/kbs/${kbId}/ontology/imports/preview`,
+    return request<RdfImportPlan>(
+      `/api/v1/kbs/${kbId}/imports/preview`,
       { method: "POST", body: form },
     );
   },
-  /** 执行刚看过的那个计划——服务端重新算一遍，两条路径共用同一段代码 */
-  applyOntologyImport: (kbId: string, file: File) => {
+  /** 导入：存原文、建记录、排任务——服务端重新算一遍计划再落库 */
+  applyRdfImport: (kbId: string, file: File) => {
     const form = new FormData();
     form.append("file", file, file.name);
-    return request<{ import_id: string; plan: ImportPlan }>(
-      `/api/v1/kbs/${kbId}/ontology/imports`,
-      { method: "POST", body: form },
-    );
+    return request<{ id: string }>(`/api/v1/kbs/${kbId}/imports`, {
+      method: "POST",
+      body: form,
+    });
   },
-  ontologyImports: (kbId: string) =>
-    request<{ imports: OntologyImportView[] }>(
-      `/api/v1/kbs/${kbId}/ontology/imports`,
-    ),
+  rdfImports: (kbId: string) =>
+    request<{ imports: RdfImportView[] }>(`/api/v1/kbs/${kbId}/imports`),
+  rdfImport: (kbId: string, id: string) =>
+    request<RdfImportView>(`/api/v1/kbs/${kbId}/imports/${id}`),
+  retryRdfImport: (kbId: string, id: string) =>
+    request<{ id: string }>(`/api/v1/kbs/${kbId}/imports/${id}/retry`, {
+      method: "POST",
+      body: "{}",
+    }),
+  /** 库里现在有多少实体、事实是导进来的（重建知识图谱的确认框要写明） */
+  importedCounts: (kbId: string) =>
+    request<{ entities: number; facts: number }>(`/api/v1/kbs/${kbId}/imports/summary`),
 
   sources: (kbId: string) =>
     request<{ sources: SourceView[] }>(`/api/v1/kbs/${kbId}/sources`),

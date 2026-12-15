@@ -103,6 +103,8 @@ public class ExportController {
             // 认知状态同一条纪律（0062）：越库引用、词表以外的存储值、以及 open
             // 违规上解不开的判据，都在发第一个字节之前拦下
             ExportStore.contestIntegrity(conn, id);
+            // 导入进来的实体带着的外部 IRI 原样写回（与导出同一个快照里读）
+            names.entityIris(ExportStore.entityIris(conn, id));
             handed = true;
         } finally {
             if (!handed) {

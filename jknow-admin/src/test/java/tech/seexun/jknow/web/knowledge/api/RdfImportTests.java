@@ -1,0 +1,442 @@
+package tech.seexun.jknow.web.knowledge.api;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import tech.seexun.jknow.common.uuids.Uuids;
+import tech.seexun.jknow.store.GraphWriteService;
+import tech.seexun.jknow.store.mapper.RdfImportsMapper;
+import tech.seexun.jknow.web.knowledge.import_.RdfImportService;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+
+/**
+ * 一次 RDF 导入（本体 + 实例数据同一个文件）：预览两块、先落本体再落实例、按 IRI 认实体、
+ * 导不进的报数不猜、定义域不符照导进审核、同名并存不合并、导出保留原 IRI、重建清掉数据
+ * 并在记录上如实标 cleared、重新导入。真库 + MockMvc 走完整的面。每例一座自拆的库。
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class RdfImportTests extends ApiTestBase {
+
+    private static final String RUN = UUID.randomUUID().toString().substring(0, 8);
+    private static final String OWNER_EMAIL = "t-rdfimport-" + RUN + "@test.local";
+    private static final String VIEWER_EMAIL = "t-rdfimport-v-" + RUN + "@test.local";
+    private static final String VOCAB = "http://example.org/vocab#";
+    private static final String DATA = "http://example.org/data#";
+
+    @Autowired
+    RdfImportService imports;
+    @Autowired
+    GraphWriteService writes;
+    @Autowired
+    RdfImportsMapper importRows;
+
+    private UUID orgId;
+    private UUID ownerId;
+    private UUID viewerId;
+    private UUID wsId;
+    private final List<UUID> kbs = new ArrayList<>();
+
+    @BeforeAll
+    void fixture() {
+        orgId = Uuids.nowV7();
+        jdbc.update("INSERT INTO organizations (id, name) VALUES (?, 'org-t-rdfimport-" + RUN + "')",
+                orgId);
+        ownerId = Uuids.nowV7();
+        jdbc.update("CALL jknow_test_user(?, ?, ?, 'Import Owner')", ownerId, orgId, OWNER_EMAIL);
+        viewerId = Uuids.nowV7();
+        jdbc.update("CALL jknow_test_user(?, ?, ?, 'Import Viewer')", viewerId, orgId, VIEWER_EMAIL);
+        wsId = Uuids.nowV7();
+        jdbc.update("INSERT INTO workspaces (id, org_id, name) VALUES (?, ?, ?)", wsId, orgId,
+                "ws-t-rdfimport-" + RUN);
+        jdbc.update("INSERT INTO memberships (user_id, workspace_id, role) VALUES (?, ?, 'owner')",
+                ownerId, wsId);
+        jdbc.update("INSERT INTO memberships (user_id, workspace_id, role) VALUES (?, ?, 'viewer')",
+                viewerId, wsId);
+    }
+
+    @AfterAll
+    void cleanup() {
+        for (UUID kb : kbs) {
+            jdbc.update("DELETE FROM jobs WHERE payload->>'kb_id' = ?", kb.toString());
+            jdbc.update("DELETE FROM knowledge_bases WHERE id = ?", kb);
+        }
+        jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
+        jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
+        jdbc.update("CALL jknow_test_user_cleanup(?, ?)", OWNER_EMAIL, VIEWER_EMAIL);
+    }
+
+    /** 每例一座自拆的库：例子之间不靠执行顺序。 */
+    private UUID freshKb() {
+        UUID kb = Uuids.nowV7();
+        jdbc.update("INSERT INTO knowledge_bases (id, workspace_id, name) VALUES (?, ?, ?)",
+                kb, wsId, "kb-t-rdfimport-" + RUN);
+        // 写权限只来自本库矩阵（工作区成员身份对开放库只等于只读）
+        jdbc.update("INSERT INTO kb_members (kb_id, user_id, role) VALUES (?, ?, 'admin')",
+                kb, ownerId);
+        kbs.add(kb);
+        return kb;
+    }
+
+    /** 先把「本体 + 实例」那个文件导进去，后面的例子要在它的本体上说话。 */
+    private void withOntology(UUID kb) {
+        imports.importNow(kb, ownerId, "all.ttl", bytes(combinedTtl("星辰智造")));
+    }
+
+    /** 本体（子类、定义域/值域、两种数据类型）+ 实例（多类型、导不进的四样）。 */
+    private static String combinedTtl(String acmeLabel) {
+        return """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+
+                ex:Company a owl:Class ; rdfs:label "公司" .
+                ex:Person a owl:Class ; rdfs:label "人物" .
+                ex:Partner a owl:Class ; rdfs:subClassOf ex:Company .
+                ex:supplies a owl:ObjectProperty ; rdfs:label "供货" ;
+                    rdfs:domain ex:Company ; rdfs:range ex:Company .
+                ex:ceo a owl:ObjectProperty ; rdfs:domain ex:Company ; rdfs:range ex:Person .
+                ex:founded a owl:DatatypeProperty ; rdfs:domain ex:Company ; rdfs:range xsd:gYear .
+                ex:headcount a owl:DatatypeProperty ; rdfs:domain ex:Company ;
+                    rdfs:range xsd:integer .
+
+                d:acme a ex:Partner, ex:Company ; rdfs:label "%s" ;
+                    ex:founded "2019"^^xsd:gYear ; ex:headcount 1200 ; ex:supplies d:bluesea .
+                d:bluesea a ex:Company ; rdfs:label "蓝海能源" ;
+                    ex:founded "2020"^^xsd:gYear ; ex:ceo d:zhang .
+                d:zhang a ex:Person ; rdfs:label "张三" .
+                d:orphan a ex:Startup ; ex:unknownProp "x" ; ex:supplies "not an entity" ;
+                    ex:founded "abc" ; ex:ceo ex:Company .
+                """.formatted(acmeLabel);
+    }
+
+    private static byte[] bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private ApiTestBase.Resp upload(String path, UUID as, String filename, byte[] content)
+            throws Exception {
+        var req = multipart(path)
+                .file(new MockMultipartFile("file", filename, "text/turtle", content))
+                .accept(MediaType.APPLICATION_JSON);
+        if (as != null) {
+            req = req.with(ruoyi(as));
+        }
+        var result = mockMvc.perform(req).andReturn();
+        String raw = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode body = raw.isEmpty() ? null : mapper.readTree(raw);
+        return new ApiTestBase.Resp(result.getResponse().getStatus(), body, raw);
+    }
+
+    private static String base(UUID kb) {
+        return "/api/v1/kbs/" + kb + "/imports";
+    }
+
+    private UUID entityByIri(UUID kb, String iri) {
+        return jdbc.queryForObject("SELECT id FROM entities WHERE kb_id = ? AND iri = ?",
+                UUID.class, kb, iri);
+    }
+
+    private long count(String sql, Object... args) {
+        return jdbc.queryForObject(sql, Long.class, args);
+    }
+
+    @Test
+    void oneFileLandsItsVocabularyThenItsInstances() throws Exception {
+        UUID kbId = freshKb();
+        byte[] file = bytes(combinedTtl("星辰智造"));
+
+        // 预览：两块都在，导不进的按原因报数，文件里声明的类和属性算「已在」
+        ApiTestBase.Resp preview = upload(base(kbId) + "/preview", ownerId, "all.ttl", file);
+        assertEquals(200, preview.status(), preview.raw());
+        JsonNode ontology = preview.body().get("ontology");
+        assertEquals(3, ontology.get("classes").size());
+        assertEquals(2, ontology.get("relations").size());
+        assertEquals(2, ontology.get("attributes").size());
+        JsonNode entities = preview.body().get("entities");
+        assertEquals(4, entities.get("entities").asLong(), entities.toPrettyString());
+        assertEquals(4, entities.get("entities_created").asLong());
+        // 5 条落 + 4 条导不进 = 文件里的 9 条实例事实
+        assertEquals(9, entities.get("facts").asLong());
+        assertEquals(1, entities.get("skipped").get("unknown_predicate").asLong());
+        assertEquals(1, entities.get("skipped").get("object_shape").asLong());
+        assertEquals(1, entities.get("skipped").get("datatype_mismatch").asLong());
+        assertEquals(1, entities.get("skipped").get("vocabulary_object").asLong());
+        assertEquals(1, entities.get("untyped").asLong());
+        assertEquals(VOCAB + "Startup", entities.get("unknown_classes").get(0).get(0).asText());
+        assertEquals(0, entities.get("extra_types").asLong(), "Partner 是 Company 的子类，只留最具体的");
+        assertEquals(0, entities.get("signature_breaks").asLong());
+
+        // 导入：排任务，记录是 queued；任务体在这里直接跑（测试里 worker 是关的）
+        ApiTestBase.Resp apply = upload(base(kbId), ownerId, "all.ttl", file);
+        assertEquals(200, apply.status(), apply.raw());
+        UUID importId = UUID.fromString(apply.body().get("id").asText());
+        ApiTestBase.Resp queued = get(base(kbId) + "/" + importId, viewerId);
+        assertEquals("queued", queued.body().get("status").asText());
+        imports.run(importId);
+
+        var row = imports.get(kbId, importId);
+        assertEquals("done", row.status());
+        assertEquals(row.progressTotal(), row.progressDone());
+        assertEquals(5, row.summary().get("entities").get("facts_new").asLong(),
+                row.summary().toPrettyString());
+        assertEquals(3, row.summary().get("classes_created").asLong());
+
+        // 本体先落：类与属性都带着原 IRI
+        assertEquals(3, count(
+                "SELECT count(*) FROM entity_types WHERE kb_id = ? AND iri IS NOT NULL", kbId));
+        assertEquals(4, count(
+                "SELECT count(*) FROM relation_types WHERE kb_id = ? AND iri IS NOT NULL", kbId));
+
+        // 实体：按 IRI 认、类型取最具体的、人工来源、名字是一条事实、来源是这次导入
+        UUID acme = entityByIri(kbId, DATA + "acme");
+        var acmeRow = jdbc.queryForMap("SELECT type_id, type_source, canonical_name, import_id, "
+                + "specific_type FROM entities WHERE id = ?", acme);
+        UUID partner = jdbc.queryForObject(
+                "SELECT id FROM entity_types WHERE kb_id = ? AND key = 'partner'", UUID.class, kbId);
+        assertEquals(partner, acmeRow.get("type_id"));
+        assertEquals("human", acmeRow.get("type_source"));
+        assertEquals("星辰智造", acmeRow.get("canonical_name"));
+        assertEquals(importId, acmeRow.get("import_id"));
+        assertNull(acmeRow.get("specific_type"));
+        assertEquals(1, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE r.kb_id = ? AND r.key = 'known_as' AND f.subject_id = ? "
+                + "AND f.object_value->>'value' = '星辰智造'", kbId, acme));
+
+        // 类不在本体里的：实体照建、不带类型，文件说的类记成类别词
+        var orphan = jdbc.queryForMap("SELECT type_id, specific_type, canonical_name FROM entities "
+                + "WHERE id = ?", entityByIri(kbId, DATA + "orphan"));
+        assertNull(orphan.get("type_id"));
+        assertEquals("Startup", orphan.get("specific_type"));
+        assertEquals("orphan", orphan.get("canonical_name"), "没写标签的名字取 IRI 局部名");
+
+        // 事实：值的形状、日期的有效期、置信度、来源
+        var founded = jdbc.queryForMap("SELECT f.object_value::text AS v, f.valid_from_precision, "
+                + "f.confidence, f.import_id FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE r.kb_id = ? AND r.key = 'founded' AND f.subject_id = ?", kbId, acme);
+        assertEquals("2019", mapper.readTree((String) founded.get("v")).get("value").asText());
+        assertEquals("year", founded.get("valid_from_precision"));
+        assertEquals(1.0f, founded.get("confidence"));
+        assertEquals(importId, founded.get("import_id"));
+        var headcount = jdbc.queryForMap("SELECT f.object_value::text AS v FROM facts f "
+                + "JOIN relation_types r ON r.id = f.predicate_id WHERE r.kb_id = ? "
+                + "AND r.key = 'headcount' AND f.subject_id = ?", kbId, acme);
+        JsonNode twelveHundred = mapper.readTree((String) headcount.get("v")).get("value");
+        assertTrue(twelveHundred.isIntegralNumber(), "数字落成 JSON 数字");
+        assertEquals(1200, twelveHundred.asLong());
+        assertEquals(1, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE r.kb_id = ? AND r.key = 'supplies' AND f.subject_id = ? AND f.object_id = ?",
+                kbId, acme, entityByIri(kbId, DATA + "bluesea")));
+
+        assertEquals(1, count("SELECT count(*) FROM audit_events WHERE kb_id = ? "
+                + "AND action = 'rdf.imported'", kbId));
+    }
+
+    @Test
+    void reimportingTheSameFileAddsNothingAndARenamedLabelBecomesAnotherName() {
+        UUID kbId = freshKb();
+        byte[] file = bytes(combinedTtl("星辰智造"));
+        imports.importNow(kbId, ownerId, "all.ttl", file);
+        long entities = count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId);
+        long facts = count("SELECT count(*) FROM facts WHERE kb_id = ? AND invalidated_at IS NULL",
+                kbId);
+        UUID acme = entityByIri(kbId, DATA + "acme");
+
+        UUID second = imports.importNow(kbId, ownerId, "all.ttl", file);
+        var summary = imports.get(kbId, second).summary().get("entities");
+        assertEquals(0, summary.get("entities_created").asLong(), summary.toPrettyString());
+        assertEquals(4, summary.get("entities_updated").asLong());
+        assertEquals(0, summary.get("facts_new").asLong());
+        assertEquals(5, summary.get("facts_existing").asLong());
+        assertEquals(entities, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+        assertEquals(facts, count(
+                "SELECT count(*) FROM facts WHERE kb_id = ? AND invalidated_at IS NULL", kbId));
+        assertEquals(acme, entityByIri(kbId, DATA + "acme"), "还是同一个实体");
+
+        // 文件改了名：显示名跟着改，旧名字的名事实留着（名字是事实）
+        imports.importNow(kbId, ownerId, "all.ttl", bytes(combinedTtl("星辰智造集团")));
+        assertEquals("星辰智造集团", jdbc.queryForObject(
+                "SELECT canonical_name FROM entities WHERE id = ?", String.class, acme));
+        assertEquals(2, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE r.kb_id = ? AND r.key = 'known_as' AND f.subject_id = ?", kbId, acme));
+    }
+
+    @Test
+    void aDomainBreakIsImportedAndLandsInReview() {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        String ttl = "@prefix ex: <" + VOCAB + "> .\n@prefix d: <" + DATA + "> .\n"
+                + "d:zhang ex:supplies d:acme .\n";
+        var planned = imports.plan(kbId, "zhang-supplies.ttl", bytes(ttl));
+        assertEquals(1, planned.entityPart().toJson().get("signature_breaks").asLong(),
+                "人物不在「供货」的定义域里");
+        imports.importNow(kbId, ownerId, "zhang-supplies.ttl", bytes(ttl));
+        assertTrue(count("SELECT count(*) FROM axiom_violations v JOIN facts f ON f.id = v.left_fact "
+                + "JOIN entities s ON s.id = f.subject_id WHERE v.kb_id = ? AND v.kind = 'signature' "
+                + "AND s.iri = ?", kbId, DATA + "zhang") >= 1, "进了审核的公理违规");
+    }
+
+    @Test
+    void sameNamesCoexistAndThePreviewSaysSo() {
+        UUID kbId = freshKb();
+        // 库里已经有一个同名的（抽取建的，没有 IRI）
+        jdbc.update("INSERT INTO entities (id, kb_id, canonical_name) VALUES (?, ?, '星辰智造')",
+                Uuids.nowV7(), kbId);
+        var planned = imports.plan(kbId, "all.ttl", bytes(combinedTtl("星辰智造")));
+        assertEquals(1, planned.entityPart().toJson().get("same_name").asLong());
+        imports.importNow(kbId, ownerId, "all.ttl", bytes(combinedTtl("星辰智造")));
+        assertEquals(2, count("SELECT count(*) FROM entities WHERE kb_id = ? "
+                + "AND canonical_name = '星辰智造' AND merged_into IS NULL", kbId));
+    }
+
+    @Test
+    void aRebuildClearsImportedDataTheRecordSaysSoAndRetryBringsItBack() throws Exception {
+        UUID kbId = freshKb();
+        UUID importId = imports.importNow(kbId, ownerId, "all.ttl", bytes(combinedTtl("星辰智造")));
+        var before = get("/api/v1/kbs/" + kbId + "/imports/summary", ownerId);
+        assertEquals(4, before.body().get("entities").asLong(), before.raw());
+
+        // 重建知识图谱做的事：清整个图层，落完的导入记录改记 cleared
+        writes.purgeGraph(kbId);
+        importRows.markCleared(kbId);
+        assertEquals("cleared", imports.get(kbId, importId).status());
+        var after = get("/api/v1/kbs/" + kbId + "/imports/summary", ownerId);
+        assertEquals(0, after.body().get("entities").asLong());
+        assertEquals(0, after.body().get("facts").asLong());
+
+        // 重新导入：用记录里的原文再排一次
+        ApiTestBase.Resp retry = post(base(kbId) + "/" + importId + "/retry", ownerId, null);
+        assertEquals(200, retry.status(), retry.raw());
+        UUID again = UUID.fromString(retry.body().get("id").asText());
+        assertFalse(again.equals(importId), "重新导入是一条新记录");
+        imports.run(again);
+        assertEquals("done", imports.get(kbId, again).status());
+        assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+    }
+
+    @Test
+    void theExportWritesImportedIrisBackVerbatim() throws Exception {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        // 导出是流式响应：MockMvc 里要等异步分发完才有正文
+        var pending = mockMvc.perform(MockMvcRequestBuilders
+                        .get("/api/v1/kbs/" + kbId + "/export?format=turtle").with(ruoyi(ownerId)))
+                .andReturn();
+        assertTrue(pending.getRequest().isAsyncStarted(), "导出走流式响应");
+        pending.getAsyncResult(30_000);
+        var done = mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(pending)).andReturn();
+        assertEquals(200, done.getResponse().getStatus());
+        String ttl = done.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        // Turtle 写出来的是全称还是前缀缩写由序列化器定，这里只认命名空间在、实体的 URN 不在
+        assertTrue(ttl.contains("http://example.org/data#"),
+                ttl.substring(0, Math.min(400, ttl.length())));
+        assertTrue(ttl.contains("acme"), "实体按原 IRI 写出");
+        assertTrue(ttl.contains("http://example.org/vocab#"), "类与属性留着原 IRI");
+        assertFalse(ttl.contains(":entity:"), "没有一个实体被另铸 URN");
+    }
+
+    @Test
+    void nTriplesFilesImportToo() {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        String nt = "<" + DATA + "newco> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <"
+                + VOCAB + "Company> .\n"
+                + "<" + DATA + "newco> <http://www.w3.org/2000/01/rdf-schema#label> \"新公司\" .\n"
+                + "<" + DATA + "newco> <" + VOCAB + "supplies> <" + DATA + "acme> .\n";
+        imports.importNow(kbId, ownerId, "new.nt", bytes(nt));
+        UUID newco = entityByIri(kbId, DATA + "newco");
+        assertNotNull(newco);
+        assertEquals("新公司", jdbc.queryForObject(
+                "SELECT canonical_name FROM entities WHERE id = ?", String.class, newco));
+    }
+
+    @Test
+    void viewersWatchButCannotImportAndViewerSeesHistory() throws Exception {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        assertEquals(403, upload(base(kbId) + "/preview", viewerId, "all.ttl",
+                bytes(combinedTtl("星辰智造"))).status());
+        assertEquals(403, post(base(kbId) + "/" + Uuids.nowV7() + "/retry", viewerId, null).status());
+        ApiTestBase.Resp history = get(base(kbId), viewerId);
+        assertEquals(200, history.status(), history.raw());
+        assertTrue(history.body().get("imports").size() >= 1);
+        JsonNode first = history.body().get("imports").get(0);
+        for (String field : new String[]{"id", "filename", "format", "byte_size", "status",
+                "progress_done", "progress_total", "summary", "imported_at"}) {
+            assertTrue(first.has(field), field);
+        }
+        assertEquals(404, get(base(kbId) + "/" + Uuids.nowV7(), viewerId).status());
+    }
+
+    @Test
+    void anUnreadableFileIsRefusedBeforeAnythingIsQueued() throws Exception {
+        UUID kbId = freshKb();
+        ApiTestBase.Resp bad = upload(base(kbId) + "/preview", ownerId, "broken.ttl",
+                bytes("this is not rdf {{{"));
+        assertEquals(422, bad.status(), bad.raw());
+        assertEquals("bad_rdf_file", bad.body().get("code").asText());
+        assertEquals(422,
+                upload(base(kbId), ownerId, "broken.ttl", bytes("this is not rdf {{{")).status());
+        assertEquals(0, count("SELECT count(*) FROM rdf_imports WHERE kb_id = ?", kbId));
+    }
+
+    @Test
+    void resourcesOnlyTouchedByUnimportableTriplesDoNotBecomeEntities() throws Exception {
+        UUID kbId = freshKb();
+        String ttl = """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+
+                <http://example.org/vocab> a owl:Ontology ; rdfs:label "供货词表" ; owl:versionInfo "1.0" .
+                ex:Company a owl:Class ; rdfs:label "公司" ; owl:equivalentClass ex:Corporation .
+                ex:supplies a owl:ObjectProperty ; rdfs:domain ex:Company ; rdfs:range ex:Company .
+
+                d:acme a ex:Company ; rdfs:label "Acme" ; ex:supplies d:bluesea ;
+                    <http://xmlns.com/foaf/0.1/page> <http://acme.example/> .
+                d:note1 <http://example.org/vocab#relatedTo> d:note2 .
+                d:bluesea rdfs:label "蓝海能源" .
+                """;
+        ApiTestBase.Resp preview = upload(base(kbId) + "/preview", ownerId, "mixed.ttl", bytes(ttl));
+        assertEquals(200, preview.status(), preview.raw());
+
+        JsonNode entities = preview.body().get("entities");
+        // 导不进的三元组只是点到了那些资源：foaf:page 挂的网址、relatedTo 的两头都不是实体；
+        // 本体声明（a owl:Ontology）带着标签也不是
+        assertEquals(2, entities.get("entities").asLong(), entities.toPrettyString());
+        assertEquals(2, entities.get("skipped").get("unknown_predicate").asLong(),
+                entities.toPrettyString());
+
+        // 「暂未投影」只数词表资源身上的：类上的 equivalentClass、本体声明上的 versionInfo；
+        // 实例三元组的谓词（声明过的 supplies、没声明的）不混进来
+        JsonNode unprojected = preview.body().get("ontology").get("unprojected");
+        List<String> reported = new ArrayList<>();
+        unprojected.forEach(u -> reported.add(u.get(0).asText()));
+        assertEquals(List.of("http://www.w3.org/2002/07/owl#equivalentClass",
+                "http://www.w3.org/2002/07/owl#versionInfo"), reported, unprojected.toPrettyString());
+
+        imports.importNow(kbId, ownerId, "mixed.ttl", bytes(ttl));
+        assertEquals(2, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+        assertEquals(0, count("SELECT count(*) FROM entities WHERE kb_id = ? AND iri IN (?, ?, ?, ?)",
+                kbId, "http://acme.example/", DATA + "note1", DATA + "note2",
+                "http://example.org/vocab"));
+    }
+}

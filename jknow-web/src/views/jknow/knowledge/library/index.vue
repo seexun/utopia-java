@@ -20,6 +20,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 import HistoryIcon from "~icons/lucide/history";
 import RefreshCwIcon from "~icons/lucide/refresh-cw";
 import UploadIcon from "~icons/lucide/upload";
+import ImportIcon from "~icons/lucide/import";
 import SettingsIcon from "~icons/lucide/settings";
 /* 来源状态条动作钮图标（对照旧仓 SourceBar 的 BookOpen/KeyRound/Waypoints） */
 import BookOpenIcon from "~icons/lucide/book-open";
@@ -50,6 +51,7 @@ import {
   reExtractSource as reExtractSourceApi
 } from "@/api/knowledge/sources";
 import type { Doc, ExtractionDrop, SourceView } from "@/api/knowledge/types";
+import { importedCounts } from "@/api/knowledge/imports";
 import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { useKbScope } from "@/composables/useKbScope";
@@ -79,6 +81,9 @@ import { SourceModal, SourceTokenModal } from "./source-modal";
 /* 来源设置弹窗（遗留 3 收口）：改名/图标（custom）/摄取配置/日程 + danger zone
    删除——已建来源不再需要走 API 手改。 */
 import { SourceEditModal } from "./source-edit-modal";
+/* RDF 导入对话框：带本体、带实例数据的文件都从这一个口进（知识库级的入口，
+   所以不挂在某个来源下），落库在后台任务里跑，进度与记录都在窗里看 */
+import { RdfImportDialog } from "./rdf-import-panel";
 import { LinkButton } from "@/components/knowledge/kit";
 /* PageHeader（T1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
 import PageHeader from "@/components/PageHeader/index.vue";
@@ -151,6 +156,8 @@ const dropsView = ref<{ file: string; rows: ExtractionDrop[] } | null>(null);
 // 真删（#268 下半）与全库重建：打字级确认
 const purging = ref<Doc | null>(null);
 const rebuilding = ref(false);
+// RDF 导入对话框（带本体、带实例数据的文件都从这一个口进）
+const importing = ref(false);
 
 // 切换文件夹回到第一页、清空过滤、退出历史视图；过滤词变化回到第一页
 watch(selection, () => {
@@ -306,6 +313,17 @@ const rebuild = useMutation({
     invalidate();
   },
   onError: (e: Error) => toast.error(e.message)
+});
+// 重建连导入进来的实体与事实一起清：确认框里报个数。只在打开确认框时取
+const imported = useQuery({
+  queryKey: computed(() => ["imported-counts", kbId.value]),
+  queryFn: () => importedCounts(kbId.value),
+  enabled: rebuilding
+});
+const rebuildHint = computed(() => {
+  const c = imported.data.value;
+  if (!c || (c.entities === 0 && c.facts === 0)) return S.library.rebuildWarning;
+  return `${S.library.rebuildWarning}${S.library.rebuildClearsImports(c.entities, c.facts)}`;
 });
 
 /* ---------- 来源级动作（对照旧仓 Library.tsx 的四个来源 mutation；api 函数
@@ -523,9 +541,14 @@ function rowSourceIcon(row: SourceDoc): Component | null {
         <!-- 页头（reskin-b1 六要素之一）：PageHeader 范式。标题语义原样
              （headerTitle 随所选作用域：all=文库/选中来源=来源名/…）；库名副题
              已撤（左下角库切换器常驻显示，用户走查）；
-             唯一主行动=上传按钮，canUpload 闸原样（canWrite 且手动语义目的地） -->
+             唯一主行动=上传按钮，canUpload 闸原样（canWrite 且手动语义目的地）；
+             「导入」（RDF）是知识库级的写动作，只走 canWrite，不随所选来源变 -->
         <PageHeader :title="headerTitle">
           <template #extra>
+            <el-button v-if="canWrite" @click="importing = true">
+              <ImportIcon width="14" height="14" class="mr-1" />
+              {{ S.library.import }}
+            </el-button>
             <el-button
               v-if="canUpload"
               type="primary"
@@ -1178,7 +1201,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
     <DangerConfirm
       v-if="rebuilding"
       :title="S.library.rebuildTitle"
-      :hint="S.library.rebuildWarning"
+      :hint="rebuildHint"
       :require-text="kbName"
       :confirm-label="S.library.rebuildConfirm"
       :cancel-label="S.library.cancel"
@@ -1206,6 +1229,11 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       :busy="reExtractSource.isPending.value"
       @confirm="reExtractSource.mutate(selectedSource.id)"
       @cancel="reExtracting = false"
+    />
+    <RdfImportDialog
+      v-model:open="importing"
+      :kb-id="kbId"
+      @changed="invalidate()"
     />
 
     <!-- 新建来源（W3 补迁）：建成 api/statements 直接转令牌窗（0014 的一次性显形） -->

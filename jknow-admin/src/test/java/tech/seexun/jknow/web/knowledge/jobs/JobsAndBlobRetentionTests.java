@@ -26,7 +26,7 @@ import tech.seexun.jknow.web.knowledge.ingest.BlobStore;
  * 任务表只增不删的收口（M18）与文件内容回收（13）：随真删文档 / 删来源 / 删库级联清
  * 任务行（payload 只有文本引用，外键级联够不着）；保留期清扫 done 1 天 / failed 7 天
  * （queued 永不清，机制照 AlertRetentionSweep）；BlobGc 按三张引用表（documents 未 purge、
- * document_versions、ontology_imports）判回收，只收「无引用且 mtime 早于 24h」的文件
+ * document_versions、rdf_imports）判回收，只收「无引用且 mtime 早于 24h」的文件
  * ——墓碑文档的行仍算引用（还能恢复），刚落盘还没提交文档行的上传不动。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -209,14 +209,14 @@ class JobsAndBlobRetentionTests extends ApiTestBase {
                 + "VALUES (?, ?, ?, ?, 1, 'ready')", doc, kbId, "jbr-gc.txt", shaDoc);
         jdbc.update("INSERT INTO document_versions (id, document_id, version, sha256) "
                 + "VALUES (?, ?, 1, ?)", Uuids.nowV7(), doc, shaVersion);
-        jdbc.update("INSERT INTO ontology_imports (id, kb_id, sha256, filename, format, byte_size) "
+        jdbc.update("INSERT INTO rdf_imports (id, kb_id, sha256, filename, format, byte_size) "
                 + "VALUES (?, ?, ?, 'onto.ttl', 'turtle', 1)", Uuids.nowV7(), kbId, shaOnto);
         try {
             BlobGc gc = new BlobGc(store, writes, true);
             assertEquals(1, gc.sweepOnce(), "只收无引用且过宽限的那一份");
             assertTrue(store.exists(shaDoc), "documents 行（墓碑也一样）算引用");
             assertTrue(store.exists(shaVersion), "document_versions 行算引用");
-            assertTrue(store.exists(shaOnto), "ontology_imports 行算引用");
+            assertTrue(store.exists(shaOnto), "rdf_imports 行算引用");
             assertTrue(store.exists(shaFresh), "刚落盘的无引用文件在宽限期内不动");
             assertFalse(store.exists(shaOrphan), "无引用且过宽限的收走");
 
@@ -227,7 +227,7 @@ class JobsAndBlobRetentionTests extends ApiTestBase {
             assertFalse(store.exists(shaDoc), "purge 过的文档行不再算引用");
         } finally {
             jdbc.update("DELETE FROM document_versions WHERE document_id = ?", doc);
-            jdbc.update("DELETE FROM ontology_imports WHERE sha256 = ?", shaOnto);
+            jdbc.update("DELETE FROM rdf_imports WHERE sha256 = ?", shaOnto);
             jdbc.update("DELETE FROM documents WHERE id = ?", doc);
         }
     }

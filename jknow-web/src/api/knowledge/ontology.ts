@@ -8,8 +8,6 @@ import type {
   UniquenessCandidate,
   CompetencyQuestion,
   QuestionReport,
-  ImportPlan,
-  OntologyImportView,
   TypeSuggestion,
   ResolutionOutcome,
   RuleInput,
@@ -201,40 +199,6 @@ export const proposeQuestions = (kbId: string) =>
 /** 两个数（0061 决定 5） */
 export const questionReport = (kbId: string) =>
   http.request<QuestionReport>(`/v1/kbs/${kbId}/questions/report`);
-
-/** 上传本体文件只算出计划，一个字节都不写库 */
-export const previewOntologyImport = (kbId: string, file: File) => {
-  const form = new FormData();
-  form.append("file", file, file.name);
-  return http.request<{ filename: string; plan: ImportPlan }>(
-    `/v1/kbs/${kbId}/ontology/imports/preview`,
-    {
-      method: "post",
-      data: form,
-      // OWL 文件上传解析不限时（同 client.ts 取舍注释）
-      timeout: 0
-    }
-  );
-};
-
-/** 执行刚看过的那个计划——服务端重新算一遍，两条路径共用同一段代码 */
-export const applyOntologyImport = (kbId: string, file: File) => {
-  const form = new FormData();
-  form.append("file", file, file.name);
-  return http.request<{ import_id: string; plan: ImportPlan }>(
-    `/v1/kbs/${kbId}/ontology/imports`,
-    {
-      method: "post",
-      data: form,
-      timeout: 0
-    }
-  );
-};
-
-export const ontologyImports = (kbId: string) =>
-  http.request<{ imports: OntologyImportView[] }>(
-    `/v1/kbs/${kbId}/ontology/imports`
-  );
 
 /* ---- 类型归一（0009 后续）：粗类 → 细类，只算不写 / 落库 / 撤销 ---- */
 

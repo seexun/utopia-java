@@ -21,7 +21,6 @@ import tech.seexun.jknow.web.knowledge.export.ExportFormat;
 import tech.seexun.jknow.web.knowledge.export.Names;
 import tech.seexun.jknow.web.knowledge.export.RdfEmitter;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner;
-import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Applied;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Disposition;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Planned;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.PlannedItem;
@@ -40,6 +39,8 @@ class OwlImportDbTests extends StoreTestBase {
 
     @Autowired
     ImportPlanner importer;
+    @Autowired
+    tech.seexun.jknow.web.knowledge.import_.RdfImportService rdfImports;
     @Autowired
     OntologyService ontology;
     @Autowired
@@ -116,8 +117,7 @@ class OwlImportDbTests extends StoreTestBase {
         assertEquals("turtle", planned.plan().format());
         assertEquals(3, planned.plan().classes().size());
         // 批量序的承诺：新建的类/关系/属性各就各位（apply 后逐项核对）
-        Applied first = importer.apply(kb, actor, "hr.ttl", ttl());
-        assertEquals(first.plan().classes(), planned.plan().classes());
+        rdfImports.importNow(kb, actor, "hr.ttl", ttl());
 
         var eTypes = ontology.entityTypesWithIri(kb);
         assertEquals(3, eTypes.size());
@@ -127,9 +127,9 @@ class OwlImportDbTests extends StoreTestBase {
         // blob 先存（内容寻址），原文拿得回来
         byte[] stored = blobs.get(ImportPlanner.sha256Hex(ttl()));
         assertEquals(TTL, new String(stored, StandardCharsets.UTF_8));
-        // 记账：ontology_imports 一行 + 审计 + embed_ontology 已排队
+        // 记账：rdf_imports 一行 + 审计 + embed_ontology 已排队
         assertEquals(1, jdbc.queryForObject(
-                "SELECT count(*) FROM ontology_imports WHERE kb_id = ?", Long.class, kb));
+                "SELECT count(*) FROM rdf_imports WHERE kb_id = ?", Long.class, kb));
         assertEquals(1, jdbc.queryForObject(
                 "SELECT count(*) FROM audit_events WHERE kb_id = ? AND action = 'ontology.imported'",
                 Long.class, kb));
@@ -192,7 +192,7 @@ class OwlImportDbTests extends StoreTestBase {
                 .allMatch(r -> r.disposition() == Disposition.UPDATE));
         assertTrue(second.plan().attributes().stream()
                 .allMatch(a -> a.disposition() == Disposition.UPDATE));
-        importer.apply(kb, actor, "hr.ttl", ttl());
+        rdfImports.importNow(kb, actor, "hr.ttl", ttl());
         assertEquals(3, ontology.entityTypesWithIri(kb).size(), "重导入不新建");
         assertEquals(3, ontology.relationTypesWithIri(kb).size());
         } finally {
@@ -222,7 +222,7 @@ class OwlImportDbTests extends StoreTestBase {
         PlannedItem person = planned.plan().classes().stream()
                 .filter(c -> c.key().equals("person")).findFirst().orElseThrow();
         assertEquals(Disposition.UPDATE, person.disposition(), "无 IRI 的同名本地类被认领");
-        importer.apply(kb, actor, "schema-mini.ttl", ttl.getBytes(StandardCharsets.UTF_8));
+        rdfImports.importNow(kb, actor, "schema-mini.ttl", ttl.getBytes(StandardCharsets.UTF_8));
         assertEquals("https://schema.org/Person",
                 jdbc.queryForObject("SELECT iri FROM entity_types WHERE id = ?", String.class,
                         grown));
@@ -256,7 +256,7 @@ class OwlImportDbTests extends StoreTestBase {
                     rdfs:range org:Organization .
                 org:Organization a owl:Class ; rdfs:label "Organization" .
                 """.getBytes(StandardCharsets.UTF_8);
-        importer.apply(kb, actor, "w3c-org-mini.ttl", first);
+        rdfImports.importNow(kb, actor, "w3c-org-mini.ttl", first);
         var headOf = ontology.relationTypesWithIri(kb).stream()
                 .filter(t -> t.key().equals("head_of")).findFirst().orElseThrow();
         assertEquals(0, jdbc.queryForObject(
@@ -269,7 +269,7 @@ class OwlImportDbTests extends StoreTestBase {
                 @prefix foaf: <http://xmlns.com/foaf/0.1/> .
                 foaf:Agent a owl:Class ; rdfs:label "Agent" .
                 """.getBytes(StandardCharsets.UTF_8);
-        importer.apply(kb, actor, "foaf-mini.ttl", second);
+        rdfImports.importNow(kb, actor, "foaf-mini.ttl", second);
         // relink 第一遍装的包：head_of 的 domain 现在连得上
         int[] linked = importer.relinkDomainsRanges(kb, "w3c-org-mini.ttl", first);
         assertEquals(1, linked[0]);
@@ -350,14 +350,14 @@ class OwlImportDbTests extends StoreTestBase {
         long classesBefore = jdbc.queryForObject(
                 "SELECT count(*) FROM entity_types WHERE kb_id = ?", Long.class, kb);
         long importsBefore = jdbc.queryForObject(
-                "SELECT count(*) FROM ontology_imports WHERE kb_id = ?", Long.class, kb);
+                "SELECT count(*) FROM rdf_imports WHERE kb_id = ?", Long.class, kb);
         Planned planned = importer.plan(kb, "preview.ttl", ttl.getBytes(StandardCharsets.UTF_8));
         assertEquals(1, planned.plan().classes().size());
         assertEquals(Disposition.CREATE, planned.plan().classes().get(0).disposition());
         assertEquals(classesBefore, jdbc.queryForObject(
                 "SELECT count(*) FROM entity_types WHERE kb_id = ?", Long.class, kb));
         assertEquals(importsBefore, jdbc.queryForObject(
-                "SELECT count(*) FROM ontology_imports WHERE kb_id = ?", Long.class, kb));
+                "SELECT count(*) FROM rdf_imports WHERE kb_id = ?", Long.class, kb));
         assertFalse(blobs.exists(ImportPlanner.sha256Hex(ttl.getBytes(StandardCharsets.UTF_8))),
                 "plan 不写 blob");
         } finally {
@@ -406,7 +406,7 @@ class OwlImportDbTests extends StoreTestBase {
             }
 
             // 落库：类的数目不变，每个类记下导出时铸的那个 IRI
-            importer.apply(kb, actor, "kb.ttl", exported);
+            rdfImports.importNow(kb, actor, "kb.ttl", exported);
             var after = ontology.entityTypesWithIri(kb);
             assertEquals(2, after.size(), "一个重复的类都不多");
             for (var t : after) {

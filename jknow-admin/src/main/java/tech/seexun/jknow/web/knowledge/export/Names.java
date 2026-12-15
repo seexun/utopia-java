@@ -1,5 +1,6 @@
 package tech.seexun.jknow.web.knowledge.export;
 
+import java.util.Map;
 import java.util.UUID;
 import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.store.ExportStore.ExportClass;
@@ -58,8 +59,21 @@ public final class Names {
         return prefix + kind + sep + id;
     }
 
+    /**
+     * 导入进来的实体带着的外部 IRI：id → IRI。<b>导出原样写回</b>——文件里的
+     * {@code http://example.org/data#Acme} 进来再出去还是它，另铸一个 URN 等于把它的
+     * 对外身份丢了（类与属性同理，见 {@link #cls}）。IRI 非法的回落铸 URN。
+     */
+    private Map<UUID, String> entityIris = Map.of();
+
+    public Names entityIris(Map<UUID, String> iris) {
+        this.entityIris = Map.copyOf(iris);
+        return this;
+    }
+
     public String entity(UUID id) {
-        return mint("entity", id.toString());
+        String stored = entityIris.get(id);
+        return stored != null && iriValid(stored) ? stored : mint("entity", id.toString());
     }
 
     public String fact(UUID id) {

@@ -61,7 +61,11 @@ export const en = {
     upload_needs_folder: "Files can only be uploaded into a folder source.",
     empty_file: "That file is empty.",
     file_too_large: "That file is too large — the limit is 8 MB.",
-    bad_ontology_file: "That is not a readable OWL or RDFS file.",
+    // RDF 导入的三条：文件上限与文档上传不同，解析不了的是 RDF 不只是 OWL
+    rdf_file_too_large: "That RDF file is too large — the limit is 32 MB.",
+    bad_rdf_file: "That is not a readable RDF file.",
+    too_many_triples: "That file has more than 500,000 triples.",
+    file_missing: "The imported file is no longer in the file store.",
     bad_name: "Name must be 1-64 characters.",
     default_kb_open:
       "The default knowledge base stays open to everyone — create a separate one for private work.",
@@ -655,7 +659,88 @@ export const en = {
     cleanupTitle: "Delete missing documents",
     cleanupConfirm: "Delete them",
     deleteSourceTitle: "Delete this source",
-    dangerZone: "Danger zone"
+    dangerZone: "Danger zone",
+    import: "Import",
+    rebuildClearsImports: (entities: number, facts: number) =>
+      `This includes ${entities} entities and ${facts} facts brought in by RDF imports; the import records stay and can be imported again.`
+  },
+  /* ---- RDF import (knowledge-base level: one file may carry both the ontology and instance data) ---- */
+  rdfImport: {
+    title: "Import",
+    tabImport: "Import",
+    tabHistory: "Import records",
+    pick: "Choose file",
+    change: "Choose another",
+    reading: "Reading…",
+    apply: "Import",
+    cancel: "Cancel",
+    parsed: (fmt: string, triples: number) =>
+      `${fmt === "rdfxml" ? "RDF/XML" : "Turtle"} · ${triples.toLocaleString()} triples`,
+    nothing: "Nothing to import.",
+    ontology: "Ontology",
+    entities: "Instance data",
+    classes: "Classes",
+    relations: "Relations",
+    attributes: "Attributes",
+    disp: {
+      create: "created",
+      update: "updated",
+      aligned: "aligned",
+      superseded: "superseded",
+      key_taken: "key taken"
+    },
+    entityCount: "Entities",
+    factCount: "Facts",
+    createdN: (n: number) => `${n} new`,
+    updatedN: (n: number) => `${n} updated`,
+    newN: (n: number) => `${n} new`,
+    existingN: (n: number) => `${n} already there`,
+    sameNameN: (n: number) => `${n} same name`,
+    untypedN: (n: number) => `${n} untyped`,
+    skippedN: (n: number) => `${n} not imported`,
+    warnUnknownClass: (n: number) =>
+      `${n} ${n === 1 ? "entity carries a" : "entities carry a"} class not in the ontology`,
+    warnSignature: (n: number) =>
+      `${n} ${n === 1 ? "fact falls" : "facts fall"} outside the declared domain or range`,
+    warnSameName: (n: number) =>
+      `${n} ${n === 1 ? "entity shares" : "entities share"} a name with an existing entity`,
+    unknownClasses: "Classes not in the ontology",
+    unknownPredicates: "Predicates not in the ontology",
+    datatypeMismatches: "Literals of the wrong datatype",
+    reasons: {
+      unknown_predicate: "predicate not in the ontology",
+      object_shape: "object of the wrong shape",
+      datatype_mismatch: "literal of the wrong datatype",
+      vocabulary_object: "object is a vocabulary term",
+      blank_node: "blank node",
+      reified_statement: "reified statement"
+    },
+    unprojected: "Not projected yet",
+    takenBy: (iri: string | null) =>
+      iri
+        ? `taken by ${iri}`
+        : "taken by an entry defined in this knowledge base",
+    progress: (done: number, total: number) => `${done} / ${total}`,
+    status: {
+      queued: "Queued",
+      running: "Importing",
+      done: "Done",
+      failed: "Failed",
+      cleared: "Cleared"
+    },
+    done: (classesCreated: number, classesUpdated: number, entities: number, facts: number) =>
+      `Imported — ${classesCreated} classes created, ${classesUpdated} updated, ${entities} entities, ${facts} facts`,
+    retry: "Import again",
+    colFile: "File",
+    colStatus: "Status",
+    colVocabulary: "Classes / relations / attributes",
+    colEntities: "Entities / facts",
+    colWhen: "Imported",
+    detail: "Detail",
+    noHistory: "No imports yet.",
+    by: (who: string, when: string) => `${who} · ${when}`,
+    size: (bytes: number) =>
+      bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(0)} KB`
   },
   search: {
     placeholder: "Search the knowledge base… (keyword + semantic)",
@@ -1146,25 +1231,6 @@ export const en = {
     save: "Save",
     delete: "Delete",
     deleteBlocked: "In use — cannot delete",
-    /* ---- OWL / RDFS 导入 ---- */
-    importShort: "Import",
-    importTitle: "Import an ontology",
-    importPick: "Choose file",
-    importChange: "Choose another",
-    importReading: "Reading…",
-    importApplying: "Importing…",
-    importApply: "Import",
-    importCancel: "Cancel",
-    importParsed: (fmt: string, triples: number) =>
-      `${fmt === "rdfxml" ? "RDF/XML" : "Turtle"} · ${triples.toLocaleString()} triples`,
-    importNothing:
-      "Nothing to import — no classes or properties found in this file.",
-    importClasses: "Classes",
-    importRelations: "Relations",
-    importAttributes: "Attributes",
-    /* 属性还落不了库：它们要 domain，而 domain 要等类先建好并解析 IRI */
-    importAttributesLater:
-      "Parsed, but not created yet — attributes need a class to hang from, which lands in the next step.",
     /* 预览必须警告的第一件事：functional 会让时序引擎自动关掉旧事实。
        part_of 那次一个错误的唯一性声明造了 59 条假冲突 */
     warnFunctional: (n: number) =>
@@ -1175,28 +1241,6 @@ export const en = {
     /* key 撞了：报告不解决。自动加后缀会让下次重导入认不出自己上次建的是哪个 */
     warnKeyTaken: (n: number) =>
       `${n} ${n === 1 ? "key is" : "keys are"} already taken`,
-    /* 占位者没有 IRI = 这库里手工建的或内置的，那句话比一个空 IRI 有用 */
-    importTakenBy: (iri: string | null) =>
-      iri
-        ? `taken by ${iri}`
-        : "taken by an entry defined in this knowledge base",
-    /* 出现过但今天不投影的公理，按名字与次数列出——"暂未投影"不是"已跳过" */
-    importUnprojected: "Not projected yet",
-    importDone: (created: number, updated: number) =>
-      `Imported — ${created} classes created, ${updated} updated.`,
-    importHistory: "Previous imports",
-    importColFile: "File",
-    importColFormat: "Format",
-    importColSize: "Size",
-    importColTriples: "Triples",
-    importColWhen: "Imported",
-    importDetail: "Detail",
-    importCreatedN: (n: number) => `${n} new`,
-    importUpdatedN: (n: number) => `${n} updated`,
-    importNoHistory: "No imports yet.",
-    importBy: (who: string, when: string) => `${who} · ${when}`,
-    importSize: (bytes: number) =>
-      bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(0)} KB`,
     misses: "Not in the ontology yet",
     /* ---- 一端挂着两个以上开放值的谓词（#341） ----
        文案克制：状态一句话，后果一句话，动作在按钮上。这一档的读者要判断的是

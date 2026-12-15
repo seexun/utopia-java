@@ -7,6 +7,7 @@ import tech.seexun.jknow.web.knowledge.extraction.AlignPhrasesJob;
 import tech.seexun.jknow.web.knowledge.extraction.ExtractionJob;
 import tech.seexun.jknow.web.knowledge.extraction.MemoryIngestJob;
 import tech.seexun.jknow.web.knowledge.extraction.ResolveTimeJob;
+import tech.seexun.jknow.web.knowledge.import_.RdfImportService;
 import tech.seexun.jknow.web.knowledge.pipeline.ProcessDocumentJob;
 import tech.seexun.jknow.web.knowledge.pipeline.SyncSourceJob;
 import tech.seexun.jknow.store.entity.Job;
@@ -49,7 +50,7 @@ public class JobDispatcher {
                          AdjudicateEntitiesJob adjudicateEntities, GovernJob govern,
                          ErrataReviewJob errataReview, ProposeOntologyJob proposeOntology,
                          ProposeQuestionsJob proposeQuestions, ResolveTypesJob resolveTypes,
-                         ExploreMappingsJob exploreMappings) {
+                         ExploreMappingsJob exploreMappings, RdfImportJob rdfImport) {
         // 真实现（main.rs:394-397 + pipeline.rs/ingest_sources.rs；materialize_inferences=main.rs:417-448）
         register("noop", job -> log.info("noop 任务执行成功 id={}", job.id()));
         register("process_document", processDocument::handle);
@@ -121,6 +122,8 @@ public class JobDispatcher {
         // 返回 0；既有非 rejected 去重；needs 只收本体里真有的键；origin=agent
         // status=proposed。本体代理发现库里一条问题都没有时也走这里开场
         register("propose_questions", proposeQuestions::handle);
+        // RDF 导入（本体 + 实例数据，按导入记录跑；先落本体再落实例）
+        register(RdfImportService.JOB_KIND, rdfImport::handle);
     }
 
     /** 注册/替换一个 kind 的处理器（后续里程碑以真实现替换占位）。 */

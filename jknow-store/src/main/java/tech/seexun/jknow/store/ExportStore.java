@@ -537,6 +537,23 @@ public final class ExportStore {
         return relations;
     }
 
+    /** 带 IRI 的实体（RDF 导入进来的）：id → IRI，导出原样写回。 */
+    public static Map<UUID, String> entityIris(Connection conn, UUID kbId) {
+        Map<UUID, String> out = new LinkedHashMap<>();
+        String sql = "SELECT id, iri FROM entities WHERE kb_id = ? AND iri IS NOT NULL";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setObject(1, kbId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.put(getUuid(rs, "id"), rs.getString("iri"));
+                }
+            }
+        } catch (SQLException e) {
+            throw AppException.db("export entity iris: " + e.getMessage(), e);
+        }
+        return out;
+    }
+
     /** ③ entities_page（export.rs:391-418）：合并掉的实体不导出；entity.type 越库拒导。 */
     public static List<ExportEntity> entitiesPage(Connection conn, UUID kbId, UUID after) {
         List<ExportEntity> page = new ArrayList<>();

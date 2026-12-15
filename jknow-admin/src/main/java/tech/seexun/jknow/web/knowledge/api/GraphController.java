@@ -58,6 +58,7 @@ public class GraphController {
     private final GraphWriteService writes;
     private final NamesService names;
     private final ResolutionService resolution;
+    private final tech.seexun.jknow.store.mapper.RdfImportsMapper rdfImports;
     private final DocumentsWriteService documents;
     private final AppEventBus events;
     private final AuditService audit;
@@ -65,7 +66,8 @@ public class GraphController {
     public GraphController(KbAccess rbac, GraphService graph, ReasoningService reasoning,
                            GraphWriteService writes, DocumentsWriteService documents,
                            AppEventBus events, AuditService audit, NamesService names,
-                           ResolutionService resolution) {
+                           ResolutionService resolution,
+                           tech.seexun.jknow.store.mapper.RdfImportsMapper rdfImports) {
         this.rbac = rbac;
         this.graph = graph;
         this.reasoning = reasoning;
@@ -75,6 +77,7 @@ public class GraphController {
         this.audit = audit;
         this.names = names;
         this.resolution = resolution;
+        this.rdfImports = rdfImports;
     }
 
     /**
@@ -190,6 +193,9 @@ public class GraphController {
         UserRow user = (UserRow) request.getAttribute(SessionFilter.USER_ATTR);
         rbac.requireKb(user, id, Role.ADMIN);
         long[] removed = writes.purgeGraph(id);
+        // RDF 导入进来的实体与事实一并清掉（重建放弃的是整个图层）：落完的导入记录改记
+        // cleared，原文留着——记录上一键重新导入
+        int importsCleared = rdfImports.markCleared(id);
         List<UUID> ids = documents.queueExtraction(id, null);
         for (UUID docId : ids) {
             events.emitDocument(id, docId);
@@ -198,9 +204,10 @@ public class GraphController {
         audit.record((ClientContext) request.getAttribute(SessionFilter.CLIENT_ATTR), id,
                 user.id(), "graph.rebuild", "kb", id,
                 "{\"entities_removed\": " + removed[0] + ", \"facts_removed\": " + removed[1]
+                        + ", \"imports_cleared\": " + importsCleared
                         + ", \"documents\": " + ids.size() + "}");
         return java.util.Map.of("entities_removed", removed[0], "facts_removed", removed[1],
-                "queued", ids.size());
+                "imports_cleared", importsCleared, "queued", ids.size());
     }
 
     // ---- 响应形状（json! 对齐；键序经规范器排序，字段集一致即可） ----

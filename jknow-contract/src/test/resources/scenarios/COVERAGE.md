@@ -134,11 +134,11 @@ happy deferred 15 行（现状/错误形状已录，逐行指向 §4 的 D 项�
 | sources-ingest | sources-ingest.yaml | 31 | 三类来源 + api 推送三分支 + 陈述契约 + ingest + sync/runs/轮换/清理 |
 | graph | graph.yaml | 28 | 视图族 + 实体端点族 + 证明链 + 重建 + viewer 403/404 |
 | search | search.yaml | 9 | 检索 4 分支 |
-| ontology | ontology.yaml | 45 | 本体 CRUD + 类型消解 + 提案 + OWL 导入 + 问题 + 规则全周期 |
+| ontology | ontology.yaml | 43 | 本体 CRUD + 类型消解 + 提案 + RDF 导入 + 问题 + 规则全周期 |
 | review | review.yaml | 41 | 12 队列×分页/筛 + 汇总/历史/批量 + 逐项裁决 404/422 + 一致性/推理 |
 | mappings | mappings.yaml | 18 | 口径列表/相关/预览 422 + 库内数据源面 |
 | chat-misc | chat-misc.yaml | 20 | SSE 401 段 + chat 422 + 会话形状 + MCP×3 + noop |
-| **合计** | **14** | **331** | ≥300 达标（12 个新域剧本 327 步） |
+| **合计** | **14** | **329** | ≥300 达标（12 个新域剧本 327 步；2026-12-15 ontology 减 2——/ontology/imports 读族随 jknow 路由退役） |
 
 ## 3. 矩阵 62 行之外一并覆盖的端点（bonus）
 
@@ -147,7 +147,7 @@ me/tokens（list/issue/revoke）、admin/deployment（get/put 403）、admin/dat
 kbs/{id}/documents（list+multipart upload）、documents/retry-failed、extraction-drops、documents/{id}（detail/delete）、
 extractions、reprocess、sources CRUD（folder/api/statements）+ sync/runs/re-extract/token/rotate-token/missing-cleanup、
 sources/{sid}/statements、ontology entity-types（create/patch/delete/entities）、relation-types（create/patch/delete/reconcile）、
-uniqueness、type-resolution（preview/apply/approve/undo）、proposals（stored/decide/adopt）、ontology/imports（list/preview/apply）、
+uniqueness、type-resolution（preview/apply/approve/undo）、proposals（stored/decide/adopt）、imports（RDF 导入 preview/apply——Java 独有；原 ontology/imports 读族 2026-12-15 随路由退役，见 WAIVERS）、
 questions CRUD+propose、rules CRUD（create/patch/matches/versions/delete）、review 逐项端点
 （pending/agent/alignment phrases|kind-words|rules/errata/mappings/violations/defects）、consistency/check、inference/run、
 facts confirm/reject/close、merges revert、conflicts resolve、entities merge/history/patch、facts evidence、

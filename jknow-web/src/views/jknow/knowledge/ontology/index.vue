@@ -50,7 +50,6 @@ import {
   AttributeDialog,
   ConnectDialog
 } from "./dialogs";
-import { ImportPanel } from "./import-panel";
 import {
   URow,
   RailItem,
@@ -74,7 +73,6 @@ type Sel =
   | { kind: "regressions" }
   | { kind: "uniqueness" }
   | { kind: "rules"; focusId?: string }
-  | { kind: "import" }
   | { kind: "refine" }
   | { kind: "schema" }
   | null;
@@ -100,7 +98,8 @@ const kbStore = useKbContextHook();
 const queryClient = useQueryClient();
 // KbScope 对等物（每个 kb 页面 setup 调一次）
 const scope = useKbScope();
-// 权限闸（W2）：改本体是写动作——editor+ 才给新建/编辑/连接/导入入口
+// 权限闸（W2）：改本体是写动作——editor+ 才给新建/编辑/连接入口。
+// RDF 导入（带本体、带实例数据的文件都走它）在知识文库页，不在这一页
 const { canManage: canEdit } = useKbRole();
 const kbId = computed(
   () => (route.params as { kbId?: string } | undefined)?.kbId ?? ""
@@ -123,10 +122,9 @@ function switchView(v: "table" | "diagram") {
   }
   if (!onPanel(sel.value)) sel.value = { kind: "schema" };
 }
-/** Import / Rules / Refine / Overlaps / Unmatched 那几页把主区整个接管了 */
+/** Rules / Refine / Overlaps / Unmatched 那几页把主区整个接管了 */
 const inWorkflow = computed(
   () =>
-    sel.value?.kind === "import" ||
     sel.value?.kind === "refine" ||
     sel.value?.kind === "uniqueness" ||
     sel.value?.kind === "rules" ||
@@ -472,17 +470,6 @@ function afterOntologyChange(created?: {
       <div
         class="mt-auto flex shrink-0 flex-col gap-0.5 border-t border-line pt-2"
       >
-        <!-- 「导入」是写动作：与新建 / 编辑同一道闸（editor+ 才给），只读账号不给入口 -->
-        <RailItem
-          v-if="canEdit"
-          :active="sel?.kind === 'import'"
-          @click="sel = { kind: 'import' }"
-        >
-          <template #icon>
-            <Icon icon="lucide:upload" width="14" height="14" />
-          </template>
-          {{ S.ontology.importShort }}
-        </RailItem>
         <RailItem :active="sel?.kind === 'rules'" @click="sel = { kind: 'rules' }">
           <template #icon>
             <Icon icon="lucide:scale" width="14" height="14" />
@@ -547,7 +534,7 @@ function afterOntologyChange(created?: {
             :relations="relation_types.filter(r => r.kind === 'relation')"
           />
           <!-- 未匹配 + 能力问题叠在同一页（旧仓同）：代理提的类与属性要服务已接受的能力问题 -->
-          <template v-else-if="sel?.kind !== 'import'">
+          <template v-else>
             <MissesPanel
               :kb-id="kbId"
               :can-edit="canEdit"
@@ -555,12 +542,6 @@ function afterOntologyChange(created?: {
             />
             <QuestionsPanel :kb-id="kbId" :can-edit="canEdit" />
           </template>
-          <!-- Import（W2 写面板）：预览→确认→落库；Refine 属任务 7 仍占位 -->
-          <ImportPanel
-            v-if="sel?.kind === 'import'"
-            :kb-id="kbId"
-            @changed="afterOntologyChange()"
-          />
         </div>
       </div>
     </template>

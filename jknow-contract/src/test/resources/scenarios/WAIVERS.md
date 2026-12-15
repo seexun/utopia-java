@@ -120,7 +120,7 @@ bcrypt**——即演示库第二个已知口令（admin123）的账号，仅作�
 
 | documents/jobs-requeue-all-forbidden | admin-requeue-all-writes | admin 身份下 POST /api/v1/jobs/requeue 是真写（探针实录 200 {"requeued":47}——全实例 job 重排队），403 语义随 admin 失效；为保录制幂等与演示库态不录。 |
 | ontology/import-preview | authority-java-side-absent | 权威树（golden-rust）缺该步（源仓录制期它是 target:java 单侧样本，只进 golden-java 不进权威面）；jknow 侧实录 200（multipart 预览 plan），留作右侧新增。T3 若启用 golden-java 合并对照可核销。 |
-| ontology/import-apply | authority-java-side-absent | 同上（落库回执 200 {import_id,...}）。 |
+| ontology/import-apply | authority-java-side-absent | 同上（落库回执 200 {id}——2026-12-15 起导入排后台任务，路由改 /kbs/{id}/imports）。 |
 | chat-misc/chat-stop-unknown-404 | authority-java-side-absent | 权威面缺步：源仓录制期该步为 target:java 单侧样本只进 golden-java 不进权威面；jknow 实录（target=both）为右侧新增证据，T2 ontology import 两步同码——启用 golden-java 合并对照时可核销 |
 | chat-misc/conversation-delete-unknown-404 | authority-java-side-absent | 权威面缺步：源仓录制期该步为 target:java 单侧样本只进 golden-java 不进权威面；jknow 实录（target=both）为右侧新增证据，T2 ontology import 两步同码——启用 golden-java 合并对照时可核销 |
 | chat-misc/conversation-rename-unknown-404 | authority-java-side-absent | 权威面缺步：源仓录制期该步为 target:java 单侧样本只进 golden-java 不进权威面；jknow 实录（target=both）为右侧新增证据，T2 ontology import 两步同码——启用 golden-java 合并对照时可核销 |
@@ -215,7 +215,8 @@ bcrypt**——即演示库第二个已知口令（admin123）的账号，仅作�
 | admin-users/users-list | env-user-set | 组织用户集环境差（源仓先例码）：jknow 组织挂若依 admin+seed 用户+contract 预建账号，权威面为源仓共享实例合同账号集——账号集随环境漂移，M1 任务 5 同款豁免。 |
 | alerts/alerts-page | demo-seed-visible | 演示态环境面：jknow 剧本身份 admin 名下可见 seed 演示库的 3 条待审勘误告警（审查队列 3 待审的告警投影），权威面为源仓合同账号干净态——身份+seed 态差，非契约回归 |
 | alerts/alerts-unread | demo-seed-visible | 演示态环境面：jknow 剧本身份 admin 名下可见 seed 演示库的 3 条待审勘误告警（审查队列 3 待审的告警投影），权威面为源仓合同账号干净态——身份+seed 态差，非契约回归 |
-| ontology/imports-list-after-apply | identity-account-naming | 账号/成员显示名身份差：jknow 剧本身份是若依 admin（nick 若依）+ 共享预建 viewer（graph 族先录、nick Contract Graph Viewer），权威面为源仓 per 族合同账号（Contract Wskb/Wskb Viewer 等）——T2 §8-3 身份差类的落地口径 |
+| ontology/imports-list-empty | ontology-imports-route-retired | jknow 设计性退役（2026-12-15）：本体导入读族 GET /api/v1/kbs/{id}/ontology/imports 随「RDF 导入一个入口」撤掉——一个文件可同时带本体与实例数据，分两个入口要导两次，入口并为知识库级 /kbs/{id}/imports（Java 独有，剧本 import-preview / import-apply 两步），记录面改走那条。剧本删步，Diff 按「仅左侧存在」命中；恢复路径=无（设计决定）。 |
+| ontology/imports-list-after-apply | ontology-imports-route-retired | 同上（原挂账原因 identity-account-naming 随路由退役被取代：jknow 侧已无此路由，身份差无从谈起）。 |
 | workspace-kb/kb-audit | identity-account-naming | 账号/成员显示名身份差：jknow 剧本身份是若依 admin（nick 若依）+ 共享预建 viewer（graph 族先录、nick Contract Graph Viewer），权威面为源仓 per 族合同账号（Contract Wskb/Wskb Viewer 等）——T2 §8-3 身份差类的落地口径 |
 | workspace-kb/kb-members-after-remove | identity-account-naming | 账号/成员显示名身份差：jknow 剧本身份是若依 admin（nick 若依）+ 共享预建 viewer（graph 族先录、nick Contract Graph Viewer），权威面为源仓 per 族合同账号（Contract Wskb/Wskb Viewer 等）——T2 §8-3 身份差类的落地口径 |
 | workspace-kb/kb-members-initial | identity-account-naming | 账号/成员显示名身份差：jknow 剧本身份是若依 admin（nick 若依）+ 共享预建 viewer（graph 族先录、nick Contract Graph Viewer），权威面为源仓 per 族合同账号（Contract Wskb/Wskb Viewer 等）——T2 §8-3 身份差类的落地口径 |

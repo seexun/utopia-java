@@ -16,11 +16,13 @@ import {
 } from "vue";
 import { S } from "@/i18n";
 
-export type DialogWidth = "sm" | "md" | "lg";
+export type DialogWidth = "sm" | "md" | "lg" | "xl";
 const WIDTH: Record<DialogWidth, string> = {
   sm: "w-96",
   md: "w-[32rem]",
-  lg: "w-[44rem]"
+  lg: "w-[44rem]",
+  // 多列的表（导入记录：文件 / 状态 / 两部分计数 / 时间 / 动作）要这一档才不横着溢
+  xl: "w-[56rem]"
 };
 
 const UDialog = defineComponent({

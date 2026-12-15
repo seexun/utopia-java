@@ -132,7 +132,7 @@ class OntologyApiTests extends ApiTestBase {
         Resp rules = get("/api/v1/kbs/" + kbId + "/rules", adminId);
         assertEquals(200, rules.status());
         assertTrue(rules.body().isArray() || rules.body().has("rules"), "rules 响应形");
-        Resp imports = get("/api/v1/kbs/" + kbId + "/ontology/imports", adminId);
+        Resp imports = get("/api/v1/kbs/" + kbId + "/imports", adminId);
         assertEquals(200, imports.status());
         assertTrue(imports.body().has("imports"), "imports 响应形");
     }

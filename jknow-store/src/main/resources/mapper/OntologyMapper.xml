@@ -577,28 +577,6 @@
     ORDER BY created_at DESC, key
   </select>
 
-  <!-- ontology.rs:1063-1073 list_imports：导入历史（带导入人显示名；删号后为 NULL）。 -->
-  <resultMap id="ontologyImport"
-             type="tech.seexun.jknow.store.mapper.OntologyMapper$ImportViewRow">
-    <constructor>
-      <idArg column="id" javaType="java.util.UUID"/>
-      <arg column="filename" javaType="java.lang.String"/>
-      <arg column="format" javaType="java.lang.String"/>
-      <arg column="byte_size" javaType="_long"/>
-      <arg column="summary" javaType="com.fasterxml.jackson.databind.JsonNode"
-           typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
-      <arg column="imported_at" javaType="java.time.OffsetDateTime"/>
-      <arg column="imported_by_name" javaType="java.lang.String"/>
-    </constructor>
-  </resultMap>
-  <select id="selectOntologyImports" resultMap="ontologyImport">
-    SELECT i.id, i.filename, i.format, i.byte_size, i.summary, i.imported_at,
-           u.nick_name AS imported_by_name
-    FROM ontology_imports i
-    LEFT JOIN sys_user u ON u.utopia_uuid = i.imported_by
-    WHERE i.kb_id = #{kbId} ORDER BY i.imported_at DESC LIMIT 50
-  </select>
-
   <!-- ontology.rs:2053-2062 agent_proposal_report：代理提案的四格计数（changed_share 的
        分子分母由服务层按 Rust 同式聚合）。 -->
   <resultMap id="agentProposalReport"
@@ -732,13 +710,6 @@
       JOIN relation_types t ON t.kb_id = #{kbId} AND t.iri = p.dst
      WHERE r.kb_id = #{kbId} AND r.iri = p.src AND r.id &lt;&gt; t.id
   </update>
-
-  <!-- ontology.rs:1033-1061 record_import 逐字。 -->
-  <insert id="insertImport">
-    INSERT INTO ontology_imports
-        (id, kb_id, sha256, filename, format, byte_size, summary, imported_by)
-    VALUES (#{id}, #{kbId}, #{sha256}, #{filename}, #{format}, #{byteSize}, #{summary}, #{actor})
-  </insert>
 
   <!-- ontology.rs:1778-1805 save_agent_proposals 逐字：WHERE 挡住时 RETURNING 空，
        只刷 open 的行（决定的还在）。 -->

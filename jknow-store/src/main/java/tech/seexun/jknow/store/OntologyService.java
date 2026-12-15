@@ -830,18 +830,6 @@ public class OntologyService {
         return new long[] {inv, sub};
     }
 
-    /**
-     * ontology.rs:1033-1061 {@code record_import}：记一次导入（原文已按内容寻址存进
-     * blob，这里只记账）。
-     */
-    public UUID recordImport(UUID kbId, String sha256, String filename, String format,
-                             long byteSize, com.fasterxml.jackson.databind.JsonNode summary,
-                             UUID actor) {
-        UUID id = Uuids.nowV7();
-        ontology.insertImport(id, kbId, sha256, filename, format, byteSize, summary, actor);
-        return id;
-    }
-
     /** 一条代理提案（ontology.rs:1770-1775 AgentProposal）。 */
     public record AgentProposal(String section, String key,
                                 com.fasterxml.jackson.databind.JsonNode payload,

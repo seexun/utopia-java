@@ -141,23 +141,21 @@ steps:
     call: DELETE /api/v1/kbs/${kb_id}/questions/${q_id}
     target: rust                # 写路径
     expect: { status: 200 }
-  # ---- OWL 导入：预览与落库分开（同一份最小 turtle，计划确定性）----
-  - id: imports-list-empty
-    call: GET /api/v1/kbs/${kb_id}/ontology/imports
-    expect: { status: 200 }     # M4 任务 6 实现双打核销（ontology_imports 读族）
+  # ---- RDF 导入（2026-12-15 起知识库级：一个文件可同时带本体与实例数据，入口在知识文库页）：
+  # 预览与导入分开两个端点，同一份最小 turtle，计划确定性。导入排后台任务，回执只有 id；
+  # 记录的状态 / 进度随任务时序变，录不出稳定快照，不进剧本。原 /ontology/imports 读族两步
+  # （imports-list-empty / imports-list-after-apply）随 jknow 路由退役从剧本删除——
+  # 权威面（golden-rust）遗留样本在 WAIVERS.md 按 ontology-imports-route-retired 挂账 ----
   - id: import-preview
-    call: POST /api/v1/kbs/${kb_id}/ontology/imports/preview
-    target: java               # M5 任务 5 写步转 java（OwlProjector+ImportPlanner——预览与落库同一份 plan）
+    call: POST /api/v1/kbs/${kb_id}/imports/preview
+    target: java               # Java 独有：只算不写（两块计划——本体、实体数据）
     upload: { field: file, filename: contract-mini.ttl, content: '${owl}', mime: text/turtle }
     expect: { status: 200 }
   - id: import-apply
-    call: POST /api/v1/kbs/${kb_id}/ontology/imports
-    target: java               # M5 任务 5 写步转 java（blob 先存 sha256/批量落库/审计/enqueue embed_ontology）
+    call: POST /api/v1/kbs/${kb_id}/imports
+    target: java               # Java 独有：原文进 blob、建记录（queued）、排后台任务
     upload: { field: file, filename: contract-mini.ttl, content: '${owl}', mime: text/turtle }
     expect: { status: 200 }
-  - id: imports-list-after-apply
-    call: GET /api/v1/kbs/${kb_id}/ontology/imports
-    expect: { status: 200 }     # M4 任务 6 实现双打核销（同上）
   # ---- 业务规则：属性谓词做条件，typing 结论，全生命周期 + 立即运行 ----
   - id: attribute-type-create
     call: 'POST /api/v1/kbs/${kb_id}/ontology/relation-types { "key": "headcount", "label": "Headcount", "kind": "attribute", "domains": ["${et_id}"], "datatype": "number" }'

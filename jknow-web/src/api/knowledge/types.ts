@@ -1417,8 +1417,8 @@ export interface PlannedItem {
   conflict_with?: string | null;
 }
 
-/** 预览与落库返回同一个计划：点确认之后发生的事就是刚看过的事 */
-export interface ImportPlan {
+/** 导入里词表那一半的计划：类、关系、属性的去向（预览与落库同一个计划） */
+export interface VocabularyPlan {
   format: string;
   triples: number;
   classes: PlannedItem[];
@@ -1430,8 +1430,45 @@ export interface ImportPlan {
   functional_relations: number;
 }
 
-/** 一次导入记下的账。**键与 `owl_import.rs` 写进 `summary` 的一一对应**；
- *  全是可选的——老记录可能缺字段，界面按缺失处理而不是显示 0 */
+/** 导入里实例数据那一半的计划：实体按 IRI 认，事实对本体；导不进的按原因报数 */
+export interface EntityImportPlan {
+  entities: number;
+  entities_created: number;
+  entities_updated: number;
+  /** 与库里已有实体同名、但不按 IRI 合并的个数 */
+  same_name: number;
+  untyped: number;
+  names_from_iri: number;
+  /** 文件里的实例事实总数（落库的 + 导不进的） */
+  facts: number;
+  /** 定义域/值域不符的条数：照导，落完进审核 */
+  signature_breaks: number;
+  extra_types: number;
+  /** 导不进的事实按原因计数 */
+  skipped: Record<string, number>;
+  unknown_classes: [string, number][];
+  unknown_predicates: [string, number][];
+  datatype_mismatches: [string, number][];
+}
+
+/** 一次 RDF 导入的预览：文件里有哪一层就有哪一块 */
+export interface RdfImportPlan {
+  filename: string;
+  format: string;
+  triples: number;
+  ontology?: VocabularyPlan;
+  entities?: EntityImportPlan;
+}
+
+/** 落库后实例那一半的账 */
+export interface EntityImportSummary {
+  entities_created: number;
+  entities_updated: number;
+  facts_new: number;
+  facts_existing: number;
+}
+
+/** 导入里词表那一半的账（服务端 `summary` 的顶层键） */
 export interface OntologyImportSummary {
   classes_created?: number;
   classes_updated?: number;
@@ -1455,13 +1492,26 @@ export interface OntologyImportSummary {
   triples?: number;
 }
 
-export interface OntologyImportView {
+/** 一次导入记下的账：词表那一半在顶层，实例那一半在 `entities` 下。
+ *  全是可选的——没有那一层就没有那一段，界面按缺失处理而不是显示 0 */
+export interface RdfImportSummary extends OntologyImportSummary {
+  entities?: EntityImportSummary;
+}
+
+/** queued 排队 / running 导入中 / done 完成 / failed 失败 / cleared 图谱重建清掉了它导进来的数据 */
+export type RdfImportStatus = "queued" | "running" | "done" | "failed" | "cleared";
+
+export interface RdfImportView {
   id: string;
   filename: string;
   format: string;
   byte_size: number;
-  summary: OntologyImportSummary;
-  imported_by_name: string | null;
+  status: RdfImportStatus;
+  progress_done: number;
+  progress_total: number;
+  error?: string;
+  summary: RdfImportSummary;
+  imported_by_name?: string;
   imported_at: string;
 }
 
