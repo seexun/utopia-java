@@ -326,6 +326,45 @@ class OntologyAgentTests extends StoreTestBase {
     }
 
     /**
+     * 回复里的条目全是坏项（一条都不绑形状 / 类别词）：这一批等于没读成，不记「看过没提」，
+     * 下一轮照旧送——模型一次答岔不该把这些形状压到陈述数翻倍（旧仓如此）。真正什么都没提的
+     * 空回复仍然记成看过没提。
+     */
+    @Test
+    void aReplyWhoseEveryItemIsUnusableIsNotRecordedAsALook() throws Exception {
+        Fx f = seed(List.of(
+                // 第一轮：只回了一条什么都不绑的——坏项
+                "{\"p\": [{\"kind\": \"property\", \"key\": \"orphan\", \"label\": \"orphan\","
+                        + "\"definition\": \"x\", \"value\": false, \"domains\": [], \"ranges\": [],"
+                        + "\"s\": [], \"k\": [], \"q\": []}], \"existing\": []}",
+                // 第二轮：两条形状原样再送，这回模型老实说没得提
+                "{\"p\": [], \"existing\": []}"));
+        try {
+            decideNone(f);
+            seedQuestion(f);
+
+            agent.proposeWith(f.kb, false);
+            assertEquals(1, f.model.requests().size());
+            assertTrue(ontology.openProposals(f.kb).isEmpty(), "坏项不成提案");
+            assertTrue(ontology.agentReviews(f.kb).isEmpty(),
+                    "全坏项的一批不记去向: " + ontology.agentReviews(f.kb));
+
+            // 下一轮：两条形状都再送一次
+            agent.proposeWith(f.kb, false);
+            assertEquals(2, f.model.requests().size(), "没记过就看不出看过，照旧送");
+            String text = userText(f.model, 1);
+            assertTrue(text.contains("s0") && text.contains("s1"), "两条形状都在: " + text);
+
+            // 空回复是真的「看过没提」：记下来，再叫也不送
+            assertEquals(2, ontology.agentReviews(f.kb).size());
+            agent.proposeWith(f.kb, false);
+            assertEquals(2, f.model.requests().size(), "看过没提的不送");
+        } finally {
+            cleanup(f);
+        }
+    }
+
+    /**
      * a_declined_shape_returns_when_its_statements_double_and_an_existing_answer_becomes_a_binding。
      */
     @Test

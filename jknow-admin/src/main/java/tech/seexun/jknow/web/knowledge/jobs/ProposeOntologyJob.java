@@ -457,6 +457,17 @@ public class ProposeOntologyJob {
             for (String why : parsed.reasons()) {
                 log.warn("kb={} batch={} 本体代理：坏项: {}", kbId, b, why);
             }
+            // 一批里的条目全是坏项：这份回复等于没读成——按调用失败处理，这一批不记去向。
+            // 记成「看过没提」的话，这些形状与类别词要等陈述数翻倍才会再送（旧仓如此），
+            // 模型一次答岔就把它们压到几乎永远，而人这边只看见「请代理提案」没动静
+            if (parsed.malformed() > 0 && parsed.proposals().isEmpty()
+                    && parsed.existing().isEmpty()) {
+                failed++;
+                log.warn("kb={} batch={} 本体代理：回复里的条目全是坏项（{} 条），这一批不记去向、"
+                        + "下一轮再送。原回复：{}", kbId, b, parsed.malformed(),
+                        abbreviate(reply.text()));
+                continue;
+            }
             Map<Long, String[]> sigOutcome = new HashMap<>();
             Map<Long, String[]> wordOutcome = new HashMap<>();
             // 「本体里已经有」：存成 map_to 提案，人点「用已有的」就是一次人的绑定判定
@@ -678,6 +689,12 @@ public class ProposeOntologyJob {
             return List.of();
         }
         return list.subList(from, Math.min(from + len, list.size()));
+    }
+
+    /** 进日志的模型原回复：空白折成单空格，至多 2000 字符（够看出答岔在哪，不把整段倒进日志）。 */
+    static String abbreviate(String raw) {
+        String flat = raw == null ? "" : raw.strip().replaceAll("\\s+", " ");
+        return flat.length() > 2000 ? flat.substring(0, 2000) + "…" : flat;
     }
 
     /** 词表指纹（basis）：sha256(排序类键 join 空格 + "##" + 排序属性键 join 空格)。 */
