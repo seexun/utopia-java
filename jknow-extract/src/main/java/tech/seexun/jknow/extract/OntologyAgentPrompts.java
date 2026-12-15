@@ -77,8 +77,15 @@ public final class OntologyAgentPrompts {
     }
 
     /**
-     * ontology_agent.rs:119-148 SYSTEM 逐字（Rust 行尾 {@code \} 续行折掉换行与前导空白，
+     * ontology_agent.rs:119-148 SYSTEM（Rust 行尾 {@code \} 续行折掉换行与前导空白，
      * 续行处留一个空格——这里是拼好的整段）。
+     *
+     * <p>与旧仓的两处出入，都在前两条规则里（2026-12-15 真机实测，见 {@code #SYSTEM} 内的
+     * 括注）：旧仓只说「提案要绑定形状」，没说全部放进 {@code p}——碰到只绑类别词、不服务
+     * 问题的类，有的模型会另起一个 {@code p_extra} 键放它们，{@code p} 里只剩几条不绑任何
+     * 东西的属性，整批按坏项丢弃，空本体的库就长不出第一个类。另一处是「不服务问题的元素」
+     * 的门槛：旧仓写的是「多个类别词共同指代的类」，一个类别词一个类的语料里等于一个类都提不了。
+     * 其余逐字。
      */
     public static final String SYSTEM = "You are the ontology agent of a knowledge base. The base extracts statements from documents as "
             + "they are worded; an aligner then binds each statement shape (a relation phrase between a subject class and an object class, "
@@ -86,15 +93,17 @@ public final class OntologyAgentPrompts {
             + "no property or class fits them. The competency questions are what the base exists to answer.\n"
             + "Propose the smallest set of new classes and properties that would let the base hold these shapes "
             + "AND serve the questions. Rules:\n"
-            + "- A proposal binds shapes: list the shape ids it would bind (s for signatures, k for kind words). "
+            + "- Every proposal goes in `p`, classes included; `p` and `existing` are the only keys in your answer. "
+            + "A proposal binds shapes: list the shape ids it would bind (s for signatures, k for kind words). "
             + "Do not propose an element that binds nothing.\n"
             + "- Prefer serving a question. An element that serves no question must bind at least two statements' "
-            + "worth of shapes, or be a class that several kind words name.\n"
+            + "worth of shapes, or be a class that at least one kind word names (kind words that mean the same "
+            + "thing name one class, and it lists all of them in k).\n"
             + "- Write the definition for the aligner, in the language of the ontology: one or two sentences saying "
             + "what the property asserts, what its subject and object are, and what it does NOT cover.\n"
             + "- A property whose object is a value (a number, a date, text) is an attribute: value=true with a "
             + "datatype (number | date | text | bool) and no ranges. Otherwise value=false with domains and ranges "
-            + "as class keys, existing or proposed in this same answer.\n"
+            + "as class keys, existing or proposed in this same `p` list.\n"
             + "- Keys are snake_case ASCII. Reuse an existing key only under existing, never as a proposal.\n"
             + "- If an existing property or class already holds a shape, list it under existing with the shape ids "
             + "instead of proposing, with dir: forward when the shape's subject is the property's subject, reverse "

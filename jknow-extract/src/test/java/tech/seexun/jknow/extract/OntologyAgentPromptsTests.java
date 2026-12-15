@@ -1,6 +1,7 @@
 package tech.seexun.jknow.extract;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashSet;
@@ -15,7 +16,10 @@ import tech.seexun.jknow.extract.OntologyAgentPrompts.Proposal;
 import tech.seexun.jknow.extract.OntologyAgentPrompts.QuestionItem;
 import tech.seexun.jknow.llm.ChatClient.ChatMessage;
 
-/** 本体代理提示词与解析（extract/ontology_agent.rs 内联 mod tests 3 例——断言逐字）。 */
+/**
+ * 本体代理提示词与解析（extract/ontology_agent.rs 内联 mod tests 3 例——断言逐字），
+ * 外加一例钉住 {@link OntologyAgentPrompts#SYSTEM} 与旧仓的两处出入。
+ */
 class OntologyAgentPromptsTests {
 
     private static Set<Long> idsOf(long... xs) {
@@ -93,5 +97,23 @@ class OntologyAgentPromptsTests {
                 "\"W-1 supplies F-2 with parts.\"")) {
             assertTrue(user.contains(needle), "missing \"" + needle + "\" in\n" + user);
         }
+    }
+
+    /**
+     * 与旧仓的两处出入要一直在：真机上模型把绑定类别词的类另放进自造的 {@code p_extra}，
+     * {@code p} 里只剩不绑任何东西的属性，整批按坏项丢弃；旧仓的门槛（「多个类别词共同指代
+     * 的类」）在一个类别词一个类的语料里等于一个类都提不了。
+     */
+    @Test
+    void the_prompt_says_where_every_proposal_goes_and_how_few_kind_words_a_class_needs() {
+        String s = OntologyAgentPrompts.SYSTEM;
+        assertTrue(s.contains("Every proposal goes in `p`, classes included"),
+                "all proposals, classes included, go in p\n" + s);
+        assertTrue(s.contains("`p` and `existing` are the only keys in your answer"), s);
+        assertTrue(s.contains("a class that at least one kind word names"), s);
+        assertTrue(s.contains("existing or proposed in this same `p` list"), s);
+        // 旧仓那两句不再在：读了会以为类可以另放、一个类别词不够
+        assertFalse(s.contains("several kind words name"), s);
+        assertFalse(s.contains("in this same answer."), s);
     }
 }
