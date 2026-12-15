@@ -10,7 +10,7 @@
    自检——正则悄悄失效比没有闸更糟。确有必要保留的，登记进 ALLOW 并写明理由。
    约定之外、用户点名要的两处（不在闸的识别范围内，记在这里免得被下一次清扫带走）：
    · 重建知识图谱的确认框——一句后果说明（会清掉什么）；
-   · 文库页「导入」对话框的空态——一句收什么文件（2026-12-15：光一个「选择文件」看不出能导什么）。 */
+   · 「导入 RDF」对话框的空态（库设置 → 数据导入）——一句收什么文件（2026-12-15：光一个「选择文件」看不出能导什么）。 */
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, resolve, relative } from "node:path";

@@ -3,7 +3,10 @@
      写动作（W2）：上传（multipart，选中 folder 来源时 ?source= 归入该夹；拖放区
      highlight）、一键重试失败、文档操作（重跑解析/重抽/墓碑删除——删除 toast 带
      「撤销」原路复活/恢复/真删 purge 打字级确认/失败原文与丢弃详情两张窗）、
-     全库重建（清算语义，KB admin，打字级确认）。
+     全库重建（清算语义，KB admin，打字级确认；入口在页头「更多」菜单）。RDF 导入的入口
+     不在这一页——2026-12-15 挪去了知识库设置的「数据导入」节：文库页的一行是一篇文档，
+     导进来的本体与实体在文档表里看不见，入口在、结果不在。重建会连导入的实体与事实
+     一起清，所以确认框写明数量。
      reskin-b1 模板层重造（script 逻辑零动，仅 import + 纯展示 computed）：
      PageHeader（统计并进标题行，2026-12-15）+ 搜索行/表格一体卡（el-table，形态来自 theme.scss
      全局 .el-table 规则）+ 空库虚线拖放卡；行内容自旧壳 write.tsx 行组件逐格
@@ -20,7 +23,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/vue-query";
 import HistoryIcon from "~icons/lucide/history";
 import RefreshCwIcon from "~icons/lucide/refresh-cw";
 import UploadIcon from "~icons/lucide/upload";
-import ImportIcon from "~icons/lucide/import";
 import SettingsIcon from "~icons/lucide/settings";
 /* 来源状态条动作钮图标（对照旧仓 SourceBar 的 BookOpen/KeyRound/Waypoints） */
 import BookOpenIcon from "~icons/lucide/book-open";
@@ -80,9 +82,6 @@ import { SourceModal, SourceTokenModal } from "./source-modal";
 /* 来源设置弹窗（遗留 3 收口）：改名/图标（custom）/摄取配置/日程 + danger zone
    删除——已建来源不再需要走 API 手改。 */
 import { SourceEditModal } from "./source-edit-modal";
-/* RDF 导入对话框：带本体、带实例数据的文件都从这一个口进（知识库级的入口，
-   所以不挂在某个来源下），落库在后台任务里跑，进度与记录都在窗里看 */
-import { RdfImportDialog } from "./rdf-import-panel";
 import { LinkButton } from "@/components/knowledge/kit";
 /* PageHeader（T1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
 import PageHeader from "@/components/PageHeader/index.vue";
@@ -155,8 +154,6 @@ const dropsView = ref<{ file: string; rows: ExtractionDrop[] } | null>(null);
 // 真删（#268 下半）与全库重建：打字级确认
 const purging = ref<Doc | null>(null);
 const rebuilding = ref(false);
-// RDF 导入对话框（带本体、带实例数据的文件都从这一个口进）
-const importing = ref(false);
 
 // 切换文件夹回到第一页、清空过滤、退出历史视图；过滤词变化回到第一页
 watch(selection, () => {
@@ -564,13 +561,9 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               <span class="page-stat-value">{{ sourceList.length }}</span>{{ S.library.sources }}
             </span>
           </template>
-          <template #extra>
-            <el-button v-if="canWrite" @click="importing = true">
-              <ImportIcon width="14" height="14" class="mr-1" />
-              {{ S.library.import }}
-            </el-button>
-            <el-button
-              v-if="canUpload"
+            <template #extra>
+              <el-button
+                v-if="canUpload"
               type="primary"
               @click="fileInput?.click()"
             >
@@ -1225,11 +1218,6 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       :busy="reExtractSource.isPending.value"
       @confirm="reExtractSource.mutate(selectedSource.id)"
       @cancel="reExtracting = false"
-    />
-    <RdfImportDialog
-      v-model:open="importing"
-      :kb-id="kbId"
-      @changed="invalidate()"
     />
 
     <!-- 新建来源（W3 补迁）：建成 api/statements 直接转令牌窗（0014 的一次性显形） -->

@@ -662,15 +662,12 @@ export const en = {
     cleanupConfirm: "Delete them",
     deleteSourceTitle: "Delete this source",
     dangerZone: "Danger zone",
-    import: "Import",
     rebuildClearsImports: (entities: number, facts: number) =>
       `This includes ${entities} entities and ${facts} facts brought in by RDF imports; the import records stay and can be imported again.`
   },
-  /* ---- RDF import (knowledge-base level: one file may carry both the ontology and instance data) ---- */
+  /* ---- RDF import (knowledge-base level: one file may carry both the ontology and instance data; entry under the settings page's "Data import" section) ---- */
   rdfImport: {
-    title: "Import",
-    tabImport: "Import",
-    tabHistory: "Import records",
+    title: "Import RDF",
     pick: "Choose file",
     change: "Choose another",
     // The two lines in the empty state: which files, then what is inside them and the limits (asked for by the user on 2026-12-15)
@@ -741,7 +738,6 @@ export const en = {
     colStatus: "Status",
     colVocabulary: "Classes / relations / attributes",
     colEntities: "Entities / facts",
-    colWhen: "Imported",
     detail: "Detail",
     noHistory: "No imports yet.",
     by: (who: string, when: string) => `${who} · ${when}`,
@@ -1783,6 +1779,7 @@ export const en = {
     title: "Knowledge base settings",
     general: "General",
     members: "Members",
+    imports: "Data import",
     materialize: "Materialize inferences",
     autoResolveTypes: "Resolve entity types after extraction",
     governance: "Let the agent work the duplicates queue",

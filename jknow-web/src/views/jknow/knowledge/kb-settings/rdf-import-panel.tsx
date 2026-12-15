@@ -1,16 +1,13 @@
 /* RDF 导入（知识库级）：一个文件可以同时带本体与实例数据——系统自己的导出就是。
    上传只算出计划（预览分「本体」「实体数据」两块），一个字节都不写库；人看过再去导。
-   导入在后台任务里跑，先落本体再落实例，进度与结果看记录。入口在知识文库页：带两层的
-   文件既不是「本体」也不是「实体」，是整个知识库的内容。 */
+   导入在后台任务里跑，先落本体再落实体，进度与结果看记录。
+   入口在知识库设置的「数据导入」节：带两层的文件既不是「本体」也不是「实体」，是整个
+   知识库的内容，所以不归本体页。2026-12-15 从文库页头挪来（用户走查）——文库页的一行
+   是一篇文档，导进来的本体与实体在文档表里看不见，入口在、结果不在；挨着「上传文件」
+   还容易被当成传文档。 */
 import { computed, defineComponent, ref, watch, type PropType } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import {
-  previewRdfImport,
-  applyRdfImport,
-  rdfImports,
-  rdfImport,
-  retryRdfImport
-} from "@/api/knowledge/imports";
+import { previewRdfImport, applyRdfImport, rdfImport } from "@/api/knowledge/imports";
 import type {
   EntityImportPlan,
   PlannedItem,
@@ -23,9 +20,7 @@ import { S } from "@/i18n";
 import { toast } from "@/domain/toast";
 import { localDateTime } from "@/domain/ui";
 import { UDialog } from "@/components/knowledge/dialog";
-import { LinkButton, UChip, USegmented, type ChipTone } from "@/components/knowledge/kit";
-
-type Tab = "import" | "history";
+import { LinkButton, UChip, type ChipTone } from "@/components/knowledge/kit";
 
 const ACCEPT = ".ttl,.turtle,.n3,.nt,.rdf,.owl,.xml";
 
@@ -41,7 +36,8 @@ function takenCount(p: VocabularyPlan): number {
   ).length;
 }
 
-function statusTone(status: RdfImportStatus): ChipTone {
+/** 记录表的状态芯片色 */
+export function importStatusTone(status: RdfImportStatus): ChipTone {
   switch (status) {
     case "done":
       return "success";
@@ -54,6 +50,43 @@ function statusTone(status: RdfImportStatus): ChipTone {
     default:
       return "neutral";
   }
+}
+
+/** 一段计数：`+新建 / ~更新 / ×没导成`，有哪段写哪段；三段都没有是「—」 */
+function countCell(created?: number, updated?: number, skipped?: number): string {
+  const parts: string[] = [];
+  if (created) parts.push(`+${created}`);
+  if (updated) parts.push(`~${updated}`);
+  if (skipped) parts.push(`×${skipped}`);
+  return parts.join(" / ") || "—";
+}
+
+/** 记录表「类 / 关系 / 属性」一格：三段各一段计数。这次没动本体是「—」 */
+export function importVocabularyCell(im: RdfImportView): string {
+  const s = im.summary;
+  const any =
+    (s.classes_created ?? 0) +
+    (s.classes_updated ?? 0) +
+    (s.relations_created ?? 0) +
+    (s.attributes_created ?? 0);
+  if (!any) return "—";
+  return [
+    countCell(s.classes_created, s.classes_updated, s.classes_key_taken),
+    countCell(s.relations_created, s.relations_updated),
+    countCell(s.attributes_created, undefined, sumCounts(s.attributes_skipped))
+  ].join(" · ");
+}
+
+/** 记录表「实体 / 事实」一格：各一个总数。文件里没带实例数据是「—」 */
+export function importEntitiesCell(im: RdfImportView): string {
+  const e = im.summary.entities;
+  if (!e) return "—";
+  return `${S.rdfImport.entityCount} ${e.entities_created + e.entities_updated} · ${S.rdfImport.factCount} ${e.facts_new + e.facts_existing}`;
+}
+
+/** 跑完的、失败的、被重建清掉的能用原文再导一次；排队中、跑着的不能 */
+export function canRetryImport(im: RdfImportView): boolean {
+  return im.status === "done" || im.status === "failed" || im.status === "cleared";
 }
 
 /** 一行警告：计数之前先说事。展开列名单 */
@@ -442,7 +475,8 @@ export const RdfImportPanel = defineComponent({
         </div>
         {error.value && <p class="mt-2 text-body text-danger">{error.value}</p>}
         {/* 没选文件时说清能导什么（用户 2026-12-15 点名要求——全站「不加说明文字」约定在这里的
-            显式例外：标题只写「导入」，又摆在文库页，看不出它收的是 RDF 而不是文档）。
+            显式例外：用户走查时入口还在文库页，只有一个「选择文件」，看不出收的是 RDF
+            还是文档；挪进设置页、标题改成「导入 RDF」以后这一句照样留着）。
             两句各占一行，不靠自动折行（折出来断在「文件 / 里」）。
             选了文件、有预览看以后这句话让位；文件读不出来被清空了，它再回来 */}
         {!file.value && (
@@ -492,7 +526,7 @@ export const RdfImportPanel = defineComponent({
         {running.value && tracked.data.value && (
           <div class="mt-4 rounded-card border border-line bg-card px-4 py-3" data-testid="rdf-import-progress">
             <div class="flex items-center gap-3 text-sub">
-              <UChip tone={statusTone(tracked.data.value.status)}>
+              <UChip tone={importStatusTone(tracked.data.value.status)}>
                 {S.rdfImport.status[tracked.data.value.status]}
               </UChip>
               <span class="truncate font-mono text-ink-2" title={tracked.data.value.filename}>
@@ -511,141 +545,6 @@ export const RdfImportPanel = defineComponent({
             <el-progress class="mt-2" percentage={percent.value} />
           </div>
         )}
-      </div>
-    );
-  }
-});
-
-/** 导入记录：一次导入一行（两部分的计数、状态），细账在详情里 */
-const ImportHistory = defineComponent({
-  name: "RdfImportHistory",
-  props: { kbId: { type: String, required: true } },
-  emits: ["retry", "changed"],
-  setup(props, { emit }) {
-    const history = useQuery({
-      queryKey: computed(() => ["rdf-imports", props.kbId]),
-      queryFn: () => rdfImports(props.kbId)
-    });
-    const detail = ref<RdfImportView | null>(null);
-    const retrying = ref<string | null>(null);
-    const rows = computed(() => history.data.value?.imports ?? []);
-    const cell = (created?: number, updated?: number, extra?: number) => {
-      const parts: string[] = [];
-      if (created) parts.push(`+${created}`);
-      if (updated) parts.push(`~${updated}`);
-      if (extra) parts.push(`×${extra}`);
-      return parts.join(" / ") || "—";
-    };
-    const vocabularyCell = (im: RdfImportView) => {
-      const s = im.summary;
-      const any =
-        (s.classes_created ?? 0) +
-        (s.classes_updated ?? 0) +
-        (s.relations_created ?? 0) +
-        (s.attributes_created ?? 0);
-      if (!any) return "—";
-      return [
-        cell(s.classes_created, s.classes_updated, s.classes_key_taken),
-        cell(s.relations_created, s.relations_updated),
-        cell(s.attributes_created, undefined, sumCounts(s.attributes_skipped))
-      ].join(" · ");
-    };
-    const entitiesCell = (im: RdfImportView) => {
-      const e = im.summary.entities;
-      if (!e) return "—";
-      return `${S.rdfImport.entityCount} ${e.entities_created + e.entities_updated} · ${S.rdfImport.factCount} ${e.facts_new + e.facts_existing}`;
-    };
-    async function retry(im: RdfImportView) {
-      retrying.value = im.id;
-      try {
-        const res = await retryRdfImport(props.kbId, im.id);
-        emit("retry", res.id);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : String(e));
-      }
-      retrying.value = null;
-    }
-    return () => (
-      <div>
-        {history.isLoading.value ? (
-          <p class="text-sub text-ink-2">{S.nav.loading}</p>
-        ) : rows.value.length === 0 ? (
-          <p class="text-sub text-ink-2">{S.rdfImport.noHistory}</p>
-        ) : (
-          <div class="overflow-hidden rounded-card border border-line bg-card">
-            <table class="w-full text-body">
-              <thead>
-                <tr class="border-b border-line text-left text-sub text-ink-2">
-                  <th class="whitespace-nowrap px-3 py-3 font-medium">{S.rdfImport.colFile}</th>
-                  <th class="whitespace-nowrap px-3 py-3 font-medium">{S.rdfImport.colStatus}</th>
-                  <th class="whitespace-nowrap px-3 py-3 font-medium">{S.rdfImport.colVocabulary}</th>
-                  <th class="whitespace-nowrap px-3 py-3 font-medium">{S.rdfImport.colEntities}</th>
-                  <th class="whitespace-nowrap px-3 py-3 font-medium">{S.rdfImport.colWhen}</th>
-                  <th class="px-3 py-3" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.value.map(im => (
-                  <tr key={im.id} class="border-b border-line last:border-0">
-                    <td class="px-3 py-3">
-                      <div class="max-w-48 truncate text-sub text-ink" title={im.filename}>
-                        {im.filename}
-                      </div>
-                    </td>
-                    <td class="whitespace-nowrap px-3 py-3">
-                      <UChip tone={statusTone(im.status)}>{S.rdfImport.status[im.status]}</UChip>
-                    </td>
-                    <td class="whitespace-nowrap px-3 py-3 tabular-nums text-sub text-ink-2">
-                      {vocabularyCell(im)}
-                    </td>
-                    <td class="whitespace-nowrap px-3 py-3 text-sub text-ink-2">
-                      {entitiesCell(im)}
-                    </td>
-                    <td class="whitespace-nowrap px-3 py-3 text-sub text-ink-2">
-                      {S.rdfImport.by(
-                        im.imported_by_name ?? "—",
-                        localDateTime(im.imported_at).slice(0, 16)
-                      )}
-                    </td>
-                    <td class="whitespace-nowrap px-3 py-3 text-right">
-                      {(im.status === "done" || im.status === "failed" || im.status === "cleared") && (
-                        <el-button
-                          link
-                          type="primary"
-                          loading={retrying.value === im.id}
-                          onClick={() => retry(im)}
-                        >
-                          {S.rdfImport.retry}
-                        </el-button>
-                      )}
-                      <LinkButton class="ml-3" onClick={() => (detail.value = im)}>
-                        {S.rdfImport.detail}
-                      </LinkButton>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <UDialog
-          open={!!detail.value}
-          {...{ "onUpdate:open": (o: boolean) => !o && (detail.value = null) }}
-          width="lg"
-          closeLabel={S.ui.close}
-          v-slots={{
-            title: () => <span>{detail.value?.filename ?? ""}</span>,
-            description: () =>
-              detail.value
-                ? S.rdfImport.by(
-                    detail.value.imported_by_name ?? "—",
-                    localDateTime(detail.value.imported_at)
-                  )
-                : undefined,
-            default: () => detail.value && <DetailDialog row={detail.value} />
-          }}
-        />
       </div>
     );
   }
@@ -712,69 +611,72 @@ const DetailDialog = defineComponent({
   }
 });
 
-/** 文库页「导入」的对话框：两页——导入、导入记录。 */
+/** 一条记录的详情（记录表每行都有）：谁什么时候导的 + 两部分的账 + 出了问题的名单 */
+export const RdfImportDetailDialog = defineComponent({
+  name: "RdfImportDetailDialog",
+  props: { row: { type: Object as PropType<RdfImportView>, default: null } },
+  emits: ["close"],
+  setup(props, { emit }) {
+    return () => (
+      <UDialog
+        open={!!props.row}
+        {...{ "onUpdate:open": (o: boolean) => !o && emit("close") }}
+        width="lg"
+        closeLabel={S.ui.close}
+        v-slots={{
+          title: () => <span>{props.row?.filename ?? ""}</span>,
+          description: () =>
+            props.row
+              ? S.rdfImport.by(
+                  props.row.imported_by_name ?? "—",
+                  localDateTime(props.row.imported_at)
+                )
+              : undefined,
+          default: () => props.row && <DetailDialog row={props.row} />
+        }}
+      />
+    );
+  }
+});
+
+/** 「导入 RDF」的对话框，只有导入流程：选文件 → 预览 → 导入 → 看着它跑完。
+ *  记录在设置页「数据导入」节的表格里；从那里点「重新导入」排出的新任务由 trackId
+ *  带进来，打开就盯着它的进度。 */
 export const RdfImportDialog = defineComponent({
   name: "RdfImportDialog",
   props: {
     kbId: { type: String, required: true },
-    open: { type: Boolean, default: false }
+    open: { type: Boolean, default: false },
+    /** 打开时要盯的那条记录（「重新导入」排出来的）；全新导入不带 */
+    trackId: { type: String, default: null }
   },
   emits: ["update:open", "changed"],
   setup(props, { emit }) {
-    const tab = ref<Tab>("import");
-    const trackId = ref<string | null>(null);
+    // 每次打开从外面给的那条盯起；自己刚排的（面板 onTrack）记在这里，关了再开不残留
+    const tracked = ref<string | null>(null);
     watch(
       () => props.open,
       o => {
-        if (o) {
-          tab.value = "import";
-          trackId.value = null;
-        }
-      }
+        if (o) tracked.value = props.trackId;
+      },
+      { immediate: true }
     );
-    const tabs = computed(() => [
-      { value: "import", label: S.rdfImport.tabImport },
-      { value: "history", label: S.rdfImport.tabHistory }
-    ]);
     return () => (
       <UDialog
         open={props.open}
         {...{ "onUpdate:open": (o: boolean) => emit("update:open", o) }}
-        // 记录是多列的表，要宽一档；导入页（预览）原宽就够
-        width={tab.value === "history" ? "xl" : "lg"}
+        width="lg"
         closeLabel={S.ui.close}
         v-slots={{
           title: () => <span>{S.rdfImport.title}</span>,
           default: () => (
-            <div>
-              <USegmented
-                class="mb-4"
-                value={tab.value}
-                options={tabs.value}
-                onChange={(v: string) => (tab.value = v as Tab)}
+            <div class="max-h-[65vh] overflow-y-auto pr-1">
+              <RdfImportPanel
+                kbId={props.kbId}
+                trackId={tracked.value}
+                onTrack={(id: string) => (tracked.value = id)}
+                onChanged={() => emit("changed")}
               />
-              <div class="max-h-[65vh] overflow-y-auto pr-1">
-                {tab.value === "import" ? (
-                  <RdfImportPanel
-                    kbId={props.kbId}
-                    trackId={trackId.value}
-                    onTrack={(id: string) => {
-                      trackId.value = id;
-                      tab.value = "import";
-                    }}
-                    onChanged={() => emit("changed")}
-                  />
-                ) : (
-                  <ImportHistory
-                    kbId={props.kbId}
-                    onRetry={(id: string) => {
-                      trackId.value = id;
-                      tab.value = "import";
-                    }}
-                    onChanged={() => emit("changed")}
-                  />
-                )}
-              </div>
             </div>
           )
         }}

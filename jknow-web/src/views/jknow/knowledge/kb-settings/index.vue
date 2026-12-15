@@ -11,7 +11,11 @@
      script 只动 import 与一个纯展示 helper（actorName），四节接线不变。
      2026-12-12 成员 / 活动两节改成示例系统的列表骨架：搜索卡 + 表格卡（el-table +
      分页条），定高撑满、表体在卡内滚——与若依原生列表页、个人中心五页、数据映射页
-     同一副。 -->
+     同一副。
+     2026-12-15 加 Data import（数据导入）一节：RDF 导入的入口从文库页头挪来（用户走查：
+     文库页的一行是一篇文档，导进来的本体与实体在文档表里看不见——入口在、结果不在；
+     这是库级、低频的一次性动作，与成员、删库同类）。节标题行的主按钮 + 记录表，
+     没有筛选所以不给搜索卡；细账与导入流程在 rdf-import-panel.tsx。 -->
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -28,7 +32,8 @@ import {
 } from "@/api/knowledge/kbs";
 import { orgUsers } from "@/api/knowledge/workspaces";
 import { failedJobs, requeueJobs } from "@/api/knowledge/alerts";
-import type { AuditEvent, KbMember } from "@/api/knowledge/types";
+import { rdfImports, retryRdfImport } from "@/api/knowledge/imports";
+import type { AuditEvent, KbMember, RdfImportView } from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { LANG_NAMES } from "@/i18n";
 import { toast } from "@/domain/toast";
@@ -38,8 +43,17 @@ import { useKbScope } from "@/composables/useKbScope";
 import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
 import { useKbRole } from "@/composables/useKbRole";
 import { DangerConfirm } from "@/components/knowledge/dialog";
+import { UChip } from "@/components/knowledge/kit";
+import {
+  RdfImportDialog,
+  RdfImportDetailDialog,
+  canRetryImport,
+  importEntitiesCell,
+  importStatusTone,
+  importVocabularyCell
+} from "./rdf-import-panel";
 
-type Section = "general" | "members" | "activity" | "danger";
+type Section = "general" | "members" | "imports" | "activity" | "danger";
 
 const route = useRoute();
 const router = useRouter();
@@ -47,7 +61,7 @@ const queryClient = useQueryClient();
 // KbScope 对等物（每个 kb 页面 setup 调一次）
 const scope = useKbScope();
 const kbId = scope.kbId;
-const { isKbAdmin } = useKbRole();
+const { canWrite } = useKbRole();
 
 const kb = useQuery({
   queryKey: computed(() => ["kbOne", kbId.value]),
@@ -164,6 +178,7 @@ const sections = computed(() => {
   const out: { key: Section; label: string; icon: string; warn?: boolean }[] = [
     { key: "general", label: S.kbset.general, icon: "lucide:settings-2" },
     { key: "members", label: S.kbset.members, icon: "lucide:users" },
+    { key: "imports", label: S.kbset.imports, icon: "lucide:database" },
     { key: "activity", label: S.kbset.activity, icon: "lucide:history" }
   ];
   // 默认库不可删除：danger 节整个不出现
@@ -341,6 +356,52 @@ function resetAuditQuery() {
   auditAction.value = "";
   auditSince.value = "";
   auditUntil.value = "";
+}
+
+/* ---------- 数据导入（RDF：一个文件可以同时带本体与实例数据）----------
+   记录表 + 两个写入口（节标题行的「导入 RDF」、行里的「重新导入」），走同一个对话框。
+   导入面板跑完任务失效的是同一个键 ["rdf-imports", kbId]——这张表自己跟上 */
+const imports = useQuery({
+  queryKey: computed(() => ["rdf-imports", kbId.value]),
+  queryFn: () => rdfImports(kbId.value),
+  enabled: computed(() => !!kbId.value && section.value === "imports"),
+  // 有排队 / 跑着的记录时每 1.5 秒看一眼（与对话框里盯进度同一个节奏），都停了就不轮询。
+  // 对话框关着的时候进度条不在了，这张表就是唯一的进度面
+  refetchInterval: query => {
+    const rows = query.state.data?.imports ?? [];
+    return rows.some(im => im.status === "queued" || im.status === "running") ? 1500 : false;
+  }
+});
+const importRows = computed(() => imports.data.value?.imports ?? []);
+/* 分页条是列表页骨架自带的那一条：记录在客户端，按页切片 */
+const importPage = ref(1);
+const importPageSize = ref(10);
+const pagedImports = computed(() =>
+  importRows.value.slice(
+    (importPage.value - 1) * importPageSize.value,
+    importPage.value * importPageSize.value
+  )
+);
+const importing = ref(false);
+/** 对话框打开后要盯的那条：「重新导入」排出来的新任务；全新导入是 null */
+const importTrackId = ref<string | null>(null);
+const retryingImport = ref<string | null>(null);
+const importDetail = ref<RdfImportView | null>(null);
+function openImport() {
+  importTrackId.value = null;
+  importing.value = true;
+}
+async function retryImport(im: RdfImportView) {
+  retryingImport.value = im.id;
+  try {
+    const res = await retryRdfImport(kbId.value, im.id);
+    queryClient.invalidateQueries({ queryKey: ["rdf-imports", kbId.value] });
+    importTrackId.value = res.id;
+    importing.value = true;
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e));
+  }
+  retryingImport.value = null;
 }
 </script>
 
@@ -789,6 +850,103 @@ function resetAuditQuery() {
             </div>
           </template>
 
+          <!-- ======== 数据导入（RDF：本体与实体数据）：节标题行 + 表格卡。没有筛选，不给搜索卡 ======== -->
+          <template v-if="section === 'imports'">
+            <!-- 节标题；右侧动作区是本节唯一的主行动（成员节同位）。导入是写动作：只读成员
+                 不给入口（原在文库页时与「上传」同一道闸，点了也只会在提交时被拒） -->
+            <div class="mb-4 flex shrink-0 items-start justify-between gap-4">
+              <h2 class="min-w-0 text-card-title font-semibold text-ink">
+                {{ S.kbset.imports }}
+              </h2>
+              <el-button
+                v-if="canWrite"
+                type="primary"
+                class="shrink-0"
+                @click="openImport"
+              >
+                <Icon icon="lucide:upload" width="14" height="14" class="mr-1" />
+                {{ S.rdfImport.title }}
+              </el-button>
+            </div>
+
+            <!-- 表格卡：一行一次导入（两部分的计数、状态），细账在「详情」里 -->
+            <div class="list-page">
+              <div class="pagecont-bottom">
+                <el-table
+                  v-loading="imports.isLoading.value"
+                  :data="pagedImports"
+                  row-key="id"
+                >
+                  <!-- 两行：文件名 + 谁什么时候导的（成员表「名字 + 邮箱」同一个写法）。
+                       1366 宽下内容区只有 829px：「导入人 · 时间」单摆一列，各列宽度加起来
+                       会把最右的「操作」列挤出可视区（2026-12-15 走查）。
+                       「操作」列定宽 176：英文的「Import again」「Detail」并排要这么多，
+                       窄了会摞成两行；其余弹性列在 1366 下刚好铺满 -->
+                  <el-table-column :label="S.rdfImport.colFile" min-width="200">
+                    <template #default="{ row: im }">
+                      <div class="truncate font-mono text-ink" :title="im.filename">
+                        {{ im.filename }}
+                      </div>
+                      <div class="truncate text-sub text-ink-2">
+                        {{
+                          S.rdfImport.by(
+                            im.imported_by_name ?? "—",
+                            localDateTime(im.imported_at).slice(0, 16)
+                          )
+                        }}
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="S.rdfImport.colStatus" width="104" align="center">
+                    <template #default="{ row: im }">
+                      <UChip :tone="importStatusTone(im.status)">
+                        {{ S.rdfImport.status[im.status] }}
+                      </UChip>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="S.rdfImport.colVocabulary" min-width="150" align="center">
+                    <template #default="{ row: im }">
+                      <span class="tabular-nums">{{ importVocabularyCell(im) }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column :label="S.rdfImport.colEntities" min-width="160" align="center">
+                    <template #default="{ row: im }">
+                      <span class="tabular-nums">{{ importEntitiesCell(im) }}</span>
+                    </template>
+                  </el-table-column>
+                  <!-- 操作列：文字链接。「重新导入」是写动作，只读成员只留「详情」 -->
+                  <el-table-column :label="S.ui.actions" width="176" align="center">
+                    <template #default="{ row: im }">
+                      <el-button
+                        v-if="canWrite && canRetryImport(im)"
+                        link
+                        type="primary"
+                        :loading="retryingImport === im.id"
+                        @click="retryImport(im)"
+                      >
+                        {{ S.rdfImport.retry }}
+                      </el-button>
+                      <el-button link type="primary" @click="importDetail = im">
+                        {{ S.rdfImport.detail }}
+                      </el-button>
+                    </template>
+                  </el-table-column>
+                  <template #empty>
+                    <div class="py-8 text-body text-ink-2">
+                      {{ S.rdfImport.noHistory }}
+                    </div>
+                  </template>
+                </el-table>
+                <pagination
+                  v-show="importRows.length > 0"
+                  :total="importRows.length"
+                  v-model:page="importPage"
+                  v-model:limit="importPageSize"
+                />
+              </div>
+            </div>
+          </template>
+
           <!-- ======== Activity（审计台账）：搜索卡 + 表格卡（时间 / 操作人 / 动作 / 对象） ======== -->
           <template v-if="section === 'activity'">
             <h2 class="mb-4 shrink-0 text-card-title font-semibold text-ink">
@@ -998,5 +1156,14 @@ function resetAuditQuery() {
       @confirm="removeKb.mutate()"
       @cancel="confirmDelete = false"
     />
+
+    <!-- 导入 RDF（「数据导入」节的两个入口共用一个对话框）：全新导入不带要盯的记录；
+         「重新导入」带着新排的那条，打开就盯着进度 -->
+    <RdfImportDialog
+      v-model:open="importing"
+      :kb-id="kbId"
+      :track-id="importTrackId"
+    />
+    <RdfImportDetailDialog :row="importDetail" @close="importDetail = null" />
   </div>
 </template>

@@ -99,7 +99,7 @@ const queryClient = useQueryClient();
 // KbScope 对等物（每个 kb 页面 setup 调一次）
 const scope = useKbScope();
 // 权限闸（W2）：改本体是写动作——editor+ 才给新建/编辑/连接入口。
-// RDF 导入（带本体、带实例数据的文件都走它）在知识文库页，不在这一页
+// RDF 导入（带本体、带实例数据的文件都走它）在库设置的「数据导入」节，不在这一页
 const { canManage: canEdit } = useKbRole();
 const kbId = computed(
   () => (route.params as { kbId?: string } | undefined)?.kbId ?? ""

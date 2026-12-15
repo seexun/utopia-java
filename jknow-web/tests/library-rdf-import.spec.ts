@@ -1,8 +1,9 @@
-/* 知识文库页头的写入口（W2 写面板：预览→确认→落库）：与上传同一道闸——非 viewer 才给入口；
-   只读账号点了也只会在提交时被拒，不如不给。
-   - 「导入」（RDF：带本体、带实例数据的文件都从这一个口进）：知识库级的，不随所选作用域变。
-     入口原先在本体页左栏（本体导入）；一个文件可以同时带本体与实例数据，分两处导两次
-     不合适，「本体」这个位置也不该收实体——移到这里，闸跟着一起钉。
+/* 知识文库页头的写入口（W2 写面板）：与上传同一道闸——非 viewer 才给入口；只读账号点了
+   也只会在提交时被拒，不如不给。
+   - RDF「导入」不在这一页（2026-12-15 从页头挪去知识库设置的「数据导入」节，见
+     tests/kb-settings-imports.spec.ts）：文库页的一行是一篇文档，导进来的本体与实体在
+     文档表里看不见——入口在、结果不在；挨着「上传文件」还容易被当成传文档。这里只钉
+     「它不在」。
    - 「更多」菜单里的「重建图谱」：库管理员、且只在全部文档视图给。它原与「重试失败」同在
      表格卡的工具行，没有失败文档时孤零零占一行（2026-12-15 用户走查）。
    重建知识图谱会把导入进来的实体与事实一并清掉，确认框要写明数量。 */
@@ -126,23 +127,19 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("文库页头「导入」是写动作", () => {
-  it("editor：页头给「导入」；它是知识库级的，不随所选作用域变", async () => {
-    await mountLibraryAs("editor");
-    expect(named(S.library.import)).toHaveLength(1);
-    expect(named(S.library.upload)).toHaveLength(1);
-    // 上传只认手动语义的目的地（已删除视图收起），导入不认：换到已删除视图，导入还在。
-    // 已删那一栏只在有墓碑时出现——直接走路由的 src 参数
-    await router!.push("/kb/kb1/library?src=deleted");
-    await flushPromises();
-    expect(named(S.library.upload)).toHaveLength(0);
-    expect(named(S.library.import)).toHaveLength(1);
-  });
+describe("RDF 导入的入口不在文库页（在知识库设置的「数据导入」节）", () => {
+  it.each(["editor", "owner"] as const)(
+    "%s：页头有「上传」，没有「导入 RDF」",
+    async role => {
+      await mountLibraryAs(role);
+      expect(named(S.rdfImport.title)).toHaveLength(0);
+      expect(named(S.library.upload)).toHaveLength(1);
+    }
+  );
 
-  it("viewer：页头不给「导入」，也不给「上传」，更没有「更多」", async () => {
+  it("viewer：页头不给「上传」，更没有「更多」", async () => {
     await mountLibraryAs("viewer");
-    // 只读账号点「导入」只会在提交时被拒——写入口不露出来
-    expect(named(S.library.import)).toHaveLength(0);
+    expect(named(S.rdfImport.title)).toHaveLength(0);
     expect(named(S.library.upload)).toHaveLength(0);
     expect(moreTrigger()).toBeUndefined();
   });

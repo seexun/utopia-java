@@ -606,15 +606,12 @@ export const zh: Strings = {
     cleanupConfirm: "删除它们",
     deleteSourceTitle: "删除这个来源",
     dangerZone: "危险操作",
-    import: "导入",
     rebuildClearsImports: (entities: number, facts: number) =>
       `其中 ${entities} 个实体、${facts} 条事实是 RDF 导入进来的，一并清除；导入记录保留，可重新导入。`
   },
-  /* ---- RDF 导入（知识库级：一个文件可以同时带本体与实例数据） ---- */
+  /* ---- RDF 导入（知识库级：一个文件可以同时带本体与实例数据；入口在库设置「数据导入」节） ---- */
   rdfImport: {
-    title: "导入",
-    tabImport: "导入",
-    tabHistory: "导入记录",
+    title: "导入 RDF",
     pick: "选择文件",
     change: "换一个",
     // 空态的两行：收什么文件、里面装什么与上限（用户 2026-12-15 点名要求，说明文字约定的例外）
@@ -679,7 +676,6 @@ export const zh: Strings = {
     colStatus: "状态",
     colVocabulary: "类 / 关系 / 属性",
     colEntities: "实体 / 事实",
-    colWhen: "导入",
     detail: "详情",
     noHistory: "还没有导入过。",
     by: (who: string, when: string) => `${who} · ${when}`,
@@ -1593,6 +1589,7 @@ export const zh: Strings = {
     title: "库设置",
     general: "常规",
     members: "成员",
+    imports: "数据导入",
     materialize: "物化推理",
     autoResolveTypes: "抽取后自动归一实体类型",
     governance: "让智能体处理实体消解队列",

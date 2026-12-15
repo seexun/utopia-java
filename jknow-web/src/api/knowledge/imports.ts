@@ -1,4 +1,4 @@
-/* RDF 导入（知识库级：一个文件可以同时带本体与实例数据，入口在知识文库页）。
+/* RDF 导入（知识库级：一个文件可以同时带本体与实例数据，入口在库设置的「数据导入」节）。
    预览只算不写；导入排一个后台任务，进度与结果看记录。 */
 import { http } from "./client";
 import type { RdfImportPlan, RdfImportView } from "./types";
