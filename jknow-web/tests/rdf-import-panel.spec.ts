@@ -172,6 +172,26 @@ afterEach(() => {
 });
 
 describe("RDF 导入对话框：预览两块、导入、进度", () => {
+  it("没选文件时说清能导什么；有预览看以后这句话让位，文件被清空了再回来", async () => {
+    mountDialog();
+    await flushPromises();
+    // 标题只写「导入」：空态靠这两行说清收的是 RDF（格式一行，内容与上限一行）
+    expect(text()).toContain(S.rdfImport.formats);
+    expect(text()).toContain(S.rdfImport.scope);
+
+    m.preview.mockResolvedValue(PLAN);
+    await pick(new File(["x"], "kb.ttl"));
+    expect(text()).not.toContain(S.rdfImport.formats);
+    expect(text()).not.toContain(S.rdfImport.scope);
+
+    // 读不了的文件被清空：错处亮出来，这两行跟着回来
+    m.preview.mockRejectedValue(new Error("bad_rdf_file"));
+    await pick(new File(["x"], "broken.ttl"));
+    expect(text()).toContain("bad_rdf_file");
+    expect(text()).toContain(S.rdfImport.formats);
+    expect(text()).toContain(S.rdfImport.scope);
+  });
+
   it("选文件即预览：本体与实体数据各一块，数字、警告、导不进的原因都在", async () => {
     m.preview.mockResolvedValue(PLAN);
     mountDialog();

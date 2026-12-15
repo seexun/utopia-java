@@ -441,6 +441,17 @@ export const RdfImportPanel = defineComponent({
           )}
         </div>
         {error.value && <p class="mt-2 text-body text-danger">{error.value}</p>}
+        {/* 没选文件时说清能导什么（用户 2026-12-15 点名要求——全站「不加说明文字」约定在这里的
+            显式例外：标题只写「导入」，又摆在文库页，看不出它收的是 RDF 而不是文档）。
+            两句各占一行，不靠自动折行（折出来断在「文件 / 里」）。
+            选了文件、有预览看以后这句话让位；文件读不出来被清空了，它再回来 */}
+        {!file.value && (
+          <p class="mt-2 text-sub text-ink-2">
+            {S.rdfImport.formats}
+            <br />
+            {S.rdfImport.scope}
+          </p>
+        )}
 
         {plan.value && (
           <div class="mt-4 space-y-4">

@@ -673,6 +673,10 @@ export const en = {
     tabHistory: "Import records",
     pick: "Choose file",
     change: "Choose another",
+    // The two lines in the empty state: which files, then what is inside them and the limits (asked for by the user on 2026-12-15)
+    formats: "RDF files: Turtle (.ttl), N-Triples (.nt) or RDF/XML (.rdf / .owl).",
+    scope:
+      "The ontology and the instance data can share one file; each file is limited to 32 MB and 500,000 triples.",
     reading: "Reading…",
     apply: "Import",
     cancel: "Cancel",

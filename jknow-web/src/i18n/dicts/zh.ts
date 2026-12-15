@@ -617,6 +617,9 @@ export const zh: Strings = {
     tabHistory: "导入记录",
     pick: "选择文件",
     change: "换一个",
+    // 空态的两行：收什么文件、里面装什么与上限（用户 2026-12-15 点名要求，说明文字约定的例外）
+    formats: "支持 RDF 文件：Turtle（.ttl）、N-Triples（.nt）、RDF/XML（.rdf / .owl）。",
+    scope: "本体和实体数据可以放在同一个文件里，单个文件不超过 32 MB、50 万条三元组。",
     reading: "读取中…",
     apply: "导入",
     cancel: "取消",
