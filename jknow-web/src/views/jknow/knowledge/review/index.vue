@@ -59,6 +59,7 @@ import { useKbContextHook } from "@/store/knowledge/modules/kb";
 import { useKbScope } from "@/composables/useKbScope";
 /* 库不存在/无权访问的共用状态页（审查 L6） */
 import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
+import PageHeader from "@/components/PageHeader/index.vue";
 import { useKbRole } from "@/composables/useKbRole";
 import { ReviewKpiBar, ReviewStatsCard } from "./overview";
 import {
@@ -579,18 +580,14 @@ function setPicked(on: boolean, id?: string) {
          <Transition mode="out-in"> 对 Fragment 根离场卡死后吞掉 enter，
          菜单跳转渲染空白主区（dev 注释是真实节点，prod 丢弃故不复现）。 -->
     <div>
-      <!-- 页头卡（重排批 2026-11-26 治乱走查，用户拍板）：标题 + kb chip +
-           KPI 概览条——原 8 张统计大卡浓缩为四个数，一行扫完。
-           KPI 数据来自 reviewSummary；加载中先不渲染（卡片只剩标题行） -->
-      <div class="card mb-[15px]">
-        <!-- 库名 chip 已撤：左下角库切换器常驻显示当前库名（用户走查） -->
-        <div class="flex items-center gap-2 border-b border-line pb-2">
-          <h1 class="text-page leading-[1.3] font-extrabold text-ink">{{ S.review.title }}</h1>
-        </div>
-        <div class="pt-3">
-          <ReviewKpiBar v-if="summary.data.value" :summary="summary.data.value" />
-        </div>
-      </div>
+      <!-- 页头（2026-12-15 用户走查：统计卡太占位置）：标题 + KPI 四个数并进同一行，与文库页
+           同一个 PageHeader，白色页头卡撤除。KPI 沿革：重排批 2026-11-26 把原 8 张统计大卡
+           浓缩为四个数。数据来自 reviewSummary；加载中先不渲染（只剩标题） -->
+      <PageHeader class="mb-[15px]" :title="S.review.title">
+        <template v-if="summary.data.value" #meta>
+          <ReviewKpiBar :summary="summary.data.value" />
+        </template>
+      </PageHeader>
 
       <!-- 两栏：左=队列导航（语义四组 + 计数，滚动钉住）；右=选中队列的处理台。
            病灶治理：同一组队列只说一遍（导航是唯一入口），办事不回头找导航。

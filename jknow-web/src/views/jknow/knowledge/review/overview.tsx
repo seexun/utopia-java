@@ -143,8 +143,9 @@ function DailyBars(props: { days: ReviewSummary["decided"]["daily"] }) {
 
 /* ===== 重排批（2026-11-26 治"乱"走查，用户拍板）=====
    原 ReviewOverview（8 张统计大卡平铺）拆成两件：
-   - ReviewKpiBar：页头卡里的四个数（待我处理/近30天已办/最久等待/超14天队列），
-     一行扫完，取代平铺大卡；
+   - ReviewKpiBar：页头标题行里的四个数（待我处理/近30天已办/最久等待/超14天队列），
+     一行扫完，取代平铺大卡（2026-12-15 随文库页统计并进标题行：原先是页头卡里的
+     四个大数，卡太占位置，用户走查后撤卡）；
    - ReviewStatsCard：右栏收尾的折叠统计卡（办过的/agent/成色），默认收起——
      待办在前、统计在后。等着办的 8 卡撤除：队列入口与计数只住在左导航。
    数据依旧全来自 GET /review/summary，这里只画不算。 */
@@ -193,21 +194,14 @@ export const ReviewKpiBar = defineComponent({
         }
       ];
       return (
-        <div class="flex flex-wrap items-center gap-x-8 gap-y-2">
+        // .page-stat / .page-stat-value 住 PageHeader 的 components 层：与文库页标题行的统计
+        // 同一种写法；标黄 / 标红是工具类，压得过它
+        <div class="flex flex-wrap items-baseline gap-y-1">
           {items.map(it => (
-            <div key={it.label} class="flex items-baseline gap-2">
-              <span
-                // 与文库统计卡同一档数字（28/800、-0.02em，见 library 的 .lib-stat-value）；
-                // 原为 26px/700
-                class={[
-                  "text-stat font-extrabold leading-none tracking-[-0.02em] tabular-nums",
-                  it.cls
-                ]}
-              >
-                {it.value}
-              </span>
-              <span class="text-sub text-ink-2">{it.label}</span>
-            </div>
+            <span key={it.label} class="page-stat">
+              <span class={["page-stat-value", it.cls]}>{it.value}</span>
+              {it.label}
+            </span>
           ))}
         </div>
       );

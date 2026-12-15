@@ -5,7 +5,7 @@
      「撤销」原路复活/恢复/真删 purge 打字级确认/失败原文与丢弃详情两张窗）、
      全库重建（清算语义，KB admin，打字级确认）。
      reskin-b1 模板层重造（script 逻辑零动，仅 import + 纯展示 computed）：
-     PageHeader + 统计卡条 + 搜索行/表格一体卡（el-table，形态来自 theme.scss
+     PageHeader（统计并进标题行，2026-12-15）+ 搜索行/表格一体卡（el-table，形态来自 theme.scss
      全局 .el-table 规则）+ 空库虚线拖放卡；行内容自旧壳 write.tsx 行组件逐格
      迁入模板，交互接线（mutation/弹窗）全部原样。
      2026-12-12 列表骨架对齐示例系统（与若依原生列表页、个人中心五页同款）：搜索卡
@@ -26,11 +26,8 @@ import SettingsIcon from "~icons/lucide/settings";
 import BookOpenIcon from "~icons/lucide/book-open";
 import KeyRoundIcon from "~icons/lucide/key-round";
 import WaypointsIcon from "~icons/lucide/waypoints";
-/* 重造新增 import（reskin-b1）：纯展示件——统计卡图标 + 失败徽章图标 */
+/* 重造新增 import（reskin-b1）：纯展示件——失败徽章图标（统计卡图标随统计并进标题行撤除） */
 import CircleAlertIcon from "~icons/lucide/circle-alert";
-import FileTextIcon from "~icons/lucide/file-text";
-import FolderOpenIcon from "~icons/lucide/folder-open";
-import LayersIcon from "~icons/lucide/layers";
 import {
   documents,
   extractionDrops,
@@ -487,7 +484,7 @@ const rowBusy = computed(
     extract.isPending.value ||
     reprocess.isPending.value
 );
-/** 统计卡「文本块」：当前页各行分块数之和（口径见上） */
+/** 标题行统计「文本块」：当前页各行分块数之和（口径见页头注释） */
 const chunkSum = computed(() =>
   pagedDocs.value.reduce((n, d) => n + (d.chunk_count ?? 0), 0)
 );
@@ -529,7 +526,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
     <!-- 文档区：只留左缘 16px 与来源栏隔开，上 / 右 / 下贴内容区——页头顶边、两张卡的
          右缘与底边和其它列表页同一条线（原先四周各多留 16px，还给滚动条预留了 6px
          gutter，表格卡比别的页短一截、窄一截）。列表在卡内滚，这一层常态下不出滚动条，
-         所以不再需要 gutter（只有上面的统计卡 / 状态条把高度吃紧时才整页滚）。
+         所以不再需要 gutter（只有上面的状态条把高度吃紧时才整页滚）。
          它同时是拖放区——真反馈是 dragging 时的 highlight，常态下指针经过亮一下边框 -->
     <div
       class="min-w-0 flex-1 overflow-y-auto overscroll-contain pl-4"
@@ -542,8 +539,22 @@ function rowSourceIcon(row: SourceDoc): Component | null {
              （headerTitle 随所选作用域：all=文库/选中来源=来源名/…）；库名副题
              已撤（左下角库切换器常驻显示，用户走查）；
              唯一主行动=上传按钮，canUpload 闸原样（canWrite 且手动语义目的地）；
-             「导入」（RDF）是知识库级的写动作，只走 canWrite，不随所选来源变 -->
+             「导入」（RDF）是知识库级的写动作，只走 canWrite，不随所选来源变。
+             统计并进标题行（2026-12-15 用户走查）：原为页头下的三张统计卡，占一整行，
+             表格被压到半屏以下。口径不变——文档数=当前作用域 total、文本块=当前页行和、
+             来源数=来源列表长度，不新增后端端点 -->
         <PageHeader :title="headerTitle">
+          <template #meta>
+            <span class="page-stat">
+              <span class="page-stat-value">{{ totalDocs }}</span>{{ S.nav.docs }}
+            </span>
+            <span class="page-stat">
+              <span class="page-stat-value">{{ chunkSum }}</span>{{ S.library.colChunks }}
+            </span>
+            <span class="page-stat">
+              <span class="page-stat-value">{{ sourceList.length }}</span>{{ S.library.sources }}
+            </span>
+          </template>
           <template #extra>
             <el-button v-if="canWrite" @click="importing = true">
               <ImportIcon width="14" height="14" class="mr-1" />
@@ -559,39 +570,6 @@ function rowSourceIcon(row: SourceDoc): Component | null {
             </el-button>
           </template>
         </PageHeader>
-
-        <!-- 统计卡条（六要素之二，styleGuide 范式）：文档数 / 文本块 / 来源数。
-             口径见 script 纯展示段注释（文档数=当前作用域 total、文本块=当前页
-             行和、来源数=来源列表长度——不新增后端端点） -->
-        <div class="stat-grid lib-stats">
-          <div class="lib-stat">
-            <div class="lib-stat-icon is-primary">
-              <FileTextIcon width="20" height="20" />
-            </div>
-            <div class="lib-stat-info">
-              <div class="lib-stat-value">{{ totalDocs }}</div>
-              <div class="lib-stat-label">{{ S.nav.docs }}</div>
-            </div>
-          </div>
-          <div class="lib-stat">
-            <div class="lib-stat-icon is-success">
-              <LayersIcon width="20" height="20" />
-            </div>
-            <div class="lib-stat-info">
-              <div class="lib-stat-value">{{ chunkSum }}</div>
-              <div class="lib-stat-label">{{ S.library.colChunks }}</div>
-            </div>
-          </div>
-          <div class="lib-stat">
-            <div class="lib-stat-icon is-warning">
-              <FolderOpenIcon width="20" height="20" />
-            </div>
-            <div class="lib-stat-info">
-              <div class="lib-stat-value">{{ sourceList.length }}</div>
-              <div class="lib-stat-label">{{ S.library.sources }}</div>
-            </div>
-          </div>
-        </div>
 
         <input
           ref="fileInput"
@@ -825,7 +803,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
         />
         <template v-else>
           <!-- 搜索卡 + 表格卡（示例系统的列表骨架，与若依列表页 / 个人中心五页同款）。
-               外面再包一层带下限的弹性层：上面的统计卡 / 状态条 / 进度条把高度吃紧时，
+               外面再包一层带下限的弹性层：上面的状态条 / 进度条把高度吃紧时，
                列表区至少留 260px，再多就整页滚（.list-page 自己是 min-height:0） -->
           <div class="flex min-h-[260px] flex-1 flex-col">
             <div class="list-page">
@@ -1265,67 +1243,9 @@ function rowSourceIcon(row: SourceDoc): Component | null {
 /* 重造层（reskin-b1）：只引令牌（--color-* / --radius-* / --shadow-* /
    --transition-base），禁硬编码色值；卡容器/徽章/表格基础形态来自全局
    .card / .badge-soft / .el-table（theme.scss）。搜索卡 / 表格卡的外观与撑满链在
-   theme.scss 的 .list-page，这里不重复 */
-
-/* ===== 统计卡条（styleGuide StatCard 形态同构；3 卡满轨 3 列，窄屏降
-   2 列——断点对齐全局 .stat-grid 的 ≤1200px 语义；观感取舍：不收空位）===== */
-.lib-stats {
-  grid-template-columns: repeat(3, 1fr);
-  margin-bottom: 16px;
-
-  @media (max-width: 1200px) {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-.lib-stat {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  padding: 20px;
-  background-color: var(--el-bg-color);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
-
-.lib-stat-icon {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  font-size: 20px;
-  border-radius: 50%;
-
-  &.is-primary {
-    color: var(--color-link);
-    background: var(--color-primary-soft);
-  }
-  &.is-success {
-    color: var(--color-success-text);
-    background: var(--color-success-soft);
-  }
-  &.is-warning {
-    color: var(--color-warning-text);
-    background: var(--color-warning-soft);
-  }
-}
-
-.lib-stat-value {
-  font-size: 28px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-ink);
-}
-
-.lib-stat-label {
-  margin-top: 2px;
-  font-size: 13px;
-  color: var(--color-ink-3);
-}
+   theme.scss 的 .list-page，这里不重复。
+   统计原是页头下的三张卡（.lib-stats / .lib-stat*），2026-12-15 并进标题行——
+   写法与外观住在 PageHeader 的 .page-stat，这里不再有 */
 
 /* ===== 表格卡 ===== */
 .lib-table-card {
