@@ -29,6 +29,7 @@ beforeEach(() => {
 describe("samePageInKb：换库停在同一个页面上（旧仓 kb.tsx 语义）", () => {
   it("一级页面原位跟随", () => {
     expect(samePageInKb("/kb/A/graph", "A", "B")).toBe("/kb/B/graph");
+    expect(samePageInKb("/kb/A/sparql", "A", "B")).toBe("/kb/B/sparql");
     expect(samePageInKb("/kb/A/library", "A", "B")).toBe("/kb/B/library");
     expect(samePageInKb("/kb/A/settings", "A", "B")).toBe("/kb/B/settings");
   });

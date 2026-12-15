@@ -139,7 +139,29 @@ export const en = {
       "A state that ends where it starts holds at no moment. Give an end after the start, or leave it open.",
     unknown_marks: "A single date marks the start, the end, or neither.",
     marks_needs_state:
-      "Only a state property says what a single date marks. Events and timeless properties don't."
+      "Only a state property says what a single date marks. Events and timeless properties don't.",
+    // SPARQL 端点（图谱查询页）的拒绝原因
+    sparql_busy: "Too many queries are running — wait a few seconds and try again.",
+    sparql_missing_query: "The query is empty.",
+    sparql_graph_param:
+      "This endpoint serves one knowledge base — default-graph-uri / named-graph-uri cannot be set.",
+    sparql_bad_accept: "The Accept header could not be read.",
+    sparql_media_type:
+      "Send the query as application/sparql-query or as a form field.",
+    sparql_syntax: "The query has a syntax error.",
+    sparql_dataset_clause:
+      "FROM / FROM NAMED are not allowed here — the endpoint always serves this knowledge base.",
+    sparql_quad_template:
+      "CONSTRUCT takes a triple template; GRAPH inside the template is not supported.",
+    sparql_service_disabled:
+      "SERVICE is disabled — queries cannot reach other endpoints.",
+    sparql_not_acceptable: "That result format does not go with this query type.",
+    graph_too_large:
+      "This knowledge base has more than 2,000,000 current triples — too large to query.",
+    sparql_scan_limit:
+      "The query reads too many triples and was stopped — add conditions to narrow it down.",
+    sparql_timeout:
+      "The query did not finish within 30 seconds — narrow it down and try again."
   },
   /** 机器给的补充（cron 解析器的原话之类）缀在措辞后面 */
   errDetail: (msg: string, detail: string) => `${msg} (${detail})`,
@@ -322,6 +344,7 @@ export const en = {
     ask: "Chat",
     search: "Search",
     graph: "Graph",
+    sparql: "SPARQL",
     signOut: "Sign out",
     docs: "Docs",
     loading: "Loading…",
@@ -817,6 +840,18 @@ export const en = {
     searching: "Searching…",
     noResults: "No results found",
     chunkOf: (filename: string, seq: number) => `${filename} · section ${seq}`
+  },
+  /* SPARQL 查询页（图谱查询）：编辑区与结果区。查询语句与 true / false 是标识符，不进词典 */
+  sparql: {
+    run: "Run",
+    derivedGraph: "Derived graph",
+    rowsN: (n: number) => `${n} rows`,
+    triplesN: (n: number) => `${n} triples`,
+    tookMs: (ms: number) => `${ms} ms`,
+    truncated: "Truncated",
+    subject: "Subject",
+    predicate: "Predicate",
+    object: "Object"
   },
   ask: {
     streamInterrupted:
@@ -1939,6 +1974,7 @@ export const en = {
       "data_source.revoked": "revoked a data source grant",
       "kb.deleted": "deleted a knowledge base",
       "kb.exported": "exported a knowledge base",
+      "kb.sparql": "ran a SPARQL query",
       "mcp.tool_called": "called an MCP tool"
     } as Record<string, string>,
     addMember: "Add…",

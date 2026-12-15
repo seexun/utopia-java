@@ -102,6 +102,11 @@ public final class Names {
         return mint("violation", id.toString());
     }
 
+    /** SPARQL 快照里现行派生事实住的命名图：{@code …:graph:derived}（默认图里没有派生——推出来的不是谁断言的）。 */
+    public String derivedGraph() {
+        return mint("graph", "derived");
+    }
+
     /**
      * 本体自己长出来的类/关系用 <b>key</b> 而不是 uuid：key 是这个库内部就在用的标识
      * （UNIQUE (kb_id, key)，抽取提示词和 API 用的都是它），文件因此读得懂。

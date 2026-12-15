@@ -157,6 +157,39 @@ describe("api client：响应拦截器的全局失败处置", () => {
       .rejects.toMatchObject({ status: 500, message: S.err.server_internal });
   });
 
+  it("5xx 带稳定错误码：按码说（SPARQL 的 504 是查询超时，不是服务器坏了）", async () => {
+    stubAdapter(() => ({
+      status: 504,
+      data: { error: "query timed out", code: "sparql_timeout" }
+    }));
+    await expect(http.request("/v1/kbs/x/sparql", { method: "post" })).rejects.toMatchObject(
+      { status: 504, code: "sparql_timeout", message: S.err.sparql_timeout }
+    );
+  });
+
+  it("inlineFailure：失败由页面内联展示——403 / 5xx 都不弹全局提示", async () => {
+    stubAdapter(() => ({
+      status: 504,
+      data: { error: "query timed out", code: "sparql_timeout" }
+    }));
+    await expect(
+      http.request("/v1/kbs/x/sparql", { method: "post", inlineFailure: true })
+    ).rejects.toMatchObject({ status: 504, message: S.err.sparql_timeout });
+    stubAdapter(() => ({ status: 403, data: { error: "forbidden" } }));
+    await expect(
+      http.request("/v1/kbs/x/sparql", { method: "post", inlineFailure: true })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(toastMock).not.toHaveBeenCalled();
+  });
+
+  it("inlineFailure 的 401 仍走全局处置（会话过期跳登录页，页面做不了这件事）", async () => {
+    stubAdapter(() => ({ status: 401, data: { error: "Not signed in" } }));
+    await expect(
+      http.request("/v1/kbs/x/sparql", { method: "post", inlineFailure: true })
+    ).rejects.toMatchObject({ status: 401 });
+    expect(redirectSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("成功：2xx 直回解析后的响应体（snake_case 直用）", async () => {
     stubAdapter(url =>
       url.includes("/v1/auth/me")

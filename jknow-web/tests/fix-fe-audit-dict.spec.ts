@@ -43,6 +43,7 @@ const ACTIONS = [
   "kb.exported",
   "kb.member_removed",
   "kb.member_set",
+  "kb.sparql",
   "kb.updated",
   "mapping.decided",
   "mapping.revised",

@@ -2,6 +2,7 @@ package tech.seexun.jknow.web.knowledge.export;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.OffsetDateTime;
@@ -24,6 +25,7 @@ import tech.seexun.jknow.store.ExportStore.ExportEntity;
 import tech.seexun.jknow.store.ExportStore.ExportFact;
 import tech.seexun.jknow.store.ExportStore.ExportFactConflict;
 import tech.seexun.jknow.store.ExportStore.ExportRelation;
+import tech.seexun.jknow.store.GraphSnapshotStore.Edge;
 import tech.seexun.jknow.store.GraphWriteService.FactQualifier;
 
 /**
@@ -99,6 +101,11 @@ public final class RdfEmitter {
             stream.prefix(p[0], p[1]);
         }
         return new RdfEmitter(stream);
+    }
+
+    /** 往任意 Jena 流上写（SPARQL 快照把同一套三元组灌进内存数据集）：不开头、不声明前缀。 */
+    public static RdfEmitter into(StreamRDF sink) {
+        return new RdfEmitter(sink);
     }
 
     public void finish() {
@@ -305,18 +312,7 @@ public final class RdfEmitter {
         String stmt = names.fact(f.id());
         String subject = names.entity(f.subjectId());
         String predicate = f.predicateId() == null ? null : vocab.relation(f.predicateId());
-        Node object;
-        if (f.objectId() != null) {
-            object = node(names.entity(f.objectId()));
-        } else if (f.objectValue() != null) {
-            // An unbound statement still has an object; only its datatype is unknown.
-            // #821：解析不出来就别写，避免 rdf:object="" 这种空字面量把审计工具
-            // 误导成「事实无对象」；老代码的 {"summary":…} 整对象序列化漏洞是 #831
-            String datatype = f.predicateId() == null ? null : vocab.literalShape(f.predicateId())[0];
-            object = RdfLiterals.literalValue(f.objectValue(), datatype);
-        } else {
-            object = null;
-        }
+        Node object = objectOf(names, vocab, f.predicateId(), f.objectId(), f.objectValue());
 
         r(stmt, RDF_TYPE, RDF_STATEMENT);
         r(stmt, RDF_SUBJECT, subject);
@@ -379,11 +375,62 @@ public final class RdfEmitter {
         // 否则一个忽略具体化的消费者会读到「张三现在还管着那个项目」。「现在成立」按
         // 读出来的区间判（0022）：没起点的从最早证据起，结束了不知哪天的到说出它的
         // 那份文档为止。规则在 world_axis，这里只看投影出来的两端
-        boolean held = f.invalidatedAt() == null;
-        boolean holdsNow = f.holdsFrom() != null && !f.holdsFrom().isAfter(now)
-                && (f.holdsTo() == null || f.holdsTo().isAfter(now));
-        if (held && holdsNow && predicate != null && object != null) {
+        if (f.invalidatedAt() == null) {
+            currentTriple(subject, predicate, object, f.holdsFrom(), f.holdsTo(), now);
+        }
+    }
+
+    /**
+     * 宾语：实体走 IRI；字面值按谓词的 datatype 铸。解析不出来就返回 null，调用方不写这条边
+     * （#821：避免 rdf:object="" 这种空字面量把审计工具误导成「事实无对象」；老代码的
+     * {"summary":…} 整对象序列化漏洞是 #831）。
+     */
+    private static Node objectOf(Names names, Vocabulary vocab, UUID predicateId, UUID objectId,
+                                 JsonNode objectValue) {
+        if (objectId != null) {
+            return node(names.entity(objectId));
+        }
+        if (objectValue != null) {
+            // An unbound statement still has an object; only its datatype is unknown.
+            String datatype = predicateId == null ? null : vocab.literalShape(predicateId)[0];
+            return RdfLiterals.literalValue(objectValue, datatype);
+        }
+        return null;
+    }
+
+    /** 「现在成立」：读出来的区间盖住 now。投影不出下界的（没有起点也没有最早证据）不算。 */
+    public static boolean holdsNow(OffsetDateTime holdsFrom, OffsetDateTime holdsTo,
+                                   OffsetDateTime now) {
+        return holdsFrom != null && !holdsFrom.isAfter(now)
+                && (holdsTo == null || holdsTo.isAfter(now));
+    }
+
+    private void currentTriple(String subject, String predicate, Node object,
+                               OffsetDateTime holdsFrom, OffsetDateTime holdsTo, OffsetDateTime now) {
+        if (predicate != null && object != null && holdsNow(holdsFrom, holdsTo, now)) {
             sink.triple(Triple.create(node(subject), node(predicate), object));
+        }
+    }
+
+    /**
+     * 只写现行三元组那一条边，不带具体化语句：SPARQL 快照的默认图走这里（SparqlService）。
+     * 判据与铸法同 {@link #emitFact} 末尾那一条——查询看到的图和导出文件里的边是同一张。
+     */
+    public void emitCurrentTriple(Names names, Vocabulary vocab, Edge e, OffsetDateTime now) {
+        currentTriple(names.entity(e.subjectId()), vocab.relation(e.predicateId()),
+                objectOf(names, vocab, e.predicateId(), e.objectId(), e.objectValue()),
+                e.holdsFrom(), e.holdsTo(), now);
+    }
+
+    /**
+     * 派生事实的那条边，不带语句节点：SPARQL 快照的命名图走这里。宾语两条通道与
+     * {@link #emitDerived} 同一套。
+     */
+    public void emitDerivedTriple(Names names, Vocabulary vocab, Edge e) {
+        String predicate = vocab.relation(e.predicateId());
+        Node object = objectOf(names, vocab, e.predicateId(), e.objectId(), e.objectValue());
+        if (predicate != null && object != null) {
+            sink.triple(Triple.create(node(names.entity(e.subjectId())), node(predicate), object));
         }
     }
 

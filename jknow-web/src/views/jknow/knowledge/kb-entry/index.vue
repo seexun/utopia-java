@@ -1,7 +1,7 @@
 <!-- 菜单入口（P2 任务 4，V0102 起 8 个 C 菜单的统一 component）：kb 页不能直连——
      页面 kbId 严格取自 /kb/:kbId 路由参数（useKbScope），菜单路由 /knowledge/<页>
      上没有该参数，直连渲染＝全部查询 disabled 的死页。本组件两模式：
-     - kb 页（graph/search/chat/ontology/review/settings/ingest）：复用 useKbContext
+     - kb 页（graph/sparql/search/chat/ontology/review/settings/ingest）：复用 useKbContext
        的解析（workspaces→kbs，含空工作区自动建 General），落定后 replace 到
        /kb/{id}/{page}——与旧路径接管组件 KbRedirect 同构（那边页名取路径首段，
        这里取末段：/knowledge/graph 的首段是 knowledge）。ingest 域的页面载体是
@@ -46,6 +46,7 @@ function reload() {
 /** 菜单 path（=URL 末段）→ kb 页名。workspace 不在此列（原地渲染模式）。 */
 const KB_PAGES: Record<string, string> = {
   graph: "graph",
+  sparql: "sparql",
   search: "search",
   chat: "chat",
   ontology: "ontology",

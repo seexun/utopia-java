@@ -20,7 +20,7 @@ import tech.seexun.jknow.common.core.domain.model.LoginUser;
  * pt- 个人令牌的若依安全链兜底（P1 任务 8）：<b>Authorization: Bearer pt-...</b> 时
  * 验个人令牌（摘要查表 + 未撤 + 未过期，见 {@link PersonalTokenService#authenticate}），
  * 过了就以「发它的人」的若依身份进链——构造 {@link LoginUser}（userId=utopia_uuid
- * 反查 sys_user 的主档，permissions=V0100 全集 16 项）塞 SecurityContext；身后的
+ * 反查 sys_user 的主档，permissions=V0100 全集 16 项 + V0121 的 SPARQL 一项）塞 SecurityContext；身后的
  * {@link ClientContextBridgeFilter} 照常把 LoginUser 折算成业务 UserRow/ClientContext
  * 请求属性，业务端点零改动。
  *
@@ -37,8 +37,9 @@ public class PersonalTokenAuthFilter extends OncePerRequestFilter {
 
     /**
      * pt- 面的权限集（P2 任务 4 展开，P1 落字「全集展开」裁定兑现）：V0100 的 8 域
-     * list/edit 共 16 项逐字展开。<b>不能写 {@code knowledge:*}</b>——若依
-     * {@code @ss.hasPermi} 是精确匹配（仅 {@code *:*:*} 是通配），业务 controller
+     * list/edit 共 16 项逐字展开，外加 V0121 的 knowledge:sparql:list（SPARQL 查询端点
+     * 是给外部工具用的，个人令牌是它认的三种凭据之一）。<b>不能写 {@code knowledge:*}</b>
+     * ——若依 {@code @ss.hasPermi} 是精确匹配（仅 {@code *:*:*} 是通配），业务 controller
      * 挂上 {@code @PreAuthorize} 后通配串一律 403，这正是 P1 终审预告的坑。
      */
     private static final java.util.Set<String> PT_PERMISSIONS = java.util.Set.of(
@@ -49,7 +50,8 @@ public class PersonalTokenAuthFilter extends OncePerRequestFilter {
             "knowledge:chat:list", "knowledge:chat:edit",
             "knowledge:ingest:list", "knowledge:ingest:edit",
             "knowledge:review:list", "knowledge:review:edit",
-            "knowledge:settings:list", "knowledge:settings:edit");
+            "knowledge:settings:list", "knowledge:settings:edit",
+            "knowledge:sparql:list");
 
     private final PersonalTokenService tokens;
     private final UtopiaUuidResolver resolver;
@@ -92,10 +94,14 @@ public class PersonalTokenAuthFilter extends OncePerRequestFilter {
         // <b>豁免 MCP 面</b>（复审第 2 轮收口）：POST /api/v1/kbs/{id}/mcp 有意向读取
         // 令牌开放只读工具（源 mcp.rs：require_kb Viewer 即可，can_write 只决定写工具
         // 是否暴露）——范围语义由 McpController 按源自持，这里一刀切会把它误杀在门外
+        // <b>豁免 SPARQL 面</b>（V0121）：POST /api/v1/kbs/{id}/sparql 是协议里的查询提交
+        // 方式（查询长的时候客户端都走它），端点自己不写任何东西——读取令牌照常可查
         String method = request.getMethod();
-        boolean mcpFace = request.getRequestURI().matches("/api/v1/kbs/[^/]+/mcp");
-        if (!mcpFace && !"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)
-                && !auth.canWrite()) {
+        String uri = request.getRequestURI();
+        boolean mcpFace = uri.matches("/api/v1/kbs/[^/]+/mcp");
+        boolean sparqlFace = uri.matches("/api/v1/kbs/[^/]+/sparql");
+        if (!mcpFace && !sparqlFace && !"GET".equalsIgnoreCase(method)
+                && !"HEAD".equalsIgnoreCase(method) && !auth.canWrite()) {
             unauthorized(response);
             return;
         }

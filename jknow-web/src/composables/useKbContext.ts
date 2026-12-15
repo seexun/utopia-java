@@ -56,6 +56,7 @@ export async function resolveLegacyKbPath(path: string): Promise<string | null> 
   const page = seg === "kb-settings" ? "settings" : seg;
   const PAGES = [
     "graph",
+    "sparql",
     "search",
     "chat",
     "library",

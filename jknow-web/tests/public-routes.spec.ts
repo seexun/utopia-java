@@ -2,7 +2,7 @@
 // 源仓断言「公开页在壳外」（remaining.ts 不进 pure-admin 拍平树）；jknow 的路由
 // 体系换若依 router——kb/account 若依壳内联（规格 2026-11-18-kb-inline-layout）
 // 后语义翻转为「全部业务页在若依 Layout 壳内」：
-//   - /kb 是 Layout 壳记录（redirect → /library 保留在记录上），10 个
+//   - /kb 是 Layout 壳记录（redirect → /library 保留在记录上），11 个
 //     :kbId/* 页全部相对 path 挂 children、hidden 不进菜单、带真组件；
 //   - 旧路径族（/graph /search /chat /library /ontology /mappings /review
 //     /kb-settings）仍挂 KbRedirect 兜底组件（源仓 LegacyX 同构，独立整页）；
@@ -20,9 +20,10 @@ function routeOf(path: string) {
   return constantRoutes.find(r => r.path === path);
 }
 
-// /kb Layout 记录的 10 个子页（path 相对化：:kbId/…，无 /kb/ 前缀）
+// /kb Layout 记录的 11 个子页（path 相对化：:kbId/…，无 /kb/ 前缀）
 const KB_CHILD_PATHS = [
   ":kbId/graph",
+  ":kbId/sparql",
   ":kbId/search",
   ":kbId/library",
   ":kbId/doc/:docId",
@@ -46,14 +47,14 @@ const LEGACY_PATHS = [
 ];
 
 describe("kb 动态路由在 constantRoutes 的 Layout children（若依壳内联）", () => {
-  it("/kb 是 Layout 壳记录：hidden、redirect → /library、children 10 条", () => {
+  it("/kb 是 Layout 壳记录：hidden、redirect → /library、children 11 条", () => {
     const r = routeOf("/kb");
     expect(r, "constantRoutes 缺 /kb").toBeDefined();
     expect(r!.hidden).toBe(true);
     // 非懒加载的直挂组件（Layout import），区别于子页的 () => import(...) 惰函数
     expect(typeof r!.component).toBe("object");
     expect(String(r!.redirect)).toBe("/library");
-    expect(r!.children).toHaveLength(10);
+    expect(r!.children).toHaveLength(11);
   });
 
   it.each(KB_CHILD_PATHS)("/kb 子路由 %s：相对 path、hidden、带真组件", p => {

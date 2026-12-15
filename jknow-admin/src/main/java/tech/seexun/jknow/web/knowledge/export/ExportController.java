@@ -29,6 +29,7 @@ import tech.seexun.jknow.web.knowledge.rbac.Role;
 import tech.seexun.jknow.store.ExportStore;
 import tech.seexun.jknow.store.ExportStore.ExportClass;
 import tech.seexun.jknow.store.ExportStore.ExportRelation;
+import tech.seexun.jknow.store.GraphSnapshotStore;
 import tech.seexun.jknow.store.entity.KbRow;
 import tech.seexun.jknow.store.entity.UserRow;
 
@@ -176,8 +177,10 @@ public class ExportController {
         }
 
         // 现行三元组按「导出这一刻」判定，整份文件用同一个 now：边发边取当前时间的话，
-        // 同一份文件的前后两半会按两个不同的现在写
-        OffsetDateTime now = OffsetDateTime.now();
+        // 同一份文件的前后两半会按两个不同的现在写。
+        // 这个 now 取数据库时钟（原系统 rdf.rs 取的是应用时钟）：attested_from 是数据库的 now() 写的，
+        // 两个钟差几百毫秒是常事，拿应用时钟去比，刚落库的事实会有一瞬间从导出里缺席
+        OffsetDateTime now = GraphSnapshotStore.now(conn);
         after = null;
         List<ExportStore.ExportFact> facts;
         while (!(facts = ExportStore.factsPage(conn, kbId, after)).isEmpty()) {

@@ -80,6 +80,12 @@ export const constantRoutes = [
         meta: { title: "知识图谱" , activeMenu: "/workbench/graph" }
       },
       {
+        path: ":kbId/sparql",
+        component: () => import("@/views/jknow/knowledge/sparql/index.vue"),
+        hidden: true,
+        meta: { title: "图谱查询" , activeMenu: "/workbench/sparql" }
+      },
+      {
         path: ":kbId/search",
         component: () => import("@/views/jknow/knowledge/search/index.vue"),
         hidden: true,

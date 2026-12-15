@@ -18,7 +18,7 @@ import tech.seexun.jknow.common.uuids.Uuids;
  * pt- Bearer（不挂 postprocessor，真走 PersonalTokenAuthFilter 的摘要查表验签）打同一个
  * 业务端点同形 200；坏令牌/前缀不对 401；撤销后立刻 401（判断在 SQL 里）。
  * P2 任务 4 追加：业务面挂 @PreAuthorize 后的 pt- 双通复核——PT_PERMISSIONS 是 V0100
- * 全集 16 项（通配 knowledge:* 在 hasPermi 精确匹配下必 403），读写两面都要真过权限注解。
+ * 全集 16 项 + V0121 的 SPARQL 一项（通配 knowledge:* 在 hasPermi 精确匹配下必 403），读写两面都要真过权限注解。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TokensPatApiTests extends ApiTestBase {
@@ -133,14 +133,70 @@ class TokensPatApiTests extends ApiTestBase {
 
     /** rawGet 的 POST 形（MCP 面回归用）。 */
     protected Resp rawPost(String path, String bearer, String json) throws Exception {
+        return raw("POST", path, bearer, org.springframework.http.MediaType.APPLICATION_JSON,
+                json, org.springframework.http.MediaType.APPLICATION_JSON);
+    }
+
+    /** SPARQL 面的两种提交：POST 表单（query=…）与 GET ?query=；结果要 JSON。参数交给 MockMvc 编码。 */
+    protected Resp rawSparql(String method, String path, String bearer, String query) throws Exception {
         org.springframework.security.test.context.TestSecurityContextHolder.clearContext();
-        var result = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                .post(path).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                .content(json).accept(org.springframework.http.MediaType.APPLICATION_JSON)
-                .header("Authorization", "Bearer " + bearer)).andReturn();
+        var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .request(org.springframework.http.HttpMethod.valueOf(method), path)
+                .accept(org.springframework.http.MediaType.parseMediaType("application/sparql-results+json"))
+                .header("Authorization", "Bearer " + bearer);
+        if (method.equals("POST")) {
+            request = request.contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
+                    .param("query", query);
+        } else {
+            request = request.queryParam("query", query);
+        }
+        var result = mockMvc.perform(request).andReturn();
         String raw = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         return new Resp(result.getResponse().getStatus(),
                 raw.isEmpty() ? null : mapper.readTree(raw), raw);
+    }
+
+    private Resp raw(String method, String path, String bearer,
+                     org.springframework.http.MediaType contentType, String body,
+                     org.springframework.http.MediaType accept) throws Exception {
+        org.springframework.security.test.context.TestSecurityContextHolder.clearContext();
+        var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .request(org.springframework.http.HttpMethod.valueOf(method), path)
+                .accept(accept)
+                .header("Authorization", "Bearer " + bearer);
+        if (contentType != null) {
+            request = request.contentType(contentType).content(body);
+        }
+        var result = mockMvc.perform(request).andReturn();
+        String raw = result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        return new Resp(result.getResponse().getStatus(),
+                raw.isEmpty() ? null : mapper.readTree(raw), raw);
+    }
+
+    @Test
+    void readPatTokenCanRunSparqlQueriesByGetAndPost() throws Exception {
+        // V0121：SPARQL 端点对外部工具开放，个人令牌是它认的凭据——权限集里要有
+        // knowledge:sparql:list；POST 提交查询对读取令牌放行（端点自己不写任何东西）
+        jdbc.update("INSERT INTO kb_members (kb_id, user_id, role) VALUES (?, ?, 'viewer')", kbId, userId);
+        Resp issued = post("/api/v1/me/tokens", userId, "{\"name\":\"t8-sparql-read\",\"scope\":\"read\"}");
+        assertEquals(200, issued.status(), issued.raw());
+        String plain = issued.body().get("token").asText();
+        String id = issued.body().get("info").get("id").asText();
+        try {
+            String query = "ASK { ?s ?p ?o }";
+            Resp byPost = rawSparql("POST", "/api/v1/kbs/" + kbId + "/sparql", plain, query);
+            assertEquals(200, byPost.status(), "读取令牌 POST 提交查询（过权限注解、不被 scope 闸拦）\n" + byPost.raw());
+            org.junit.jupiter.api.Assertions.assertFalse(byPost.body().path("boolean").asBoolean(true), byPost.raw());
+            Resp byGet = rawSparql("GET", "/api/v1/kbs/" + kbId + "/sparql", plain, query);
+            assertEquals(200, byGet.status(), byGet.raw());
+            org.junit.jupiter.api.Assertions.assertFalse(byGet.body().path("boolean").asBoolean(true), byGet.raw());
+            // 对照：同一枚读取令牌打别的 POST 面仍被闸
+            assertEquals(401, rawPost("/api/v1/workspaces", plain, "{\"name\":\"should-fail\"}").status());
+        } finally {
+            // 收尾：这枚直接删行（撤销过的也留在列表里，会搅了同用户另一个用例的计数）
+            assertEquals(200, delete("/api/v1/me/tokens/" + id, userId).status(), "收尾撤令牌");
+            jdbc.update("DELETE FROM personal_tokens WHERE id = ?", UUID.fromString(id));
+        }
     }
 
     @Test
@@ -190,13 +246,13 @@ class TokensPatApiTests extends ApiTestBase {
         try {
             // 读面：类级 knowledge:workspace:list
             Resp read = rawGet("/api/v1/workspaces", writePlain);
-            assertEquals(200, read.status(), "pt-（16 项全集）过类级 workspace:list 注解\n" + read.raw());
+            assertEquals(200, read.status(), "pt-（权限全集）过类级 workspace:list 注解\n" + read.raw());
             // 写面：方法级 knowledge:settings:edit（真达业务层——嵌套签发一枚 read 令牌成功）
             Resp nested = rawPost("/api/v1/me/tokens", writePlain,
                     "{\"name\":\"t8-pat-nested\",\"scope\":\"read\"}");
             assertEquals(200, nested.status(), nested.raw());
             assertEquals(200, nested.code(),
-                    "pt- 过方法级 settings:edit 注解（若为 code:403 则权限集未展开为 16 项）\n" + nested.raw());
+                    "pt- 过方法级 settings:edit 注解（若为 code:403 则权限集未展开）\n" + nested.raw());
             nestedId = nested.body().get("info").get("id").asText();
             // 对照组：空权限集登录态 → 403 源 Forbidden 契约形状（@PreAuthorize 拒绝
             // 由 AppExceptionHandler.accessDenied 接住，不落 500 兜底）

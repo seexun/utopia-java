@@ -49,8 +49,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * V0119 RDF 导入记下名字语言（rdf_imports 加 name_lang——导入自己的导出时多语言名字按它定主名；
  * 表数不变：加列一）与
  * V0120 导入记录改名 data_imports（装两类导入：rdf | table——加 kind 与 mapping，索引、
- * 约束的名跟着改；表数不变：改名一、加列二）
- * 为本工程新写。
+ * 约束的名跟着改；表数不变：改名一、加列二）与
+ * V0121 SPARQL 查询页的菜单（2204 图谱查询，挂工作台下、知识图谱之后；权限位载体 2191；
+ * 行数 +2）为本工程新写。
  */
 @Testcontainers(disabledWithoutDocker = true)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -58,13 +59,12 @@ class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
      *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
-     *  + V0120 */
-    private static final int MIGRATION_COUNT = 121;
+     *  + V0120 + V0121 */
+    private static final int MIGRATION_COUNT = 122;
 
-    /** V0105 后 2100-2299 区间行数：3 M（2200/2210/2220）+ 8 C（2120 保留 + 2202/2203/2211/2212/2213/2214/2221）
-     *  + 16 F（V0103 退役的工作空间 2111/2112 由 V0105 补回为 perms 载体行挂 2200 下——
-     *  @PreAuthorize 仍引用 knowledge:workspace:list/edit，非 admin 缺此即 workspaces 403）= 27 */
-    private static final int KNOWLEDGE_MENU_COUNT = 27;
+    /** V0105 后 2100-2299 区间 27 行（3 M + 8 C + 16 F，见下）+ V0121 的 2 行（C 2204 图谱查询
+     *  + F 2191 权限位载体）= 29 */
+    private static final int KNOWLEDGE_MENU_COUNT = 29;
 
     /** 31（V0000：20 sys/gen + 11 qrtz）+ 80（V0001-V0099 业务表）+ 1 视图 derivation_premises
      *  - 1（V0101 DROP users）；information_schema.tables 含普通视图 */
@@ -73,8 +73,12 @@ class MigrationTests {
     /** V0000 种子 85 行 + V0100 新增 25 行 + V0103 净变动 -1（删 11：官网 1 + 旧目录/C 8 + 工作空间 F 2；
      *  增 10：新 M 3 + 新 C 7——2120 图谱为保留 UPDATE 不计新增）+ V0105 补回 2（工作空间
      *  perms 载体 F）+ V0109 部署级配置页 4（2300-2303，不在知识区间内）+ V0111 通用上传
-     *  权限位载体 F（2310，也不在知识区间内）= 116；V0116 只改 menu_name，不增不减行 */
-    private static final int MENU_COUNT = 116;
+     *  权限位载体 F（2310，也不在知识区间内）+ V0121 SPARQL 查询页 2（C 2204 + F 2191）
+     *  = 118；V0116 只改 menu_name，不增不减行 */
+    private static final int MENU_COUNT = 118;
+
+    /** V0121 加的权限位（SPARQL 端点）：区间内 knowledge:* F 行里唯一不来自 V0100 原集合的一项。 */
+    private static final String SPARQL_PERM = "knowledge:sparql:list";
 
     /** V0100 F 按钮 16 项 perms 原集合；V0103 曾删除工作空间 2 行（workspace:list/edit），
      *  V0105 补回为 perms 载体行（@PreAuthorize 面仍引用）——区间 16 行 F 应逐项取自此集合 */
@@ -112,15 +116,15 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0120 共 121 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0121 共 122 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
                 "public schema 应有 111 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users，不含 flyway_schema_history）");
         assertEquals("admin", queryInt2Str("select user_name from sys_user where user_id=1"));
         assertEquals(MENU_COUNT, queryInt("select count(*) from sys_menu"),
-                "sys_menu 应为 115 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
-                        + " + V0109 部署级配置页 4）");
+                "sys_menu 应为 118 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
+                        + " + V0109 部署级配置页 4 + V0111 通用上传权限位 1 + V0121 SPARQL 查询页 2）");
         assertEquals(3, queryInt("select count(*) from sys_job where invoke_target like 'jknowTask.%'"),
                 "sys_job 3 个任务 invoke_target 应全部为 jknowTask.* 前缀（钉住任务 2 改名联动）");
         // —— V0120 断言：导入记录改名 data_imports、装两类导入（kind / mapping），索引与约束的名跟到位 ——
@@ -144,20 +148,41 @@ class MigrationTests {
         assertEquals(0, queryInt("SELECT count(*) FROM pg_indexes WHERE tablename='data_imports' "
                 + "AND (indexname LIKE 'ontology_imports%' OR indexname LIKE 'rdf_imports%')"),
                 "V0120：索引名不应留着旧表名");
-        // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 8 C（2120 保留+新 7）+ 16 F = 27（V0105 补回 2）——
+        // —— V0121 断言：SPARQL 查询页挂工作台下、知识图谱之后，检索 / 对话各后移一位；权限位载体与授权 ——
+        assertEquals(2, queryInt(
+                "select count(*) from sys_menu where"
+                        + " (menu_id = 2204 and menu_name = '图谱查询' and parent_id = 2200 and order_num = 2"
+                        + " and path = 'sparql' and menu_type = 'C' and visible = '0' and status = '0'"
+                        + " and perms = 'knowledge:sparql:list' and component = 'jknow/knowledge/kb-entry/index')"
+                        + " or (menu_id = 2191 and menu_name = '查询列表' and parent_id = 2204 and menu_type = 'F'"
+                        + " and visible = '0' and status = '0' and perms = 'knowledge:sparql:list')"),
+                "V0121：C 2204「图谱查询」挂 2200 下 order 2、走 kb-entry；F 2191 是它的权限位载体");
+        assertEquals(4, queryInt(
+                "select count(*) from sys_menu where (menu_id = 2120 and parent_id = 2200 and order_num = 1)"
+                        + " or (menu_id = 2204 and parent_id = 2200 and order_num = 2)"
+                        + " or (menu_id = 2202 and parent_id = 2200 and order_num = 3)"
+                        + " or (menu_id = 2203 and parent_id = 2200 and order_num = 4)"),
+                "V0121：工作台下的顺序应为 知识图谱(1) → 图谱查询(2) → 知识检索(3) → 智能对话(4)");
+        assertEquals(2, queryInt(
+                "select count(*) from sys_role_menu where role_id = 2 and menu_id in (2204, 2191)"),
+                "V0121：两行都授给 role 2（普通角色持知识区间全量）");
+        assertEquals(0, queryInt(
+                "select count(*) from sys_role_menu where role_id = 3 and menu_id in (2204, 2191)"),
+                "V0121：演示只读角色不动（要不要让演示账号看到这一页由管理员在角色管理里勾）");
+        // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 9 C（2120 保留+新 7+V0121 的 2204）+ 17 F = 29 ——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299"),
-                "知识菜单（V0105 后 2100-2299 区间）应为 27 行（3 M + 8 C + 16 F——含补回的工作空间载体 2）");
+                "知识菜单（2100-2299 区间）应为 29 行（3 M + 9 C + 17 F——含补回的工作空间载体 2 与 V0121 的 2）");
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299 and visible = '0'"),
-                "知识菜单 27 行应全部 visible='0'（V0102 开启 + V0103 新增行直接显示 + V0105 补回行同口径）");
+                "知识菜单 29 行应全部 visible='0'（V0102 开启 + V0103 新增行直接显示 + V0105 补回行同口径）");
         assertEquals(0, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299 and visible = '1'"),
                 "区间内不应残留 visible='1' 隐藏行");
-        assertEquals(8, queryInt(
+        assertEquals(9, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299 and menu_type = 'C'"
                         + " and component = 'jknow/knowledge/kb-entry/index'"),
-                "8 个 C 页（2120 保留改造 + 新 7）component 应统一指菜单入口组件 kb-entry"
+                "9 个 C 页（2120 保留改造 + 新 7 + V0121 的 2204）component 应统一指菜单入口组件 kb-entry"
                         + "（kb 页 kbId 取自路由参数，kb-entry 解析当前库后跳转——V0102/V0103 一致口径）");
         assertEquals(3, queryInt(
                 "select count(*) from sys_menu where menu_id in (2200,2210,2220)"
@@ -268,12 +293,12 @@ class MigrationTests {
         // 期望：M 2200/2210/2220→0；C 2120→2200, 2202/2203→2200, 2211/2212/2213/2214→2210, 2221→2220；
         //      F 2111/2112→2200（V0105 补回的工作空间 perms 载体行）,
         //         2121/2122→2120, 2131/2132→2213, 2141/2142→2202, 2151/2152→2203,
-        //         2161/2162→2211, 2171/2172→2212, 2181/2182→2221。
+        //         2161/2162→2211, 2171/2172→2212, 2181/2182→2221, 2191→2204（V0121）。
         assertEquals(0, queryInt(
                 "select count(*) from sys_menu m where m.menu_id between 2100 and 2299"
                         + " and m.parent_id <> (case m.menu_id"
                         + " when 2200 then 0 when 2210 then 0 when 2220 then 0"
-                        + " when 2120 then 2200 when 2202 then 2200 when 2203 then 2200"
+                        + " when 2120 then 2200 when 2202 then 2200 when 2203 then 2200 when 2204 then 2200"
                         + " when 2211 then 2210 when 2212 then 2210 when 2213 then 2210 when 2214 then 2210"
                         + " when 2221 then 2220"
                         + " when 2111 then 2200 when 2112 then 2200"
@@ -283,21 +308,21 @@ class MigrationTests {
                         + " when 2151 then 2203 when 2152 then 2203"
                         + " when 2161 then 2211 when 2162 then 2211"
                         + " when 2171 then 2212 when 2172 then 2212"
-                        + " when 2181 then 2221 when 2182 then 2221 end)"),
-                "树形挂边逐行校验：区间 27 行 parent 应与期望映射完全一致（错挂行数应为 0）");
+                        + " when 2181 then 2221 when 2182 then 2221 when 2191 then 2204 end)"),
+                "树形挂边逐行校验：区间 29 行 parent 应与期望映射完全一致（错挂行数应为 0）");
         assertEquals(0, queryInt(
                 "select count(*) from sys_menu m where m.parent_id <> 0"
                         + " and not exists (select 1 from sys_menu p where p.menu_id = m.parent_id)"),
                 "sys_menu 不应存在孤儿行（parent 指向不存在的菜单）");
         // F perms 面：V0105 补回工作空间载体 2 行后回到 16 行，perms 值应逐项取自 V0100 原 16 项集合
         //（permission 值面零变动；V0103 曾仅剩 14 行——@PreAuthorize 面引用 knowledge:workspace:*
-        //  导致非 admin workspaces 403，V0105 补回收口）
+        //  导致非 admin workspaces 403，V0105 补回收口）；V0121 多一行 SPARQL 端点的权限位
         var fPerms = queryStrings(
                 "select perms from sys_menu where menu_type = 'F' and perms like 'knowledge:%' order by perms");
-        assertEquals(16, fPerms.size(), "V0105 补回工作空间载体 2 行后菜单内 knowledge:* F 行应为 16");
-        assertEquals(16, fPerms.stream().distinct().count(), "16 行 F perms 应无重复（list/edit 成对）");
-        assertTrue(fPerms.stream().allMatch(KNOWLEDGE_F_PERMS_V0100::contains),
-                "剩余 16 行 F perms 应逐项取自 V0100 原 16 项集合（F 权限值一字不动）");
+        assertEquals(17, fPerms.size(), "菜单内 knowledge:* F 行应为 17（V0105 后的 16 + V0121 的 SPARQL 权限位）");
+        assertEquals(17, fPerms.stream().distinct().count(), "17 行 F perms 应无重复（list/edit 成对）");
+        assertTrue(fPerms.stream().allMatch(p -> KNOWLEDGE_F_PERMS_V0100.contains(p) || SPARQL_PERM.equals(p)),
+                "F perms 应逐项取自 V0100 原 16 项集合，外加 V0121 的 knowledge:sparql:list（其余权限值一字不动）");
         // —— V0101 用户重绑断言 ——
         assertEquals(1, queryInt(
                 "select count(*) from information_schema.columns"
@@ -311,8 +336,8 @@ class MigrationTests {
         // —— V0105 授权断言：role 2 补齐知识区间全量 + 演示访客绑定 ——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_role_menu where role_id = 2 and menu_id between 2100 and 2299"),
-                "role 2 应持有知识区间全量 27 行授权（3 分组 M + 8 C + 16 F——非 admin 侧栏三分组可见的前提；"
-                        + "V0106 孤儿清/改绑均不动 role 2 此 27 行——V0105 不回退）");
+                "role 2 应持有知识区间全量 29 行授权（3 分组 M + 9 C + 17 F——非 admin 侧栏三分组可见的前提；"
+                        + "V0106 孤儿清/改绑均不动 role 2 此集——V0105 不回退；V0121 的两行同授）");
         assertEquals(0, queryInt(
                 "select count(*) from sys_menu m where m.menu_id between 2100 and 2299"
                         + " and not exists (select 1 from sys_role_menu rm"
@@ -327,11 +352,11 @@ class MigrationTests {
                         + " and menu_type = 'F' and parent_id = 2200 and visible = '0' and status = '0'"),
                 "V0105 补回的工作空间 perms 载体行 2111/2112 应为 F 型挂 2200 下、显示且正常"
                         + "（F 不进侧栏导航，仅向权限集合贡献 knowledge:workspace:list/edit）");
-        assertEquals(27, queryInt(
+        assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_role_menu where role_id = 2"),
-                "role 2 关联总数应为 27（V0000 基线 85 系统菜单 + V0105 知识区间 27 = 112，"
+                "role 2 关联总数应为 29（V0000 基线 85 系统菜单 + V0105 知识区间 27 = 112，"
                         + "V0106 孤儿行通用清去 (2,4) 若依官网关联 = 111；V0117 把系统菜单整段收回，"
-                        + "只剩知识区间）");
+                        + "只剩知识区间；V0121 加 SPARQL 查询页 2 行）");
         assertEquals(0, queryInt(
                 "select count(*) from sys_role_menu rm join sys_menu m on m.menu_id = rm.menu_id"
                         + " where rm.role_id = 2 and coalesce(m.perms, '') <> ''"

@@ -117,7 +117,22 @@ export const zh: Strings = {
       "起止相同的状态任何时刻都不成立。给一个晚于起点的终点，或者让它开着。",
     unknown_marks: "单个日期标的是开始、结束，或者都不是。",
     marks_needs_state:
-      "只有状态属性才说单个日期标的是什么，事件与恒常属性不说。"
+      "只有状态属性才说单个日期标的是什么，事件与恒常属性不说。",
+    // SPARQL 端点（图谱查询页）的拒绝原因
+    sparql_busy: "查询的人太多，等几秒再试。",
+    sparql_missing_query: "查询是空的。",
+    sparql_graph_param:
+      "这个端点只查一个知识库，不能带 default-graph-uri / named-graph-uri。",
+    sparql_bad_accept: "结果格式（Accept 头）读不出来。",
+    sparql_media_type: "查询要用 application/sparql-query 提交，或者走表单。",
+    sparql_syntax: "这条查询有语法错误。",
+    sparql_dataset_clause: "这里不能写 FROM / FROM NAMED——查哪个库由地址决定。",
+    sparql_quad_template: "CONSTRUCT 的模板只能是三元组，不能带 GRAPH。",
+    sparql_service_disabled: "SERVICE 查询已停用，不从这里连别的端点。",
+    sparql_not_acceptable: "要的结果格式与这类查询对不上。",
+    graph_too_large: "这个库的现行三元组超过了 200 万条，查不动。",
+    sparql_scan_limit: "这条查询要读的数据太多了，被中止——加条件缩小范围再试。",
+    sparql_timeout: "查询超过 30 秒被中止，缩小范围再试。"
   },
   errDetail: (msg: string, detail: string) => `${msg}（${detail}）`,
   toast: {
@@ -286,6 +301,7 @@ export const zh: Strings = {
     ask: "对话",
     search: "检索",
     graph: "图谱",
+    sparql: "SPARQL",
     signOut: "退出登录",
     docs: "文档",
     loading: "加载中…",
@@ -752,6 +768,17 @@ export const zh: Strings = {
     searching: "检索中…",
     noResults: "没有结果",
     chunkOf: (filename: string, seq: number) => `${filename} · 第 ${seq} 段`
+  },
+  sparql: {
+    run: "运行",
+    derivedGraph: "派生图",
+    rowsN: (n: number) => `${n} 行`,
+    triplesN: (n: number) => `${n} 条`,
+    tookMs: (ms: number) => `${ms} ms`,
+    truncated: "已截断",
+    subject: "主语",
+    predicate: "谓词",
+    object: "宾语"
   },
   ask: {
     streamInterrupted: "回答连接已中断，请重新打开会话查看状态。",
@@ -1744,6 +1771,7 @@ export const zh: Strings = {
       "data_source.revoked": "收回了一个数据源的授权",
       "kb.deleted": "删除了一个知识库",
       "kb.exported": "导出了知识库",
+      "kb.sparql": "执行了 SPARQL 查询",
       "mcp.tool_called": "调用了一次 MCP 工具"
     },
     addMember: "添加…",

@@ -1015,13 +1015,14 @@ public final class ExportStore {
     // JDBC 小工具
     // =====================================================================
 
-    private static UUID getUuid(ResultSet rs, String column) throws SQLException {
+    // 读结果集的三样（GraphSnapshotStore 同包共用）：uuid、timestamptz、jsonb
+    static UUID getUuid(ResultSet rs, String column) throws SQLException {
         Object v = rs.getObject(column);
         return v == null ? null : (UUID) v;
     }
 
     /** timestamptz 统一折 UTC（sqlx 解码 DateTime&lt;Utc&gt; 的对等——字面量格式化假定 UTC 时钟）。 */
-    private static OffsetDateTime at(ResultSet rs, String column) throws SQLException {
+    static OffsetDateTime at(ResultSet rs, String column) throws SQLException {
         OffsetDateTime v = rs.getObject(column, OffsetDateTime.class);
         return v == null ? null : v.withOffsetSameInstant(ZoneOffset.UTC);
     }
@@ -1070,7 +1071,7 @@ public final class ExportStore {
         return List.of();
     }
 
-    private static JsonNode jsonOrNull(ResultSet rs, String column) throws SQLException {
+    static JsonNode jsonOrNull(ResultSet rs, String column) throws SQLException {
         Object v = rs.getObject(column);
         if (v == null) {
             return null;

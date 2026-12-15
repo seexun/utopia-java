@@ -203,15 +203,21 @@ export class PureHttp {
           }
         }
         // 5xx 的服务端原文（"Internal server error" 之类）对用户没有信息量——
-        // 统一成一句可读的话，内联展示（创建用户弹窗那些）与 toast 同源可读
+        // 统一成一句可读的话，内联展示（创建用户弹窗那些）与 toast 同源可读。
+        // 带稳定错误码的 5xx 有自己的一句话（SPARQL 的 504 是查询超时，不是服务器坏了）
         if (status >= 500) {
-          text = S.err.server_internal;
+          text =
+            (code
+              ? (S.err as unknown as Record<string, string | undefined>)[code]
+              : undefined) ?? S.err.server_internal;
         }
+        const $config = error.config as PureHttpRequestConfig | undefined;
         // 守卫的会话探测（ensureMe）自带处置：不触发全局 401 硬跳
-        const skipGlobal401 =
-          (error.config as PureHttpRequestConfig | undefined)?.skipGlobal401 ===
-          true;
-        if (!skipGlobal401) this.handleGlobalFailure(status, text);
+        const skipGlobal401 = $config?.skipGlobal401 === true;
+        // 页面内联展示失败（inlineFailure）的不弹全局提示；401 除外——跳登录页
+        // 只有全局处置做得了
+        const inline = $config?.inlineFailure === true && status !== 401;
+        if (!skipGlobal401 && !inline) this.handleGlobalFailure(status, text);
         return Promise.reject(new ApiError(status, text, code));
       }
     );
