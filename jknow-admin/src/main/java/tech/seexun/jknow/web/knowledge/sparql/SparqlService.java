@@ -385,7 +385,7 @@ public class SparqlService {
         }
     }
 
-    /** 顺序同导出：词汇表 → 实体 → 现行断言事实 → 现行派生（命名图）。整个图用同一个 now。 */
+    /** 顺序同导出：词汇表 → 实体 → 身份声明 → 现行断言事实 → 现行派生（命名图）。整个图用同一个 now。 */
     private Dataset load(Connection conn, UUID kbId) throws SQLException {
         Names names = Names.of(kbId, null).entityIris(ExportStore.entityIris(conn, kbId));
         List<ExportClass> classes = ExportStore.classes(conn, kbId);
@@ -410,6 +410,8 @@ public class SparqlService {
                 plain.emitEntity(names, vocab, e);
             }
         }
+        // 身份声明（别名、未撤销的合并）与导出同一份 owl:sameAs；别名上不复制事实，查别名的东西自己走
+        RdfEmitter.emitIdentities(plain, conn, kbId, names);
 
         // 「现在」取数据库时钟，不取应用时钟：attested_from 是数据库的 now() 写的，两个钟差几百毫秒
         // 是常事，拿应用时钟去比，刚落库的事实会有一瞬间「还没开始成立」。只读事务里 now() 是事务

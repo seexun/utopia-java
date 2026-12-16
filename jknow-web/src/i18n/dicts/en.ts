@@ -762,6 +762,10 @@ export const en = {
       `${n} ${n === 1 ? "fact falls" : "facts fall"} outside the declared domain or range`,
     warnSameName: (n: number) =>
       `${n} ${n === 1 ? "entity shares" : "entities share"} a name with an existing entity`,
+    identityGroupsN: (n: number) => `${n} joined by owl:sameAs`,
+    warnMerges: (n: number) =>
+      `${n} ${n === 1 ? "pair" : "pairs"} of existing entities ${n === 1 ? "is" : "are"} merged on import`,
+    mergedPairsN: (n: number) => `${n} merged`,
     unknownClasses: "Classes not in the ontology",
     unknownPredicates: "Predicates not in the ontology",
     datatypeMismatches: "Literals of the wrong datatype",

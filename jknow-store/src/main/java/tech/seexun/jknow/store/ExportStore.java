@@ -554,6 +554,49 @@ public final class ExportStore {
         return out;
     }
 
+    /**
+     * 实体的身份别名（owl:sameAs 并进来的其余 IRI，V0122）：实体 id → 别名。导出与 SPARQL 快照
+     * 把它们写回 {@code <别名> owl:sameAs <主 IRI>}。
+     */
+    public static Map<UUID, List<String>> entityAliases(Connection conn, UUID kbId) {
+        Map<UUID, List<String>> out = new LinkedHashMap<>();
+        String sql = "SELECT entity_id, iri FROM entity_iri_aliases WHERE kb_id = ? ORDER BY iri";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setObject(1, kbId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.computeIfAbsent(getUuid(rs, "entity_id"), k -> new ArrayList<>())
+                            .add(rs.getString("iri"));
+                }
+            }
+        } catch (SQLException e) {
+            throw AppException.db("export entity aliases: " + e.getMessage(), e);
+        }
+        return out;
+    }
+
+    /** 一对未撤销的合并：(被并方, 存活方)。 */
+    public record OpenMerge(UUID sourceId, UUID targetId) {
+    }
+
+    /** 未撤销的合并，按合并的先后：导出说成 {@code <被并方> owl:sameAs <存活方>}。 */
+    public static List<OpenMerge> openMerges(Connection conn, UUID kbId) {
+        List<OpenMerge> out = new ArrayList<>();
+        String sql = "SELECT source_id, target_id FROM entity_merges "
+                + "WHERE kb_id = ? AND reverted_at IS NULL ORDER BY created_at, id";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setObject(1, kbId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(new OpenMerge(getUuid(rs, "source_id"), getUuid(rs, "target_id")));
+                }
+            }
+        } catch (SQLException e) {
+            throw AppException.db("export open merges: " + e.getMessage(), e);
+        }
+        return out;
+    }
+
     /** ③ entities_page（export.rs:391-418）：合并掉的实体不导出；entity.type 越库拒导。 */
     public static List<ExportEntity> entitiesPage(Connection conn, UUID kbId, UUID after) {
         List<ExportEntity> page = new ArrayList<>();

@@ -1,6 +1,7 @@
 package tech.seexun.jknow.web.knowledge.import_;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.math.BigDecimal;
@@ -11,9 +12,11 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +46,7 @@ import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Instance;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.InstanceFact;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Literal;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Projection;
+import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.SameAs;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Statement;
 
 /**
@@ -51,6 +55,13 @@ import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Statement;
  * <p><b>身份按 IRI</b>：{@code entities.iri} 认出同一个实体——第一次建，再导更新。名字不是
  * 身份（0001 P0 的两个张伟）：文件里的实体与库里已有的同名实体并存，预览里报数，合并
  * 由人做。
+ *
+ * <p><b>{@code owl:sameAs} 并身份</b>（原系统没有，从前这条三元组按未知谓词丢掉）：文件里用
+ * {@code owl:sameAs} 连起来的一组 IRI 是一个实体——主 IRI 取文件里最早出现的，其余的落成它的
+ * 别名（{@code entity_iri_aliases}），按 IRI 认实体时别名一起查；组里的类型、名字并在一起，
+ * 事实的主宾都指到它。一组撞上库里几个<b>不同</b>的实体时自动合并：最早创建的留下，其余在
+ * 数据落完之后并进去（{@link RdfImportService}，走 {@code ResolutionService.mergeEntities}，
+ * 审核页可撤销）。预览里报「同一身份几组」「将合并几对」。
  *
  * <p><b>本体怎么卡</b>：落库前把不可能对的挡掉并报出来；要人判断的照现有规矩进审核。
  * <ul>
@@ -119,36 +130,57 @@ public class EntityImportPlanner {
 
     // ---- 本体与库里的现状 ----
 
-    /** 库里已带这个 IRI 的实体（合并链已走到存活的那一个）。 */
-    record Existing(UUID id, UUID typeId, String name) {
+    /**
+     * 库里带这个 IRI 的实体：主 IRI 或别名，合并链已走到存活的那一个。
+     * {@code createdAt}：一组身份撞上几个实体时，最早创建的留下；{@code iri}：它的主 IRI（没有为 null）。
+     */
+    record Existing(UUID id, UUID typeId, String name, OffsetDateTime createdAt, String iri) {
     }
 
     private Map<String, Existing> loadExisting(UUID kbId) {
-        // 先全取出来再在内存里走合并链：链上每一环都可能是被合并的那一个
-        Map<String, Existing> out = new HashMap<>();
+        // IRI → 带着它的实体：主 IRI 与别名同等对待
+        Map<String, UUID> holder = new HashMap<>();
+        jdbc.query("SELECT iri, id FROM entities WHERE kb_id = ? AND iri IS NOT NULL "
+                        + "UNION ALL SELECT iri, entity_id FROM entity_iri_aliases WHERE kb_id = ?",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                        holder.put(rs.getString(1), rs.getObject(2, UUID.class)), kbId, kbId);
+        // 合并链：先全取出来再在内存里走——链上每一环都可能是被合并的那一个
         Map<UUID, UUID> merged = new HashMap<>();
+        jdbc.query("SELECT id, merged_into FROM entities WHERE kb_id = ? AND merged_into IS NOT NULL",
+                (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                        merged.put(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)), kbId);
         Map<UUID, Existing> rows = new HashMap<>();
-        jdbc.query("SELECT id, iri, type_id, canonical_name, merged_into FROM entities "
-                        + "WHERE kb_id = ? AND iri IS NOT NULL",
-                rs -> {
-                    UUID id = rs.getObject("id", UUID.class);
-                    rows.put(id, new Existing(id, rs.getObject("type_id", UUID.class),
-                            rs.getString("canonical_name")));
-                    UUID into = rs.getObject("merged_into", UUID.class);
-                    if (into != null) {
-                        merged.put(id, into);
-                    }
-                    out.put(rs.getString("iri"), rows.get(id));
-                }, kbId);
-        for (Map.Entry<String, Existing> e : out.entrySet()) {
-            UUID id = e.getValue().id();
-            Set<UUID> guard = new HashSet<>();
-            while (merged.containsKey(id) && guard.add(id)) {
-                id = merged.get(id);
-            }
-            e.setValue(rows.get(id));
-        }
+        jdbc.query(con -> {
+            java.sql.PreparedStatement ps = con.prepareStatement(
+                    "SELECT id, type_id, canonical_name, created_at, iri FROM entities "
+                            + "WHERE id = ANY(?::uuid[])");
+            ps.setArray(1, con.createArrayOf("uuid", holder.values().toArray(new UUID[0])));
+            return ps;
+        }, (org.springframework.jdbc.core.RowCallbackHandler) rs -> rows.put(
+                rs.getObject("id", UUID.class),
+                new Existing(rs.getObject("id", UUID.class), rs.getObject("type_id", UUID.class),
+                        rs.getString("canonical_name"),
+                        rs.getObject("created_at", OffsetDateTime.class), rs.getString("iri"))));
+        Map<String, Existing> out = new HashMap<>();
+        holder.forEach((iri, id) -> out.put(iri, rows.get(survivorOf(id, merged))));
         return out;
+    }
+
+    /** 沿合并链走到活着的那个实体（别名不随合并搬动，靠走链解析）。 */
+    private static UUID survivorOf(UUID id, Map<UUID, UUID> merged) {
+        Set<UUID> seen = new HashSet<>();
+        while (merged.containsKey(id) && seen.add(id)) {
+            id = merged.get(id);
+        }
+        return id;
+    }
+
+    /** 一次将执行的合并：{@code merged} 并进 {@code survivor}（库里最早创建的那个）。 */
+    public record MergeOp(Existing merged, Existing survivor) {
+    }
+
+    /** 落库时记的一条别名：{@code iri} 指到身份 {@code key}（计划里的键）的那个实体。 */
+    record AliasOp(String iri, String key) {
     }
 
     // ---- 计划 ----
@@ -156,7 +188,8 @@ public class EntityImportPlanner {
     /**
      * 一个实体的去向：新建（{@code existing} 为空）或更新已有的那一个。{@code key} 是它在
      * 这份计划里的身份（事实的主语、宾语按它指过来）：RDF 导入是 IRI，表格导入是自己编的键。
-     * {@code iri} 是新建时记到 {@code entities.iri} 的外部身份，表格导入的实体没有（null）。
+     * {@code iri} 是新建时记到 {@code entities.iri} 的外部身份（并了组的取组里第一个还没在库里
+     * 落下身份的 IRI）；已有的实体不因为它改主 IRI。
      * {@code ownIri}：IRI 是本库铸的、靠反解认出的已有实体——它的 {@code entities.iri} 还空着，
      * 落库时补上。
      */
@@ -225,6 +258,14 @@ public class EntityImportPlanner {
         final List<FactOp> factOps = new ArrayList<>();
         /** 只被事实指到、这次不写的已有实体（表格导入里连上的库内宾语）：计划里的键 → 实体 id。 */
         final Map<String, UUID> knownIds = new HashMap<>();
+        /** owl:sameAs 并成一个实体的身份数。 */
+        long identityGroups;
+        /** 撞上库里几个不同实体的身份：落完数据要合并的对。 */
+        final List<MergeOp> merges = new ArrayList<>();
+        /** 库里还没落下身份的 IRI：落库时记成它那个实体的别名。 */
+        final List<AliasOp> aliases = new ArrayList<>();
+        /** 并了组的身份：组里每个 IRI → 组的主 IRI（事实的主宾、限定词按它找到那一个实体）。 */
+        final Map<String, String> identityOf = new HashMap<>();
 
         public long entities() {
             return entityOps.size();
@@ -236,6 +277,11 @@ public class EntityImportPlanner {
 
         public long factsSkipped() {
             return skipped.values().stream().mapToLong(Long::longValue).sum();
+        }
+
+        /** 数据落完之后要合并的对（{@code owl:sameAs} 撞上库里几个不同的实体）。 */
+        public List<MergeOp> merges() {
+            return List.copyOf(merges);
         }
 
         /** 要落库的条数（实体 + 事实）：进度的分母。 */
@@ -264,6 +310,11 @@ public class EntityImportPlanner {
             st.put("existing", statementsExisting);
             n.put("evidence_not_restored", evidenceNotRestored);
             n.put("qualifiers_unknown", qualifiersUnknown);
+            n.put("identity_groups", identityGroups);
+            // 将合并的对（被并方, 存活方），按名字；自动合并是重操作，导入前要看得见是哪几个
+            ArrayNode merges = n.putArray("merges");
+            this.merges.stream().limit(LIST_LIMIT)
+                    .forEach(m -> merges.addArray().add(m.merged().name()).add(m.survivor().name()));
             if (nameLang != null) {
                 n.put("name_lang", nameLang);
             }
@@ -303,7 +354,8 @@ public class EntityImportPlanner {
         plan.labelLanguages = proj.labelLanguages();
         plan.nameLang = nameLang == null || nameLang.isBlank() ? null
                 : nameLang.strip().toLowerCase(java.util.Locale.ROOT);
-        Set<String> ownEntities = recognizeOwn(kbId, existing, proj);
+        // 身份：owl:sameAs 并了组的一组是一个实体，认库里是谁也在这一步定下来
+        List<Unit> units = units(proj, existing, recognizeOwn(kbId, existing, proj), plan);
         Map<String, EntityOp> ops = new LinkedHashMap<>();
 
         // 纯三元组与语句说的是同一条（导出对现行事实两样都写）：只按语句导一次，带着账本字段
@@ -373,15 +425,17 @@ public class EntityImportPlanner {
             }
         }
 
-        // 文件里的名字哪些与库里活着的实体重名（同一个 IRI 的不算）
+        // 文件里的名字哪些与库里活着的实体重名（同一个身份的不算）
         Set<String> wantedNames = new HashSet<>();
         Map<String, List<String>> namesByIri = new HashMap<>();
-        for (Instance in : proj.instances()) {
-            if (!supported(in, inKeptFacts)) {
+        for (Unit u : units) {
+            Instance in = u.in();
+            if (!supported(u, inKeptFacts)) {
                 continue;
             }
-            if (!existing.containsKey(in.iri())) {
-                wantedNames.add(nameOf(in, plan.nameLang).toLowerCase(java.util.Locale.ROOT));
+            if (u.existing() == null) {
+                wantedNames.add(nameOf(u.primary(), in.iri(), plan.nameLang)
+                        .toLowerCase(java.util.Locale.ROOT));
             }
             List<String> all = new ArrayList<>();
             for (InstanceProjector.Label l : in.labels()) {
@@ -402,13 +456,19 @@ public class EntityImportPlanner {
                     }, kbId, wantedNames.toArray(new String[0]));
         }
 
-        for (Instance in : proj.instances()) {
-            if (!supported(in, inKeptFacts)) {
+        for (Unit u : units) {
+            Instance in = u.in();
+            if (!supported(u, inKeptFacts)) {
                 continue;
             }
-            Existing ex = existing.get(in.iri());
+            Existing ex = u.existing();
             List<String> allNames = namesByIri.get(in.iri());
-            String normalizedName = nameOf(in, plan.nameLang);
+            // 显示名：新建的取文件里第一个标签（一个都没有就从 IRI 推）；已有的只跟它主 IRI 上的标签走，
+            // 文件没给它写标签名字就不动（从前拿 IRI 推出来的名字顶上去：只加一条事实的文件会把
+            // 「星辰智造」改成「acme」，真机才撞见）
+            String normalizedName = ex != null && u.primary().isEmpty()
+                    ? Names.normalizeName(ex.name())
+                    : nameOf(u.primary(), in.iri(), plan.nameLang);
             List<String> extraNames = new ArrayList<>();
             for (String n : allNames) {
                 // 同一个名字只记一次：主名字另有名字事实
@@ -417,7 +477,7 @@ public class EntityImportPlanner {
                     extraNames.add(n);
                 }
             }
-            if (allNames.isEmpty()) {
+            if (ex == null && u.primary().isEmpty()) {
                 plan.namesFromIri++;
             }
 
@@ -473,10 +533,31 @@ public class EntityImportPlanner {
             } else {
                 plan.updated++;
             }
-            EntityOp op = new EntityOp(in.iri(), in.iri(), ex, normalizedName, List.copyOf(extraNames),
-                    typeId, specificType, previous, ownEntities.contains(in.iri()));
+            // 主 IRI。新建的实体、靠本库铸的 IRI 认出来的实体（还没有主 IRI）：取组里第一个还没在
+            // 库里落下身份的 IRI，一个都没有就取认出它的那个；其余没落下身份的 IRI 记成别名。
+            // 已有的实体自己的主 IRI 不动
+            String main = null;
+            if (ex == null || u.own() != null) {
+                main = u.unstored().isEmpty() ? u.own() : u.unstored().get(0);
+            }
+            boolean ownIri = u.own() != null;
+            EntityOp op = new EntityOp(in.iri(), main == null ? in.iri() : main, ex, normalizedName,
+                    List.copyOf(extraNames), typeId, specificType, previous, ownIri);
             ops.put(in.iri(), op);
             plan.entityOps.add(op);
+            for (String iri : u.iris()) {
+                // 组里的 IRI 都指到这一个：事实的主宾、限定词按文件里的 IRI 来找
+                ops.put(iri, op);
+                plan.identityOf.put(iri, in.iri());
+            }
+            for (String iri : u.unstored()) {
+                if (!iri.equals(main)) {
+                    plan.aliases.add(new AliasOp(iri, in.iri()));
+                }
+            }
+            if (u.iris().size() > 1) {
+                plan.identityGroups++;
+            }
         }
 
         for (KeptFact k : kept) {
@@ -592,14 +673,23 @@ public class EntityImportPlanner {
     }
 
     /**
-     * 文件对这个资源说过什么：有名字、有类型，或者参与了一条会导的事实。三样都没有的，
-     * 只是在导不进的三元组里被点到过。
+     * 文件对这个身份说过什么：有名字、有类型，或者参与了一条会导的事实（并了组的，哪个成员
+     * 说的都算）。三样都没有的，只是在导不进的三元组里被点到过——除非它是库里已有的实体：
+     * {@code owl:sameAs} 说它就是文件里那一个，这本身就是一句话（要合并的、要记别名的都在这里）。
      */
-    private static boolean supported(Instance in, Set<String> inKeptFacts) {
-        if (inKeptFacts.contains(in.iri()) || !in.types().isEmpty()) {
+    private static boolean supported(Unit u, Set<String> inKeptFacts) {
+        if (u.existing() != null) {
             return true;
         }
-        for (InstanceProjector.Label l : in.labels()) {
+        for (String iri : u.iris()) {
+            if (inKeptFacts.contains(iri)) {
+                return true;
+            }
+        }
+        if (!u.in().types().isEmpty()) {
+            return true;
+        }
+        for (InstanceProjector.Label l : u.in().labels()) {
             if (!l.text().isBlank()) {
                 return true;
             }
@@ -607,30 +697,176 @@ public class EntityImportPlanner {
         return false;
     }
 
+    // ---- 身份：owl:sameAs 并组 ----
+
+    /**
+     * 计划里的一个身份：当成的那个实例、指它的全部 IRI（第一个是主 IRI）、库里认出来的实体。
+     * {@code own}：靠哪个成员的本库 IRI 认出了它（{@code entities.iri} 还空着）；不是为 null。
+     * {@code primary}：显示名跟谁走的那些标签——新建的是文件里的全部标签，已有的只有它主 IRI
+     * （或认出它的本库 IRI）身上的。
+     */
+    private record Unit(Instance in, List<String> iris, List<String> unstored, Existing existing,
+                        String own, List<InstanceProjector.Label> primary) {
+    }
+
+    /**
+     * 把文件里的实例归成身份，并对着库里认一遍。撞上几个<b>不同</b>实体的身份：最早创建的留下
+     * （{@code existing}），其余记进 {@code plan.merges}——合并在数据落完之后做，这里只登记。
+     * {@code unstored}：库里还没有任何实体带着的 IRI（主 IRI、别名都不是），落库时除了当主 IRI 的
+     * 那个都记成别名；{@code own}：靠反解认出存活实体的本库 IRI（它的 {@code entities.iri} 还空着）。
+     */
+    private static List<Unit> units(Projection proj, Map<String, Existing> existing,
+                                    Map<String, UUID> ownEntities, Plan plan) {
+        List<Unit> out = new ArrayList<>();
+        for (List<Instance> members : Identities.of(proj).members(proj)) {
+            Instance in = merged(members);
+            List<String> iris = members.stream().map(Instance::iri).toList();
+            List<Existing> hits = new ArrayList<>();
+            for (String iri : iris) {
+                Existing hit = existing.get(iri);
+                if (hit != null && hits.stream().noneMatch(h -> h.id().equals(hit.id()))) {
+                    hits.add(hit);
+                }
+            }
+            hits.sort(Comparator.comparing(Existing::createdAt).thenComparing(Existing::id));
+            for (int i = 1; i < hits.size(); i++) {
+                plan.merges.add(new MergeOp(hits.get(i), hits.get(0)));
+            }
+            Existing ex = hits.isEmpty() ? null : hits.get(0);
+            String own = null;
+            List<String> unstored = new ArrayList<>();
+            for (String iri : iris) {
+                if (ex != null && ex.id().equals(ownEntities.get(iri))) {
+                    own = iri;
+                }
+                if (!existing.containsKey(iri)) {
+                    unstored.add(iri);
+                }
+            }
+            // 显示名跟谁走：新建的取文件里第一个标签；已有的只认它主 IRI（靠反解认出来的是那个本库
+            // IRI）上的标签——别名上的标签是它的另一个名字（名字事实），不改显示名
+            String named = ex == null ? iris.get(0)
+                    : ex.iri() != null && iris.contains(ex.iri()) ? ex.iri() : own;
+            List<InstanceProjector.Label> primary = ex == null ? in.labels() : labelsOf(members, named);
+            out.add(new Unit(in, iris, List.copyOf(unstored), ex, own, List.copyOf(primary)));
+        }
+        return out;
+    }
+
+    /** 组里某个成员身上的标签；它不在组里就是空。 */
+    private static List<InstanceProjector.Label> labelsOf(List<Instance> members, String iri) {
+        if (iri != null) {
+            for (Instance m : members) {
+                if (m.iri().equals(iri)) {
+                    return m.labels();
+                }
+            }
+        }
+        return List.of();
+    }
+
+    /** 一个身份当成的那个实例：组里成员的名字与类型按文件里的顺序并在一起（类型去重）。 */
+    private static Instance merged(List<Instance> members) {
+        List<InstanceProjector.Label> labels = new ArrayList<>();
+        Set<String> types = new LinkedHashSet<>();
+        for (Instance m : members) {
+            labels.addAll(m.labels());
+            types.addAll(m.types());
+        }
+        return new Instance(members.get(0).iri(), List.copyOf(labels), List.copyOf(types));
+    }
+
+    /**
+     * {@code owl:sameAs} 并出来的身份。{@code groups}：主 IRI（文件里最早出现的那个）→ 组里全部
+     * 成员（文件里的顺序），只收两个成员以上的组；{@code keyOf}：组员 → 主 IRI。
+     */
+    private record Identities(LinkedHashMap<String, List<Instance>> groups,
+                              Map<String, String> keyOf) {
+
+        /** 并查集：一对 {@code owl:sameAs} 一条边，取连通分量——传递、对称、成环都对。 */
+        static Identities of(Projection proj) {
+            LinkedHashMap<String, List<Instance>> groups = new LinkedHashMap<>();
+            Map<String, String> keyOf = new HashMap<>();
+            List<Instance> all = proj.instances();
+            if (!proj.sameAs().isEmpty()) {
+                Map<String, Integer> index = new HashMap<>();
+                for (int i = 0; i < all.size(); i++) {
+                    index.put(all.get(i).iri(), i);
+                }
+                int[] parent = new int[all.size()];
+                for (int i = 0; i < parent.length; i++) {
+                    parent[i] = i;
+                }
+                for (SameAs p : proj.sameAs()) {
+                    union(parent, index.get(p.subject()), index.get(p.object()));
+                }
+                // 按文件里的顺序过一遍：一组在它第一个成员出现的地方成形，成员也是文件里的顺序
+                Map<Integer, List<Instance>> byRoot = new LinkedHashMap<>();
+                for (int i = 0; i < all.size(); i++) {
+                    byRoot.computeIfAbsent(find(parent, i), k -> new ArrayList<>()).add(all.get(i));
+                }
+                for (List<Instance> members : byRoot.values()) {
+                    if (members.size() > 1) {
+                        groups.put(members.get(0).iri(), members);
+                    }
+                }
+                groups.values().forEach(m -> m.forEach(in -> keyOf.put(in.iri(), m.get(0).iri())));
+            }
+            return new Identities(groups, keyOf);
+        }
+
+        /** 每个身份一行（文件里的顺序）：并了组的是组里全部成员，没并组的就是它自己。 */
+        List<List<Instance>> members(Projection proj) {
+            List<List<Instance>> out = new ArrayList<>();
+            for (Instance in : proj.instances()) {
+                List<Instance> group = groups.get(in.iri());
+                if (group != null) {
+                    out.add(group);
+                } else if (!keyOf.containsKey(in.iri())) {
+                    out.add(List.of(in));
+                }
+            }
+            return out;
+        }
+
+        private static int find(int[] parent, int i) {
+            while (parent[i] != i) {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            return i;
+        }
+
+        private static void union(int[] parent, int a, int b) {
+            parent[find(parent, a)] = find(parent, b);
+        }
+    }
+
     /**
      * 主名字：指定了语言就先取那种语言的标签（{@code zh-hant} 也算 {@code zh}），其次无语言标记
      * 的，最后文件里第一个非空的；没指定语言取第一个非空的。一个标签都没有就取 IRI 推出来的
      * 名字（RDF 实例数据里不写标签是常态）。
      */
-    private static String primaryName(Instance in, String nameLang) {
+    private static String primaryName(List<InstanceProjector.Label> labels, String iri,
+                                      String nameLang) {
         if (nameLang != null) {
-            for (InstanceProjector.Label l : in.labels()) {
+            for (InstanceProjector.Label l : labels) {
                 if (!l.text().isBlank() && l.lang() != null && l.lang().startsWith(nameLang)) {
                     return l.text().strip();
                 }
             }
-            for (InstanceProjector.Label l : in.labels()) {
+            for (InstanceProjector.Label l : labels) {
                 if (!l.text().isBlank() && l.lang() == null) {
                     return l.text().strip();
                 }
             }
         }
-        for (InstanceProjector.Label l : in.labels()) {
+        for (InstanceProjector.Label l : labels) {
             if (!l.text().isBlank()) {
                 return l.text().strip();
             }
         }
-        return iriName(in.iri());
+        return iriName(iri);
     }
 
     /**
@@ -661,9 +897,9 @@ public class EntityImportPlanner {
     }
 
     /** 库里用的名字：归一（与抽取、名字事实同一套归一）；归一成空的（整串标点）还是用 IRI 推出来的名字。 */
-    private static String nameOf(Instance in, String nameLang) {
-        String n = Names.normalizeName(primaryName(in, nameLang));
-        return n.isEmpty() ? iriName(in.iri()) : n;
+    private static String nameOf(List<InstanceProjector.Label> labels, String iri, String nameLang) {
+        String n = Names.normalizeName(primaryName(labels, iri, nameLang));
+        return n.isEmpty() ? iriName(iri) : n;
     }
 
     /**
@@ -717,9 +953,10 @@ public class EntityImportPlanner {
     /**
      * 同库认身（实体）：文件里的实体 IRI 是本库铸的（{@code …:entity:{uuid}}），那个 id 的实体
      * 还在、{@code entities.iri} 还空着——它就是导出时的那一个。不认的话，同库恢复会把每个
-     * 实体再建一遍。认出的记进 {@code existing}（与按 IRI 认出的同一条路），返回它们的 IRI。
+     * 实体再建一遍。认出的记进 {@code existing}（与按 IRI 认出的同一条路），返回 IRI → 实体 id。
      */
-    private Set<String> recognizeOwn(UUID kbId, Map<String, Existing> existing, Projection proj) {
+    private Map<String, UUID> recognizeOwn(UUID kbId, Map<String, Existing> existing,
+                                           Projection proj) {
         Map<UUID, String> iriById = new LinkedHashMap<>();
         for (Instance in : proj.instances()) {
             var own = ownOf(in.iri());
@@ -727,13 +964,13 @@ public class EntityImportPlanner {
                 iriById.putIfAbsent(own.id(), in.iri());
             }
         }
-        Set<String> out = new HashSet<>();
+        Map<String, UUID> out = new HashMap<>();
         if (iriById.isEmpty()) {
             return out;
         }
         jdbc.query(con -> {
             java.sql.PreparedStatement ps = con.prepareStatement(
-                    "SELECT id, type_id, canonical_name FROM entities "
+                    "SELECT id, type_id, canonical_name, created_at FROM entities "
                             + "WHERE kb_id = ? AND id = ANY(?::uuid[]) "
                             + "AND merged_into IS NULL AND iri IS NULL");
             ps.setObject(1, kbId);
@@ -743,8 +980,9 @@ public class EntityImportPlanner {
             UUID id = rs.getObject("id", UUID.class);
             String iri = iriById.get(id);
             existing.put(iri, new Existing(id, rs.getObject("type_id", UUID.class),
-                    rs.getString("canonical_name")));
-            out.add(iri);
+                    rs.getString("canonical_name"), rs.getObject("created_at", OffsetDateTime.class),
+                    null));
+            out.put(iri, id);
         });
         return out;
     }
@@ -1001,6 +1239,9 @@ public class EntityImportPlanner {
      * 执行计划。新建的实体与其名字事实一批插完；事实按批提交：普通三元组走闸门、每批提交后
      * 做一次时态对账（唯一性属性的时间线），具体化语句按账本回放（不对账）。订正链在全部
      * 落完之后接——被订正的那条可能在另一批里。{@code progress} 每落一条收一次累计数。
+     *
+     * <p>身份别名跟着实体那一批写；{@link Plan#merges} 里登记的合并不在这里做——合并要搬事实，
+     * 得等事实都落到位（{@link RdfImportService}）。
      */
     public Outcome apply(UUID kbId, UUID importId, Plan plan, IntConsumer progress) {
         UUID knownAs = names.ensureKnownAs(kbId);
@@ -1009,6 +1250,13 @@ public class EntityImportPlanner {
             ids.put(op.key(), op.create() ? Uuids.nowV7() : op.existing().id());
         }
         plan.knownIds.forEach(ids::put);
+        // 并了组的身份：组里每个 IRI 都指到那一个实体
+        plan.identityOf.forEach((iri, key) -> ids.put(iri, ids.get(key)));
+        // owl:sameAs 并进来的其余 IRI：库里还没落下身份的，记成它那个实体的别名
+        List<Object[]> aliasRows = new ArrayList<>();
+        for (AliasOp a : plan.aliases) {
+            aliasRows.add(new Object[]{a.iri(), kbId, ids.get(a.key()), importId});
+        }
 
         long created = 0;
         long updated = 0;
@@ -1074,6 +1322,10 @@ public class EntityImportPlanner {
             if (!claimRows.isEmpty()) {
                 jdbc.batchUpdate("UPDATE entities SET iri = ? WHERE id = ? AND iri IS NULL",
                         claimRows);
+            }
+            if (!aliasRows.isEmpty()) {
+                jdbc.batchUpdate("INSERT INTO entity_iri_aliases (iri, kb_id, entity_id, import_id) "
+                        + "VALUES (?, ?, ?, ?)", aliasRows);
             }
             touchups.forEach(Runnable::run);
         });

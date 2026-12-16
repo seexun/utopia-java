@@ -27,6 +27,9 @@ import tech.seexun.jknow.web.knowledge.import_.OwlProjector.RdfFormat;
  * 的记录（文档、推理活动、争议、违规——{@link #RECORD_TYPES}）；{@code owl:Axiom} 注释块；
  * 空白节点。{@code owl:NamedIndividual}、{@code owl:Thing} 是声明不是类，不当类型。
  *
+ * <p><b>{@code owl:sameAs} 是身份声明，不是事实</b>：两头都是实例资源的收进 {@link SameAs}，由计划
+ * 并成一组（一个实体）；原系统没有这件事，从前这条三元组按「谓词不在本体里」丢掉。
+ *
  * <p><b>具体化语句（rdf:Statement）收起来，不再跳过。</b>系统自己的导出把有效区间、置信度、
  * 记录与撤销时间、订正链、限定词都挂在它上面（RdfEmitter.emitFact）；从前这里整体跳过，
  * 导回来的只剩此刻的边，账全丢了。这里只把各字段原样收进 {@link Statement}，读不读、
@@ -48,6 +51,7 @@ public final class InstanceProjector {
     private static final String RDF_STATEMENT = RDF_NS + "Statement";
     private static final String RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
     private static final String OWL = "http://www.w3.org/2002/07/owl#";
+    private static final String OWL_SAME_AS = OWL + "sameAs";
     private static final String XSD_STRING = "http://www.w3.org/2001/XMLSchema#string";
     private static final String PROV = "http://www.w3.org/ns/prov#";
     private static final String SCHEMA = "https://schema.org/";
@@ -71,6 +75,10 @@ public final class InstanceProjector {
      * 也在这里（两份名单都空）。
      */
     public record Instance(String iri, List<Label> labels, List<String> types) {
+    }
+
+    /** 一句身份声明：{@code 主语 owl:sameAs 宾语}，两头都是实例资源的 IRI。 */
+    public record SameAs(String subject, String object) {
     }
 
     /**
@@ -105,17 +113,19 @@ public final class InstanceProjector {
      * 按原因计数（空白节点、owl:Axiom 块）；对不上本体的那些在计划里另有计数。
      * {@code labelLanguages}：实例名字上出现过的语言（主标签）→ 标签数。
      * {@code records}：系统导出里的记录类资源数，不当实例。
+     * {@code sameAs}：{@code owl:sameAs} 的对（按文件里的顺序），计划把它们并成身份。
      */
     public record Projection(List<Instance> instances, List<InstanceFact> facts,
                              List<Statement> statements, Set<String> vocabulary,
                              Map<String, Integer> labelLanguages, int records,
-                             Map<String, Integer> skipped, int triples) {
+                             Map<String, Integer> skipped, List<SameAs> sameAs, int triples) {
 
         public Projection {
             instances = List.copyOf(instances);
             facts = List.copyOf(facts);
             statements = List.copyOf(statements);
             vocabulary = Set.copyOf(vocabulary);
+            sameAs = List.copyOf(sameAs);
             labelLanguages = Map.copyOf(labelLanguages);
             skipped = Map.copyOf(skipped);
         }
@@ -379,7 +389,12 @@ public final class InstanceProjector {
         Map<String, StatementBuilder> statements = new LinkedHashMap<>();
         Map<String, Integer> labelLanguages = new TreeMap<>();
         List<InstanceFact> facts = new ArrayList<>();
+        List<SameAs> sameAs = new ArrayList<>();
         Map<String, Integer> skipped = new TreeMap<>();
+        // 实例资源：词表、记录、注释块、语句之外的 IRI
+        java.util.function.Predicate<String> instanceResource = iri -> iri != null
+                && !vocabulary.contains(iri) && !records.contains(iri)
+                && !axioms.contains(iri) && !statementIris.contains(iri);
         for (Raw t : raw) {
             String s = t.subject();
             if (vocabulary.contains(s) || records.contains(s)) {
@@ -419,11 +434,22 @@ public final class InstanceProjector {
                 }
             } else if (t.objectBlank() != null) {
                 skipped.merge("blank_node", 1, Integer::sum);
+            } else if (OWL_SAME_AS.equals(t.predicate())) {
+                // 身份声明：两头都是实例才并成一组。宾语是词表里的概念（拿类当实例用）与
+                // 其余形状的都导不进，报数同普通事实
+                if (t.objectIri() == null) {
+                    skipped.merge("object_shape", 1, Integer::sum);
+                } else if (vocabulary.contains(t.objectIri())) {
+                    skipped.merge("vocabulary_object", 1, Integer::sum);
+                } else if (!instanceResource.test(t.objectIri())) {
+                    skipped.merge("object_shape", 1, Integer::sum);
+                } else {
+                    sameAs.add(new SameAs(s, t.objectIri()));
+                    instances.computeIfAbsent(t.objectIri(), k -> new Builder());
+                }
             } else {
                 facts.add(new InstanceFact(s, t.predicate(), t.objectIri(), t.literal()));
-                if (t.objectIri() != null && !vocabulary.contains(t.objectIri())
-                        && !records.contains(t.objectIri()) && !axioms.contains(t.objectIri())
-                        && !statementIris.contains(t.objectIri())) {
+                if (instanceResource.test(t.objectIri())) {
                     instances.computeIfAbsent(t.objectIri(), k -> new Builder());
                 }
             }
@@ -438,9 +464,7 @@ public final class InstanceProjector {
                         && !axioms.contains(st.subject()) && !statementIris.contains(st.subject())) {
                     instances.computeIfAbsent(st.subject(), k -> new Builder());
                 }
-                if (st.objectIri() != null && !vocabulary.contains(st.objectIri())
-                        && !records.contains(st.objectIri()) && !axioms.contains(st.objectIri())
-                        && !statementIris.contains(st.objectIri())) {
+                if (instanceResource.test(st.objectIri())) {
                     instances.computeIfAbsent(st.objectIri(), k -> new Builder());
                 }
             }
@@ -453,6 +477,6 @@ public final class InstanceProjector {
                     List.copyOf(e.getValue().types)));
         }
         return new Projection(ents, facts, out, vocabulary, labelLanguages, records.size(),
-                skipped, raw.size());
+                skipped, sameAs, raw.size());
     }
 }

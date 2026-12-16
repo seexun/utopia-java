@@ -327,6 +327,28 @@ class SparqlTests extends ApiTestBase {
         assertTrue(ask(on, "<" + D + "Alpha> <" + EX + "parentOf> <" + D + "Beta>"), "断言过的照旧在");
     }
 
+    @Test
+    void identitiesAreOwlSameAsInTheDefaultGraph() throws Exception {
+        UUID on = freshKb();
+        String sameAs = "<http://www.w3.org/2002/07/owl#sameAs>";
+        String ttl = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+                + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+                + "@prefix d: <" + D + "> .\n"
+                // 一个别名；Gamma 说自己就是 Beta——两个已有的实体撞上，导入自动合并
+                + "d:alias rdfs:label \"Alias\"@en ; owl:sameAs d:Acme .\n"
+                + "d:Gamma owl:sameAs d:Beta .\n";
+        rdf.importNow(on, ownerId, "same.ttl", ttl.getBytes(StandardCharsets.UTF_8));
+        assertTrue(ask(on, "<" + D + "alias> " + sameAs + " <" + D + "Acme>"), "别名 → 主 IRI");
+        assertTrue(ask(on, "{ <" + D + "Gamma> " + sameAs + " <" + D + "Beta> } "
+                + "UNION { <" + D + "Beta> " + sameAs + " <" + D + "Gamma> }"), "未撤销的合并：被并方 → 存活方");
+        // 别名上不复制事实：查别名的东西自己沿着 owl:sameAs 走
+        assertFalse(ask(on, "<" + D + "alias> <" + EX + "ceo> ?x"));
+        assertEquals(1, json(on, "SELECT ?x WHERE { <" + D + "alias> " + sameAs + " ?x }")
+                .path("results").path("bindings").size());
+        // 身份声明导出里也有：两边还是同一张图
+        assertSameGraph(on);
+    }
+
     // ---- 结果格式 ----
 
     @Test

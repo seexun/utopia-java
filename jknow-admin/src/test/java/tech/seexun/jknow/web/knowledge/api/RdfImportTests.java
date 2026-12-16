@@ -11,11 +11,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.store.GraphWriteService;
+import tech.seexun.jknow.store.ResolutionService;
 import tech.seexun.jknow.store.mapper.DataImportsMapper;
 import tech.seexun.jknow.store.temporal.Validity;
 import tech.seexun.jknow.web.knowledge.import_.RdfImportService;
@@ -24,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 
@@ -47,6 +51,8 @@ class RdfImportTests extends ApiTestBase {
     GraphWriteService writes;
     @Autowired
     DataImportsMapper importRows;
+    @Autowired
+    ResolutionService resolution;
 
     private UUID orgId;
     private UUID ownerId;
@@ -737,5 +743,207 @@ class RdfImportTests extends ApiTestBase {
         assertEquals("year", fact.get("valid_from_precision"));
         assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId),
                 "文档记录没有成为实体");
+    }
+
+    // ---- owl:sameAs：身份别名 ----
+
+    private static final String PREFIXES = "@prefix owl: <http://www.w3.org/2002/07/owl#> .\n"
+            + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+            + "@prefix ex: <" + VOCAB + "> .\n@prefix d: <" + DATA + "> .\n";
+
+    private long aliases(UUID kbId) {
+        return count("SELECT count(*) FROM entity_iri_aliases WHERE kb_id = ?", kbId);
+    }
+
+    /** 导出里有没有这句身份声明（Turtle 在哪儿换行由序列化器定，只认三个项的先后）。 */
+    private static boolean saysSameAs(String ttl, String subject, String object) {
+        return java.util.regex.Pattern.compile("<" + java.util.regex.Pattern.quote(subject)
+                + ">\\s+(?:owl:sameAs|<http://www.w3.org/2002/07/owl#sameAs>)\\s+<"
+                + java.util.regex.Pattern.quote(object) + ">").matcher(ttl).find();
+    }
+
+    private JsonNode entityPlan(UUID kbId, String ttl) {
+        return imports.plan(kbId, "same.ttl", bytes(ttl)).entityPart().toJson();
+    }
+
+    @Test
+    void owlSameAsJoinsTheIrisIntoOneEntityAndTheAliasesComeBackOut() throws Exception {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        UUID acme = entityByIri(kbId, DATA + "acme");
+        // 另外两个 IRI 说自己就是星辰智造；一条事实指到别名上
+        String ttl = PREFIXES + """
+                d:xingchen a ex:Company ; rdfs:label "星辰智造" ; owl:sameAs d:acme , d:wd .
+                d:wd rdfs:label "Acme" .
+                d:bluesea ex:supplies d:wd .
+                """;
+        JsonNode preview = entityPlan(kbId, ttl);
+        assertEquals(1, preview.get("identity_groups").asLong(), preview.toPrettyString());
+        assertEquals(0, preview.get("merges").size(), preview.toPrettyString());
+        // 那组身份是一个实体；bluesea 自己另算一个（它被一条事实点到）
+        assertEquals(2, preview.get("entities").asLong(), preview.toPrettyString());
+        assertEquals(2, preview.get("entities_updated").asLong(), preview.toPrettyString());
+        assertEquals(0, preview.get("unknown_predicates").size(), "owl:sameAs 不再是未知谓词");
+
+        UUID importId = imports.importNow(kbId, ownerId, "same.ttl", bytes(ttl));
+        var summary = imports.get(kbId, importId).summary().get("entities");
+        assertEquals(0, summary.get("merged_pairs").asLong(), summary.toPrettyString());
+        assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId), "没有多建实体");
+        assertEquals(2, aliases(kbId));
+        assertEquals(acme, jdbc.queryForObject("SELECT entity_id FROM entity_iri_aliases "
+                + "WHERE kb_id = ? AND iri = ?", UUID.class, kbId, DATA + "wd"));
+        // 指到别名上的事实落在那一个实体身上；主 IRI 不动；别名上的名字成了它的另一个名字
+        assertEquals(acme, jdbc.queryForObject("SELECT object_id FROM facts f JOIN relation_types r "
+                + "ON r.id = f.predicate_id WHERE f.kb_id = ? AND r.key = 'supplies' "
+                + "AND f.subject_id = (SELECT id FROM entities WHERE kb_id = ? AND iri = ?) "
+                + "AND f.invalidated_at IS NULL", UUID.class, kbId, kbId, DATA + "bluesea"));
+        assertEquals(acme, entityByIri(kbId, DATA + "acme"));
+        assertEquals("星辰智造", jdbc.queryForObject("SELECT canonical_name FROM entities WHERE id = ?",
+                String.class, acme), "别名上的标签不改显示名");
+        assertEquals(2, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE r.kb_id = ? AND r.key = 'known_as' AND f.subject_id = ?", kbId, acme),
+                "星辰智造、Acme");
+
+        String export = exportTtl(kbId);
+        assertTrue(saysSameAs(export, DATA + "xingchen", DATA + "acme"), export);
+        assertTrue(saysSameAs(export, DATA + "wd", DATA + "acme"), export);
+
+        // 同库重导（别名已在，认出来就是它）：不多实体、不多别名
+        imports.importNow(kbId, ownerId, "same.ttl", bytes(ttl));
+        assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+        assertEquals(2, aliases(kbId));
+
+        // 导出的文件导回本库：别名说的与主 IRI 说的认到同一个——不合并、不多建、不多别名
+        UUID back = imports.importNow(kbId, ownerId, "export.ttl", bytes(export));
+        var again = imports.get(kbId, back).summary().get("entities");
+        assertEquals(0, again.get("merged_pairs").asLong(), again.toPrettyString());
+        assertEquals(0, again.get("entities_created").asLong(), again.toPrettyString());
+        assertEquals(2, aliases(kbId));
+        assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+    }
+
+    @Test
+    void anIdentityThatHitsTwoEntitiesMergesThemAndTheMergeCanBeReverted() throws Exception {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        UUID acme = entityByIri(kbId, DATA + "acme");
+        UUID bluesea = entityByIri(kbId, DATA + "bluesea");
+        // 蓝海建得更早：撞上之后它留下
+        jdbc.update("UPDATE entities SET created_at = created_at - interval '1 day' WHERE id = ?",
+                bluesea);
+        String ttl = PREFIXES + "d:acme owl:sameAs d:bluesea .\n";
+        JsonNode preview = entityPlan(kbId, ttl);
+        assertEquals(1, preview.get("identity_groups").asLong(), preview.toPrettyString());
+        // 预览先列出将合并的对（被并方, 存活方）
+        assertEquals("[[\"星辰智造\",\"蓝海能源\"]]", preview.get("merges").toString(),
+                preview.toPrettyString());
+
+        UUID importId = imports.importNow(kbId, ownerId, "same.ttl", bytes(ttl));
+        assertEquals(1, imports.get(kbId, importId).summary().get("entities")
+                .get("merged_pairs").asLong());
+        var merge = jdbc.queryForMap("SELECT id, reason, reverted_at FROM entity_merges "
+                + "WHERE kb_id = ? AND source_id = ? AND target_id = ?", kbId, acme, bluesea);
+        assertEquals("owl:sameAs：same.ttl", merge.get("reason"));
+        assertEquals("蓝海能源", jdbc.queryForObject("SELECT canonical_name FROM entities WHERE id = ?",
+                String.class, bluesea), "文件没写标签：存活方的名字不动");
+        assertEquals(bluesea, jdbc.queryForMap("SELECT merged_into FROM entities WHERE id = ?", acme)
+                .get("merged_into"));
+        // 被并方的事实搬到了存活方；两边互指的那条（acme supplies bluesea，合并后成自环）作废
+        assertEquals(1, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE f.kb_id = ? AND r.key = 'founded' AND f.subject_id = ? "
+                + "AND f.object_value->>'value' = '2019' AND f.invalidated_at IS NULL", kbId, bluesea));
+        assertEquals(0, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE f.kb_id = ? AND r.key = 'supplies' AND f.subject_id = ? AND f.object_id = ? "
+                + "AND f.invalidated_at IS NULL", kbId, bluesea, bluesea));
+        assertEquals(0, aliases(kbId), "两个 IRI 都是主 IRI：靠合并链认，不记别名");
+        String export = exportTtl(kbId);
+        assertTrue(saysSameAs(export, DATA + "acme", DATA + "bluesea"), export);
+
+        // 同库重导原文件：acme 沿合并链认到蓝海——不再合并、不再建
+        UUID again = imports.importNow(kbId, ownerId, "all.ttl", bytes(combinedTtl("星辰智造")));
+        assertEquals(0, imports.get(kbId, again).summary().get("entities").get("merged_pairs").asLong());
+        assertEquals(1, count("SELECT count(*) FROM entity_merges WHERE kb_id = ?", kbId));
+        assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+
+        // 撤销合并：两个实体各归各位，导出里不再有这句
+        resolution.revertMerge(kbId, (UUID) merge.get("id"));
+        assertNull(jdbc.queryForMap("SELECT merged_into FROM entities WHERE id = ?", acme)
+                .get("merged_into"));
+        assertFalse(saysSameAs(exportTtl(kbId), DATA + "acme", DATA + "bluesea"));
+        // 撤销之后再导同一个文件：又是两个实体撞上，预览照样报出来
+        assertEquals(1, entityPlan(kbId, ttl).get("merges").size());
+    }
+
+    @Test
+    void anAliasFollowsTheMergeChain() {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        UUID acme = entityByIri(kbId, DATA + "acme");
+        UUID bluesea = entityByIri(kbId, DATA + "bluesea");
+        imports.importNow(kbId, ownerId, "same.ttl", bytes(PREFIXES + "d:wd owl:sameAs d:acme .\n"));
+        assertEquals(1, aliases(kbId));
+        // 人工把 acme 并进蓝海：别名行还指着已被合并的那个
+        jdbc.update("UPDATE entities SET created_at = created_at - interval '1 day' WHERE id = ?",
+                bluesea);
+        resolution.mergeEntities(kbId, acme, bluesea, ownerId, "test");
+        assertEquals(acme, jdbc.queryForObject("SELECT entity_id FROM entity_iri_aliases "
+                + "WHERE kb_id = ? AND iri = ?", UUID.class, kbId, DATA + "wd"), "别名不随合并搬动");
+
+        // 按 wd 认出的是活着的蓝海：不建新实体，也不把蓝海再并一次
+        String ttl = PREFIXES + "d:wd rdfs:label \"Alias\" .\n";
+        JsonNode preview = entityPlan(kbId, ttl);
+        assertEquals(0, preview.get("entities_created").asLong(), preview.toPrettyString());
+        assertEquals(0, preview.get("merges").size(), preview.toPrettyString());
+        imports.importNow(kbId, ownerId, "wd.ttl", bytes(ttl));
+        assertEquals(4, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+        assertEquals(1, count("SELECT count(*) FROM entity_merges WHERE kb_id = ?", kbId));
+        assertEquals(1, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE r.kb_id = ? AND r.key = 'known_as' AND f.subject_id = ? "
+                + "AND f.object_value->>'value' = 'Alias'", kbId, bluesea), "名字落到了存活方身上");
+    }
+
+    @Test
+    void aFileThatMentionsAnEntityWithoutALabelLeavesItsNameAlone() {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        // 只加一条事实的文件：两头都是库里已有的实体，文件没重写它们的标签
+        imports.importNow(kbId, ownerId, "fact.ttl", bytes(PREFIXES + "d:zhang ex:supplies d:acme .\n"));
+        assertEquals("星辰智造", jdbc.queryForObject("SELECT canonical_name FROM entities "
+                + "WHERE kb_id = ? AND iri = ?", String.class, kbId, DATA + "acme"),
+                "从前这里会被改成 IRI 推出来的「acme」");
+        assertEquals("张三", jdbc.queryForObject("SELECT canonical_name FROM entities "
+                + "WHERE kb_id = ? AND iri = ?", String.class, kbId, DATA + "zhang"));
+        assertEquals(1, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                + "WHERE f.kb_id = ? AND r.key = 'supplies' AND f.invalidated_at IS NULL "
+                + "AND f.subject_id = (SELECT id FROM entities WHERE kb_id = ? AND iri = ?)",
+                kbId, kbId, DATA + "zhang"), "事实照落");
+    }
+
+    @Test
+    void an_alias_is_one_iri_of_one_entity_and_never_a_main_iri() {
+        UUID kbId = freshKb();
+        withOntology(kbId);
+        UUID acme = entityByIri(kbId, DATA + "acme");
+        UUID zhang = entityByIri(kbId, DATA + "zhang");
+        // 别名不许是某个实体的主 IRI
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+                "INSERT INTO entity_iri_aliases (iri, kb_id, entity_id) VALUES (?, ?, ?)",
+                DATA + "acme", kbId, zhang));
+        // 库内唯一：一个 IRI 只指一个实体
+        jdbc.update("INSERT INTO entity_iri_aliases (iri, kb_id, entity_id) VALUES (?, ?, ?)",
+                DATA + "alias", kbId, zhang);
+        assertThrows(DuplicateKeyException.class, () -> jdbc.update(
+                "INSERT INTO entity_iri_aliases (iri, kb_id, entity_id) VALUES (?, ?, ?)",
+                DATA + "alias", kbId, acme));
+        // 别名与所指的实体同库
+        UUID foreign = Uuids.nowV7();
+        jdbc.update("INSERT INTO entities (id, kb_id, canonical_name) VALUES (?, ?, '别的库的实体')",
+                foreign, freshKb());
+        assertThrows(DataAccessException.class, () -> jdbc.update(
+                "INSERT INTO entity_iri_aliases (iri, kb_id, entity_id) VALUES (?, ?, ?)",
+                DATA + "cross", kbId, foreign));
+        // 实体删了别名跟着删
+        jdbc.update("DELETE FROM entities WHERE id = ?", zhang);
+        assertEquals(0, aliases(kbId));
     }
 }

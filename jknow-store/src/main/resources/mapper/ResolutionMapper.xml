@@ -517,6 +517,23 @@
     UPDATE facts SET object_id = #{targetId} WHERE kb_id = #{kbId} AND object_id = #{sourceId} RETURNING id
   </select>
 
+  <!-- 与原系统的偏离（owl:sameAs 自动合并带出来的，V0122）：派生事实的主宾、限定词里的实体值
+       同样改挂。原系统的合并只改写断言事实，这两处仍指着被并方，而导出对「指着已合并实体」
+       的行整份拒导——合并过一个带派生事实的实体，这个库就再也导不出来 -->
+  <update id="moveDerivedSubjects">
+    UPDATE derived_facts SET subject_id = #{targetId}
+     WHERE kb_id = #{kbId} AND subject_id = #{sourceId}
+  </update>
+
+  <update id="moveDerivedObjects">
+    UPDATE derived_facts SET object_id = #{targetId}
+     WHERE kb_id = #{kbId} AND object_id = #{sourceId}
+  </update>
+
+  <update id="moveQualifierEntities">
+    UPDATE fact_qualifiers SET entity_id = #{targetId} WHERE entity_id = #{sourceId}
+  </update>
+
   <!-- resolution.rs:2010-2015 逐字：合并后 SPO+valid_from 重复的 live 事实留最早
        recorded_at 的一条。宾语两侧都要分组——字面值事实 object_id 全 NULL，只按它分组
        等于把同主同谓下的所有值当成一条断言，同谓词多个值只活最早那一个。

@@ -318,4 +318,32 @@ class InstanceProjectorTests {
         assertEquals(List.of("http://example.org/vocab#Company"),
                 p.instances().stream().filter(i -> i.iri().equals(DATA + "acme")).findFirst().orElseThrow().types());
     }
+
+    @Test
+    void owl_same_as_is_an_identity_claim_not_a_fact() {
+        String ttl = """
+                @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+
+                ex:Company a owl:Class ; owl:sameAs ex:Enterprise .
+                d:acme rdfs:label "星辰智造" ; owl:sameAs d:xingchen , ex:Company , "not an IRI" .
+                d:wd owl:sameAs d:acme .
+                d:zhang owl:sameAs [ ] .
+                """;
+        Projection p = InstanceProjector.project(ttl.getBytes(StandardCharsets.UTF_8),
+                RdfFormat.TURTLE);
+        // 两头都是实例的收起来（文件里的顺序）；被指到的 IRI 也进实例名单
+        assertEquals(List.of(new InstanceProjector.SameAs(DATA + "acme", DATA + "xingchen"),
+                new InstanceProjector.SameAs(DATA + "wd", DATA + "acme")), p.sameAs());
+        assertEquals(List.of(DATA + "acme", DATA + "xingchen", DATA + "wd", DATA + "zhang"),
+                p.instances().stream().map(Instance::iri).toList());
+        // 宾语形状不对的报数，不并组：字面量；空白节点照旧记 blank_node；词表里的概念（拿类当实例用）
+        assertEquals(1, p.skipped().get("object_shape"));
+        assertEquals(1, p.skipped().get("vocabulary_object"));
+        assertEquals(1, p.skipped().get("blank_node"));
+        // 不再是一条「谓词不在本体里」的事实；词表资源之间的 sameAs 整句不投影
+        assertTrue(p.facts().isEmpty(), p.facts().toString());
+    }
 }

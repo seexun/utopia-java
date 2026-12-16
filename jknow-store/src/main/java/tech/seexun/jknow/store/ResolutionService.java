@@ -995,6 +995,10 @@ public class ResolutionService {
      * 全程记日志可回滚。<b>名字不用特判</b>（0041）：source 的名字是它身上的
      * known_as 事实，跟别的事实一起搬到 target、记进 moved_subject_facts；同名的那条
      * 按重复事实作废。撤回合并时一起搬回去。
+     *
+     * <p><b>与原系统的偏离</b>：派生事实的主宾、限定词里的实体值同样改挂 target。原系统的
+     * 合并只搬断言事实，这两处仍指着被并方，而导出对「指着已合并实体」的行整份拒导——
+     * RDF 导入按 owl:sameAs 自动合并之后，带传递 / 对称 / 逆关系的库一合并就导不出来。
      */
     public UUID mergeEntities(UUID kbId, UUID sourceId, UUID targetId, UUID mergedBy,
                               String reason) {
@@ -1031,6 +1035,11 @@ public class ResolutionService {
                     targetId));
             List<UUID> movedSubject1 = mapper.moveSubjectFacts(sourceId, targetId, kbId);
             List<UUID> movedObject = mapper.moveObjectFacts(sourceId, targetId, kbId);
+            // 派生事实的主宾、限定词里的实体值同样改挂（与原系统的偏离——原系统只搬断言事实，
+            // 这两处仍指着被并方，导出对「指着已合并实体」的行整份拒导）
+            mapper.moveDerivedSubjects(kbId, sourceId, targetId);
+            mapper.moveDerivedObjects(kbId, sourceId, targetId);
+            mapper.moveQualifierEntities(sourceId, targetId);
 
             // 合并后 SPO+valid_from 重复的 live 事实：留最早 recorded_at 的一条，其余作废
             List<UUID> dupIds = mapper.selectDuplicateFactIds(kbId, targetId);
@@ -1153,6 +1162,9 @@ public class ResolutionService {
      * 账本）：账本上的行原地改回主语/宾语；合并之后才改写出来的行不在账本上，活着的
      * 作废、在源实体上另起一行接着它（rehome），作废了的留在目标实体上——它们在那段
      * 窗口里确实挂在那里。
+     *
+     * <p>不搬回的两处（合并时改挂了）：派生事实——推出来的，下一轮推理按现状重算；限定词里的
+     * 实体值——合并台账不记它们，撤销后仍指着存活方。
      */
     public void revertMerge(UUID kbId, UUID mergeId) {
         MergeRow m = mapper.selectMergeRow(mergeId, kbId);

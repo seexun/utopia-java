@@ -60,11 +60,18 @@ export function importVocabularyCell(im: RdfImportView): string {
   ].join(" · ");
 }
 
-/** 记录表「实体 / 事实」一格：各一个总数。文件里没带实例数据是「—」 */
+/** 记录表「实体 / 事实」一格：各一个总数，合并过的带上对数。文件里没带实例数据是「—」 */
 export function importEntitiesCell(im: RdfImportView): string {
   const e = im.summary.entities;
   if (!e) return "—";
-  return `${S.rdfImport.entityCount} ${e.entities_created + e.entities_updated} · ${S.rdfImport.factCount} ${e.facts_new + e.facts_existing}`;
+  const parts = [
+    `${S.rdfImport.entityCount} ${e.entities_created + e.entities_updated}`,
+    `${S.rdfImport.factCount} ${e.facts_new + e.facts_existing}`
+  ];
+  if ((e.merged_pairs ?? 0) > 0) {
+    parts.push(S.rdfImport.mergedPairsN(e.merged_pairs ?? 0));
+  }
+  return parts.join(" · ");
 }
 
 /** 跑完的、失败的、被重建清掉的能用原文再导一次；排队中、跑着的不能 */
@@ -278,11 +285,36 @@ const EntityBlock = defineComponent({
               {props.plan.same_name > 0 && (
                 <UChip tone="warn">{S.rdfImport.sameNameN(props.plan.same_name)}</UChip>
               )}
+              {(props.plan.identity_groups ?? 0) > 0 && (
+                <UChip tone="info">
+                  {S.rdfImport.identityGroupsN(props.plan.identity_groups ?? 0)}
+                </UChip>
+              )}
               {props.plan.untyped > 0 && (
                 <UChip tone="neutral">{S.rdfImport.untypedN(props.plan.untyped)}</UChip>
               )}
             </div>
           </div>
+          {(props.plan.merges ?? []).length > 0 && (
+            <div
+              class="rounded-card border border-warning bg-card px-4 py-3"
+              data-testid="rdf-import-merges"
+            >
+              <div class="text-sub font-medium text-warning">
+                {S.rdfImport.warnMerges(props.plan.merges!.length)}
+              </div>
+              {/* 自动合并是重操作：导入前把是哪几个摆出来（被并方 → 留下的那个） */}
+              <ul class="mt-2 space-y-1 text-sub">
+                {props.plan.merges!.map(([merged, survivor], i) => (
+                  <li key={i} class="flex items-baseline gap-2">
+                    <span class="min-w-0 truncate text-ink">{merged}</span>
+                    <span class="shrink-0 text-aux text-ink-3">→</span>
+                    <span class="min-w-0 truncate text-ink">{survivor}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div class="rounded-card border border-line bg-card px-4 py-3">
             <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sub">
               <span class="font-medium text-ink">{S.rdfImport.factCount}</span>

@@ -311,6 +311,18 @@ public interface ResolutionMapper {
     List<UUID> moveObjectFacts(@Param("sourceId") UUID sourceId, @Param("targetId") UUID targetId,
                                @Param("kbId") UUID kbId);
 
+    /**
+     * 派生事实的主宾、限定词里的实体值同样改挂（与原系统的偏离，见 XML 里的说明）：
+     * 合并之后不许再有任何行指着被并方。派生是推出来的，撤销合并不把它们搬回来（下一轮推理重算）。
+     */
+    int moveDerivedSubjects(@Param("kbId") UUID kbId, @Param("sourceId") UUID sourceId,
+                            @Param("targetId") UUID targetId);
+
+    int moveDerivedObjects(@Param("kbId") UUID kbId, @Param("sourceId") UUID sourceId,
+                           @Param("targetId") UUID targetId);
+
+    int moveQualifierEntities(@Param("sourceId") UUID sourceId, @Param("targetId") UUID targetId);
+
     /** resolution.rs:2010-2015 合并后 SPO+valid_from 重复组除首外的 id（宾语两侧分组）。 */
     List<UUID> selectDuplicateFactIds(@Param("kbId") UUID kbId, @Param("targetId") UUID targetId);
 

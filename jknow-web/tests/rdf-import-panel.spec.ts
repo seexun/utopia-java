@@ -247,6 +247,46 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     expect(elButtons(S.rdfImport.apply)).toHaveLength(1);
   });
 
+  it("owl:sameAs 并了组的报成「同一身份」；撞上库里两个实体的，导入前把将合并的对摆出来", async () => {
+    m.preview.mockResolvedValue({
+      ...PLAN,
+      entities: {
+        ...PLAN.entities!,
+        identity_groups: 2,
+        merges: [
+          ["星辰智造", "蓝海能源"],
+          ["Acme", "蓝海能源"]
+        ]
+      }
+    });
+    mountDialog();
+    await flushPromises();
+    await pick(new File(["x"], "same.ttl"));
+    expect(text()).toContain(S.rdfImport.identityGroupsN(2));
+    const merges = byId("rdf-import-merges");
+    expect(merges).not.toBeNull();
+    expect(labelOf(merges!)).toContain(S.rdfImport.warnMerges(2));
+    expect(labelOf(merges!)).toContain("星辰智造→蓝海能源");
+    expect(labelOf(merges!)).toContain("Acme→蓝海能源");
+
+    // 没有要合并的：这块不出
+    m.preview.mockResolvedValue(PLAN);
+    await pick(new File(["x"], "plain.ttl"));
+    expect(byId("rdf-import-merges")).toBeNull();
+    expect(text()).not.toContain(S.rdfImport.identityGroupsN(1));
+  });
+
+  it("记录表的「实体 / 事实」一格：这次导入合并过的带上对数", async () => {
+    const { importEntitiesCell } = await import("@/views/jknow/knowledge/kb-settings/rdf-import-panel");
+    const base = { entities_created: 4, entities_updated: 2, facts_new: 8, facts_existing: 1 };
+    expect(importEntitiesCell(row({ summary: { entities: base } }))).not.toContain(
+      S.rdfImport.mergedPairsN(1)
+    );
+    expect(importEntitiesCell(row({ summary: { entities: { ...base, merged_pairs: 1 } } }))).toContain(
+      S.rdfImport.mergedPairsN(1)
+    );
+  });
+
   it("文件里只有哪一层就只出哪一块", async () => {
     m.preview.mockResolvedValue({ ...PLAN, ontology: undefined });
     mountDialog();

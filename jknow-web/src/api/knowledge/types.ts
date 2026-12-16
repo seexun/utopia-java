@@ -1495,6 +1495,10 @@ export interface EntityImportPlan {
   label_languages?: [string, number][];
   /** 这次选定的名字语言；没选没有 */
   name_lang?: string;
+  /** owl:sameAs 并成一个实体的身份数 */
+  identity_groups?: number;
+  /** 文件里的一个身份撞上库里几个不同的实体，导入时自动合并的对（被并方, 存活方） */
+  merges?: [string, string][];
 }
 
 /** 一次 RDF 导入的预览：文件里有哪一层就有哪一块 */
@@ -1516,6 +1520,8 @@ export interface EntityImportSummary {
   statements?: { replayed_live: number; replayed_retracted: number };
   /** 订正链指向的语句不在文件里、接不上的条数 */
   supersedes_unresolved?: number;
+  /** 文件里的身份（owl:sameAs）撞上库里几个实体，这次导入合并了几对 */
+  merged_pairs?: number;
 }
 
 /** 导入里词表那一半的账（服务端 `summary` 的顶层键） */

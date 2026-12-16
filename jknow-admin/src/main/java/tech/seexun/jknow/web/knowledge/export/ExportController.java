@@ -140,8 +140,8 @@ public class ExportController {
         return ResponseEntity.ok().headers(headers).body(body);
     }
 
-    /** 流式 emit 顺序固定（export_routes.rs:80-167）：词汇表 → documents → entities →
-     *  facts（整份文件同一个 now）→ derived → fact_conflicts → axiom_violations → finish。 */
+    /** 流式 emit 顺序固定（export_routes.rs:80-167）：词汇表 → documents → entities → 身份声明
+     *  → facts（整份文件同一个 now）→ derived → fact_conflicts → axiom_violations → finish。 */
     private void emitAll(Connection conn, UUID kbId, Names names, ExportFormat fmt, OutputStream out)
             throws Exception {
         RdfEmitter sink = RdfEmitter.start(fmt, out);
@@ -175,6 +175,10 @@ public class ExportController {
             }
             out.flush();
         }
+
+        // 身份：别名与未撤销的合并都说成 owl:sameAs——导回来按它并组、按它合并
+        RdfEmitter.emitIdentities(sink, conn, kbId, names);
+        out.flush();
 
         // 现行三元组按「导出这一刻」判定，整份文件用同一个 now：边发边取当前时间的话，
         // 同一份文件的前后两半会按两个不同的现在写。

@@ -17,6 +17,7 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.system.StreamRDF;
 import org.apache.jena.riot.system.StreamRDFWriter;
+import tech.seexun.jknow.store.ExportStore;
 import tech.seexun.jknow.store.ExportStore.ExportAxiomViolation;
 import tech.seexun.jknow.store.ExportStore.ExportClass;
 import tech.seexun.jknow.store.ExportStore.ExportDerived;
@@ -287,6 +288,27 @@ public final class RdfEmitter {
             if (t != null) {
                 r(iri, RDF_TYPE, t);
             }
+        }
+    }
+
+    /** 一句身份声明：{@code <iri> owl:sameAs <实体的主 IRI>}。 */
+    public void emitSameAs(Names names, UUID entityId, String iri) {
+        r(iri, owl("sameAs"), names.entity(entityId));
+    }
+
+    /**
+     * 这个库的身份声明，都说成 {@code owl:sameAs}：每个别名一句（别名 → 主 IRI），每对未撤销的
+     * 合并一句（被并方 → 存活方）。导出与 SPARQL 快照共用——导回来的文件按它并组、按它合并。
+     */
+    public static void emitIdentities(RdfEmitter sink, java.sql.Connection conn, UUID kbId,
+                                      Names names) throws java.sql.SQLException {
+        ExportStore.entityAliases(conn, kbId).forEach((entity, iris) -> {
+            for (String iri : iris) {
+                sink.emitSameAs(names, entity, iri);
+            }
+        });
+        for (ExportStore.OpenMerge m : ExportStore.openMerges(conn, kbId)) {
+            sink.emitSameAs(names, m.targetId(), names.entity(m.sourceId()));
         }
     }
 

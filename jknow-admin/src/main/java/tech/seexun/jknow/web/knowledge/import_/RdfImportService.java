@@ -13,6 +13,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tech.seexun.jknow.store.ReasoningService;
 import tech.seexun.jknow.store.ReasoningService.ViolationKey;
+import tech.seexun.jknow.store.ResolutionService;
 import tech.seexun.jknow.store.mapper.DataImportsMapper.ImportRow;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner.Planned;
 import tech.seexun.jknow.web.knowledge.import_.InstanceProjector.Projection;
@@ -44,6 +45,7 @@ public class RdfImportService {
     private final ImportPlanner vocabulary;
     private final EntityImportPlanner entities;
     private final ReasoningService reasoning;
+    private final ResolutionService resolution;
     private final JdbcTemplate jdbc;
     /**
      * 检出基线用的那一条事务：多查询读同一个快照（baseline_tx 对等，审查 M-2）。
@@ -54,11 +56,13 @@ public class RdfImportService {
 
     public RdfImportService(ImportRunner runner, ImportPlanner vocabulary,
                             EntityImportPlanner entities, ReasoningService reasoning,
-                            JdbcTemplate jdbc, PlatformTransactionManager txManager) {
+                            ResolutionService resolution, JdbcTemplate jdbc,
+                            PlatformTransactionManager txManager) {
         this.runner = runner;
         this.vocabulary = vocabulary;
         this.entities = entities;
         this.reasoning = reasoning;
+        this.resolution = resolution;
         this.jdbc = jdbc;
         this.baselineTx = new TransactionTemplate(txManager);
     }
@@ -169,7 +173,7 @@ public class RdfImportService {
             summary = applyVocabulary(kbId, row.importedBy(), planned, bytes);
         }
         if (planned.hasEntities()) {
-            summary.set("entities", importEntities(kbId, importId, bytes, planned));
+            summary.set("entities", importEntities(kbId, importId, row.importedBy(), bytes, planned));
         }
         return summary;
     }
@@ -197,7 +201,8 @@ public class RdfImportService {
         }
     }
 
-    private ObjectNode importEntities(UUID kbId, UUID importId, byte[] bytes, FilePlan planned) {
+    private ObjectNode importEntities(UUID kbId, UUID importId, UUID actor, byte[] bytes,
+                                      FilePlan planned) {
         // 本体已落：实例计划对着库里的现状重算一遍（文件里新建的类、属性这时都有了 id）
         Projection proj = InstanceProjector.project(bytes, planned.vocabularyPart().format());
         EntityImportPlanner.Plan plan = entities.plan(kbId, proj, null, planned.nameLang());
@@ -210,9 +215,17 @@ public class RdfImportService {
                         runner.updateProgress(kbId, importId, done, total);
                     }
                 });
+        // owl:sameAs 撞上库里几个不同的实体：数据落完再合并——合并要搬事实，得等事实都落到位。
+        // 走与人工合并同一条路（记进合并台账，审核页可以撤销），留下的是库里最早创建的那个
+        for (EntityImportPlanner.MergeOp m : plan.merges()) {
+            resolution.mergeEntities(kbId, m.merged().id(), m.survivor().id(), actor,
+                    "owl:sameAs：" + planned.filename());
+        }
+        ObjectNode json = out.toJson();
+        json.put("merged_pairs", plan.merges().size());
         // 落完实例数据才有东西可推导、可检查；只落本体的导入不发这后面的事
         runner.afterData(kbId);
-        return out.toJson();
+        return json;
     }
 
     public ImportRow get(UUID kbId, UUID importId) {

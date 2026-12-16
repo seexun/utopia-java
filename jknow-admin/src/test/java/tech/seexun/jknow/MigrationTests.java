@@ -59,16 +59,16 @@ class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
      *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
-     *  + V0120 + V0121 */
-    private static final int MIGRATION_COUNT = 122;
+     *  + V0120 + V0121 + V0122 */
+    private static final int MIGRATION_COUNT = 123;
 
     /** V0105 后 2100-2299 区间 27 行（3 M + 8 C + 16 F，见下）+ V0121 的 2 行（C 2204 图谱查询
      *  + F 2191 权限位载体）= 29 */
     private static final int KNOWLEDGE_MENU_COUNT = 29;
 
     /** 31（V0000：20 sys/gen + 11 qrtz）+ 80（V0001-V0099 业务表）+ 1 视图 derivation_premises
-     *  - 1（V0101 DROP users）；information_schema.tables 含普通视图 */
-    private static final int TABLE_COUNT = 111;
+     *  - 1（V0101 DROP users）+ 1（V0122 entity_iri_aliases）；information_schema.tables 含普通视图 */
+    private static final int TABLE_COUNT = 112;
 
     /** V0000 种子 85 行 + V0100 新增 25 行 + V0103 净变动 -1（删 11：官网 1 + 旧目录/C 8 + 工作空间 F 2；
      *  增 10：新 M 3 + 新 C 7——2120 图谱为保留 UPDATE 不计新增）+ V0105 补回 2（工作空间
@@ -116,11 +116,11 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0121 共 122 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0122 共 123 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
-                "public schema 应有 111 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users，不含 flyway_schema_history）");
+                "public schema 应有 112 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名，不含 flyway_schema_history）");
         assertEquals("admin", queryInt2Str("select user_name from sys_user where user_id=1"));
         assertEquals(MENU_COUNT, queryInt("select count(*) from sys_menu"),
                 "sys_menu 应为 118 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
@@ -169,6 +169,23 @@ class MigrationTests {
         assertEquals(0, queryInt(
                 "select count(*) from sys_role_menu where role_id = 3 and menu_id in (2204, 2191)"),
                 "V0121：演示只读角色不动（要不要让演示账号看到这一页由管理员在角色管理里勾）");
+        // —— V0122 断言：实体的身份别名——库内唯一、与主 IRI 不重合（触发器）、与所指实体同库（复合外键） ——
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM information_schema.tables "
+                        + "WHERE table_schema='public' AND table_name='entity_iri_aliases'"),
+                "V0122：别名表 entity_iri_aliases 应存在");
+        assertEquals(2, queryInt(
+                "SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                        + "JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public' "
+                        + "WHERE c.relname = 'entity_iri_aliases' AND NOT t.tgisinternal "
+                        + "AND t.tgname IN ('entity_iri_aliases_keep_their_kb', "
+                        + "'entity_iri_aliases_are_not_main_iris')"),
+                "V0122：别名表上应有「库归属不可过户」与「别名不是任何实体的主 IRI」两个触发器，都在 public");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_constraint WHERE contype = 'f' "
+                        + "AND conname = 'entity_iri_aliases_entity_same_kb' "
+                        + "AND condeferrable = false AND array_length(conkey, 1) = 2"),
+                "V0122：别名 → 实体是 (kb_id, entity_id) → (kb_id, id) 的复合外键（同库）");
         // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 9 C（2120 保留+新 7+V0121 的 2204）+ 17 F = 29 ——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299"),

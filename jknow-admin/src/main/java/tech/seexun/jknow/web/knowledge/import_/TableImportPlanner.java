@@ -554,7 +554,8 @@ public class TableImportPlanner {
             List<String> batch = names.subList(from, Math.min(from + LOOKUP_BATCH, names.size()));
             jdbc.query(con -> {
                 java.sql.PreparedStatement ps = con.prepareStatement(
-                        "SELECT e.id, e.type_id, e.canonical_name FROM entities e "
+                        "SELECT e.id, e.type_id, e.canonical_name, e.created_at, e.iri AS e_iri "
+                                + "FROM entities e "
                                 + "WHERE e.kb_id = ? AND e.merged_into IS NULL "
                                 + "AND e.type_id = ANY(?::uuid[]) "
                                 + "AND lower(e.canonical_name) = ANY(?::text[])");
@@ -566,7 +567,9 @@ public class TableImportPlanner {
                 String name = rs.getString("canonical_name");
                 out.computeIfAbsent(keyOf(name), k -> new ArrayList<>())
                         .add(new Existing(rs.getObject("id", UUID.class),
-                                rs.getObject("type_id", UUID.class), name));
+                                rs.getObject("type_id", UUID.class), name,
+                                rs.getObject("created_at", java.time.OffsetDateTime.class),
+                                rs.getString("e_iri")));
             });
         }
         return out;
