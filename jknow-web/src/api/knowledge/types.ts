@@ -1000,6 +1000,40 @@ export interface FactQualifier {
   entity_name: string | null;
 }
 
+/** 最短路径上的一跳：两端顺着路径方向，加上连接这两个实体的全部事实 */
+export interface GraphPathStep {
+  from: string;
+  to: string;
+  facts: string[];
+}
+
+/** 一条最少跳数的路径。nodes 含两端 */
+export interface GraphPath {
+  nodes: string[];
+  steps: GraphPathStep[];
+}
+
+/** 三种中心度：度（按合计排）、PageRank（沿关系方向）、介数（无向） */
+export type CentralityKind = "degree" | "pagerank" | "betweenness";
+
+export interface CentralityRow {
+  entity_id: string;
+  score: number;
+  in_degree: number;
+  out_degree: number;
+  node: GraphNode | null;
+}
+
+/** scope：graph 是全图；subgraph 是围绕选中实体几跳之内的子图（介数在全图算不动时） */
+export interface Centrality {
+  kind: CentralityKind;
+  scope: "graph" | "subgraph";
+  nodes: number;
+  edges: number;
+  rows: CentralityRow[];
+  took_ms: number;
+}
+
 export interface GraphEdge {
   id: string;
   source: string;

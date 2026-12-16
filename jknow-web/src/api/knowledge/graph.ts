@@ -3,6 +3,9 @@ import { http } from "./client";
 import type {
   GraphNode,
   GraphEdge,
+  GraphPath,
+  Centrality,
+  CentralityKind,
   EntityFact,
   NameView,
   DerivedFact,
@@ -13,26 +16,63 @@ import type {
   EntityHistoryEvent
 } from "./types";
 
+/** 总览 / 邻域共用的响应形状 */
+export interface GraphScene {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  total_nodes?: number;
+  total_edges?: number;
+  /** 邻域：实际铺的跳数；到节点上限时还有没进来的邻居 */
+  hops?: number;
+  truncated?: boolean;
+}
+
 export const graphOverview = (kbId: string, limit?: number) =>
-  http.request<{
-    nodes: GraphNode[];
-    edges: GraphEdge[];
-    /** 库里一共有多少。**与 nodes.length 不是一回事**——画布只画度数最高的
-     *  那一批，把上限当成规模显示是这个接口从前最误导人的地方 */
-    total_nodes?: number;
-    total_edges?: number;
-  }>(`/v1/kbs/${kbId}/graph/overview`, { params: limit ? { limit } : {} });
+  http.request<GraphScene>(`/v1/kbs/${kbId}/graph/overview`, {
+    params: limit ? { limit } : {}
+  });
 
 /** 邻域视图**没有总数**：它本来就只是一小片，说「共 325 个」没有意义。
- *  两个字段声明成可选，好让调用方与总览共用一个类型 */
-export const graphNeighborhood = (kbId: string, entityId: string) =>
+ *  多跳邻域：hops 钳 [1,5]，limit 是节点上限（钳 [10,1000]），到顶时 truncated 为 true */
+export const graphNeighborhood = (
+  kbId: string,
+  entityId: string,
+  hops = 2,
+  limit?: number
+) =>
+  http.request<GraphScene>(`/v1/kbs/${kbId}/graph/neighborhood`, {
+    params: { entity: entityId, hops, ...(limit ? { limit } : {}) }
+  });
+
+/** 两点之间最少跳数的路径（方向不限），最多 maxPaths 条。途经的节点与它们之间的边一次给全 */
+export const graphPath = (kbId: string, from: string, to: string, at?: string) =>
   http.request<{
+    reachable: boolean;
+    hops: number;
+    paths: GraphPath[];
     nodes: GraphNode[];
     edges: GraphEdge[];
-    total_nodes?: number;
-    total_edges?: number;
-  }>(`/v1/kbs/${kbId}/graph/neighborhood`, {
-    params: { entity: entityId, hops: 2 }
+    truncated: boolean;
+    took_ms: number;
+  }>(`/v1/kbs/${kbId}/graph/path`, {
+    params: { from, to, ...(at ? { at } : {}) },
+    inlineFailure: true
+  });
+
+/** 中心度排行。介数在全图算不动时必须带 focus，在它 hops 跳之内的子图上算 */
+export const graphCentrality = (
+  kbId: string,
+  kind: CentralityKind,
+  opts: { focus?: string | null; hops?: number; at?: string } = {}
+) =>
+  http.request<Centrality>(`/v1/kbs/${kbId}/graph/centrality`, {
+    params: {
+      kind,
+      ...(opts.focus ? { focus: opts.focus } : {}),
+      ...(opts.hops ? { hops: opts.hops } : {}),
+      ...(opts.at ? { at: opts.at } : {})
+    },
+    inlineFailure: true
   });
 
 /** 按名字找实体。**一并回总数**——「宁分勿合」会造出一堆同名，

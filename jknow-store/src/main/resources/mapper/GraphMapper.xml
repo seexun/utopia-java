@@ -1280,4 +1280,59 @@
     ORDER BY ev.at DESC, ev.id
     LIMIT #{limit}
   </select>
+
+  <!-- ==================== 图算法（最短路径 / 中心度）==================== -->
+
+  <resultMap id="edgeRow" type="tech.seexun.jknow.store.mapper.GraphMapper$EdgeRow">
+    <constructor>
+      <idArg column="id" javaType="java.util.UUID"/>
+      <arg column="subject_id" javaType="java.util.UUID"/>
+      <arg column="object_id" javaType="java.util.UUID"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 世界轴的「此刻成立」，与 selectPathTouching 同一段（那边是逐字照抄旧仓的整段文本，
+       这里抽成片段给下面两条新查询共用，不去动照抄的那几条） -->
+  <sql id="edgeHoldsAt">
+       AND (#{at}::timestamptz IS NULL OR (NOT (
+            (SELECT r2.temporal FROM relation_types r2 WHERE r2.id = f.predicate_id)
+              IS NOT DISTINCT FROM 'event' AND f.valid_from IS NULL AND f.attested_from IS NULL)
+            AND ((COALESCE(f.valid_from, f.attested_from) IS NULL
+                  OR COALESCE(f.valid_from, f.attested_from) &lt;= #{at}::timestamptz)
+                 AND (CASE WHEN f.valid_to IS NOT NULL THEN f.valid_to
+                           WHEN f.valid_to_precision = 'unknown' THEN f.attested_to END IS NULL
+                      OR CASE WHEN f.valid_to IS NOT NULL THEN f.valid_to
+                              WHEN f.valid_to_precision = 'unknown' THEN f.attested_to END &gt; #{at}::timestamptz))))
+  </sql>
+
+  <!-- 整库的边表一页。「现在」形态：已合并的实体不在图里，指着它的边也不进图（留一条悬空的引用）。 -->
+  <select id="selectEdgePage" resultMap="edgeRow">
+    SELECT f.id, f.subject_id, f.object_id
+      FROM facts f
+     WHERE f.kb_id = #{kbId} AND f.object_id IS NOT NULL
+       AND f.subject_id &lt;&gt; f.object_id
+       AND f.invalidated_at IS NULL
+       AND (#{after}::uuid IS NULL OR f.id &gt; #{after}::uuid)
+       <include refid="edgeHoldsAt"/>
+       AND NOT EXISTS (SELECT 1 FROM entity_merges m
+                        WHERE m.source_id = f.subject_id AND m.reverted_at IS NULL)
+       AND NOT EXISTS (SELECT 1 FROM entity_merges m
+                        WHERE m.source_id = f.object_id AND m.reverted_at IS NULL)
+     ORDER BY f.id LIMIT #{limit}
+  </select>
+
+  <!-- 回放形态：两端按当时的归属折算（fact_owner_at 自己会走到当时的持有者） -->
+  <select id="selectEdgePageAsOf" resultMap="edgeRow">
+    SELECT f.id, fact_owner_at(f.id, f.subject_id, #{asOf}, false) AS subject_id,
+           fact_owner_at(f.id, f.object_id, #{asOf}, true) AS object_id
+      FROM facts f
+     WHERE f.kb_id = #{kbId} AND f.object_id IS NOT NULL
+       AND fact_owner_at(f.id, f.subject_id, #{asOf}, false)
+           &lt;&gt; fact_owner_at(f.id, f.object_id, #{asOf}, true)
+       AND f.recorded_at &lt;= coalesce(#{asOf}, now())
+       AND (f.invalidated_at IS NULL OR f.invalidated_at &gt; coalesce(#{asOf}, now()))
+       AND (#{after}::uuid IS NULL OR f.id &gt; #{after}::uuid)
+       <include refid="edgeHoldsAt"/>
+     ORDER BY f.id LIMIT #{limit}
+  </select>
 </mapper>

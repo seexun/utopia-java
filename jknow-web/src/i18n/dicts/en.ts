@@ -157,11 +157,20 @@ export const en = {
       "SERVICE is disabled — queries cannot reach other endpoints.",
     sparql_not_acceptable: "That result format does not go with this query type.",
     graph_too_large:
-      "This knowledge base has more than 2,000,000 current triples — too large to query.",
+      "This knowledge base has more than 2,000,000 current triples or entity-to-entity facts — too large to load into memory.",
     sparql_scan_limit:
       "The query reads too many triples and was stopped — add conditions to narrow it down.",
     sparql_timeout:
-      "The query did not finish within 30 seconds — narrow it down and try again."
+      "The query did not finish within 30 seconds — narrow it down and try again.",
+    // 图算法（图谱页的路径 / 中心度）的拒绝原因
+    graph_busy:
+      "Too many graph computations are running — wait a few seconds and try again.",
+    graph_timeout:
+      "The computation did not finish within 30 seconds — narrow it down and try again.",
+    graph_scope_required:
+      "This graph is too large for whole-graph betweenness. Select an entity and compute around it.",
+    graph_same_endpoints: "The two ends are the same entity.",
+    graph_unknown_kind: "Unknown centrality kind."
   },
   /** 机器给的补充（cron 解析器的原话之类）缀在措辞后面 */
   errDetail: (msg: string, detail: string) => `${msg} (${detail})`,
@@ -1045,7 +1054,35 @@ export const en = {
     allTime: "All time",
     nowBtn: "Now",
     play: "Play timeline",
-    pause: "Pause"
+    pause: "Pause",
+    /* 图算法：最短路径 / 中心度 / 多跳邻域 */
+    pathTool: "Path",
+    pathStart: "Start",
+    pathEnd: "End",
+    pathPick: "Click an entity",
+    pathSwap: "Swap the two ends",
+    pathClear: "Clear",
+    pathUnreachable: "No connection between the two",
+    pathLoading: "Searching…",
+    computing: "Computing…",
+    pathHops: (n: number) => `${n} ${n === 1 ? "hop" : "hops"}`,
+    pathsN: (n: number) => `${n} shortest ${n === 1 ? "path" : "paths"}`,
+    pathTruncated: "More shortest paths exist",
+    pathFacts: (n: number) => `${n} facts`,
+    centralityTool: "Centrality",
+    centralityKind: {
+      degree: "Degree",
+      pagerank: "PageRank",
+      betweenness: "Betweenness"
+    } as Record<string, string>,
+    centralityScope: "Scope",
+    scopeGraph: "Whole graph",
+    scopeFocus: "Selected",
+    scopeSubgraph: (hops: number) => `within ${hops} hops of the selected entity`,
+    hopsLabel: "Hops",
+    hopsMore: "Reach one hop further",
+    hopsLess: "Reach one hop less",
+    hoodTruncated: "Node limit reached — some neighbours are not shown"
   },
   doc: {
     backToLibrary: "← Back to Library",

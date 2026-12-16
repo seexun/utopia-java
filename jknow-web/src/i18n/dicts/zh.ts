@@ -130,9 +130,17 @@ export const zh: Strings = {
     sparql_quad_template: "CONSTRUCT 的模板只能是三元组，不能带 GRAPH。",
     sparql_service_disabled: "SERVICE 查询已停用，不从这里连别的端点。",
     sparql_not_acceptable: "要的结果格式与这类查询对不上。",
-    graph_too_large: "这个库的现行三元组超过了 200 万条，查不动。",
+    graph_too_large:
+      "这个库的现行三元组或实体间事实超过了 200 万条，内存里装不下。",
     sparql_scan_limit: "这条查询要读的数据太多了，被中止——加条件缩小范围再试。",
-    sparql_timeout: "查询超过 30 秒被中止，缩小范围再试。"
+    sparql_timeout: "查询超过 30 秒被中止，缩小范围再试。",
+    // 图算法（图谱页的路径 / 中心度）的拒绝原因
+    graph_busy: "算图的人太多，等几秒再试。",
+    graph_timeout: "计算超过 30 秒被中止，缩小范围再试。",
+    graph_scope_required:
+      "图太大，介数算不了全图。选中一个实体，围绕它来算。",
+    graph_same_endpoints: "起点和终点是同一个实体。",
+    graph_unknown_kind: "不认识这种中心度。"
   },
   errDetail: (msg: string, detail: string) => `${msg}（${detail}）`,
   toast: {
@@ -935,7 +943,35 @@ export const zh: Strings = {
     allTime: "全部时间",
     nowBtn: "现在",
     play: "播放时间线",
-    pause: "暂停"
+    pause: "暂停",
+    /* 图算法：最短路径 / 中心度 / 多跳邻域 */
+    pathTool: "路径",
+    pathStart: "起点",
+    pathEnd: "终点",
+    pathPick: "点选实体",
+    pathSwap: "交换起终点",
+    pathClear: "清除",
+    pathUnreachable: "两个实体之间没有通路",
+    pathLoading: "查找中…",
+    computing: "计算中…",
+    pathHops: (n: number) => `${n} 跳`,
+    pathsN: (n: number) => `${n} 条最短路径`,
+    pathTruncated: "最短路径不止这些",
+    pathFacts: (n: number) => `${n} 条事实`,
+    centralityTool: "中心度",
+    centralityKind: {
+      degree: "度",
+      pagerank: "PageRank",
+      betweenness: "介数"
+    } as Record<string, string>,
+    centralityScope: "范围",
+    scopeGraph: "全图",
+    scopeFocus: "选中实体",
+    scopeSubgraph: (hops: number) => `选中实体 ${hops} 跳以内`,
+    hopsLabel: "跳数",
+    hopsMore: "多走一跳",
+    hopsLess: "少走一跳",
+    hoodTruncated: "已到节点上限，还有邻居没显示"
   },
   doc: {
     backToLibrary: "← 返回文库",

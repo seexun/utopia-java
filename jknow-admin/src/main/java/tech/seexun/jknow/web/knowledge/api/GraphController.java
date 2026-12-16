@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tech.seexun.jknow.common.AppException;
+import tech.seexun.jknow.store.GraphAlgorithms;
 import tech.seexun.jknow.web.knowledge.auth.SessionFilter;
 import tech.seexun.jknow.web.knowledge.auth.AuditService;
 import tech.seexun.jknow.web.knowledge.auth.ClientContext;
@@ -51,6 +52,8 @@ public class GraphController {
     private static final long GRAPH_NODE_CAP = 150;
     /** graph_routes.rs:52：调得再高也得有天花板（力导布局 O(n²)）。 */
     private static final long GRAPH_NODE_CAP_MAX = 1000;
+    /** graph_routes.rs:1492：邻域默认铺到 300 个节点（原系统的硬顶，现在是默认值）。 */
+    private static final long NEIGHBORHOOD_NODES = 300;
 
     private final KbAccess rbac;
     private final GraphService graph;
@@ -62,12 +65,14 @@ public class GraphController {
     private final DocumentsWriteService documents;
     private final AppEventBus events;
     private final AuditService audit;
+    private final GraphAlgorithms algorithms;
 
     public GraphController(KbAccess rbac, GraphService graph, ReasoningService reasoning,
                            GraphWriteService writes, DocumentsWriteService documents,
                            AppEventBus events, AuditService audit, NamesService names,
                            ResolutionService resolution,
-                           tech.seexun.jknow.store.mapper.DataImportsMapper imports) {
+                           tech.seexun.jknow.store.mapper.DataImportsMapper imports,
+                           GraphAlgorithms algorithms) {
         this.rbac = rbac;
         this.graph = graph;
         this.reasoning = reasoning;
@@ -78,6 +83,7 @@ public class GraphController {
         this.names = names;
         this.resolution = resolution;
         this.imports = imports;
+        this.algorithms = algorithms;
     }
 
     /**
@@ -216,7 +222,8 @@ public class GraphController {
                             long totalEdges) {
     }
 
-    record NeighborhoodResponse(List<GraphNodeRow> nodes, List<GraphEdge> edges) {
+    record NeighborhoodResponse(List<GraphNodeRow> nodes, List<GraphEdge> edges, int hops,
+                                boolean truncated) {
     }
 
     record SearchResponse(List<GraphNodeRow> entities, long total) {
@@ -244,19 +251,128 @@ public class GraphController {
 
     // ---- GET /api/v1/kbs/{id}/graph/neighborhood（graph_routes.rs:101-120） ----
 
+    /** {@code hops} 钳 [1,5]（原系统是 [1,2]）；{@code limit} 是节点上限，默认 300、钳 [10,1000]。 */
     @GetMapping("/api/v1/kbs/{kbId}/graph/neighborhood")
     public NeighborhoodResponse neighborhood(@PathVariable UUID kbId,
                                              @RequestParam UUID entity,
                                              @RequestParam(required = false) Integer hops,
+                                             @RequestParam(required = false) Long limit,
                                              @RequestParam(required = false) String at,
                                              @RequestParam(name = "as_of", required = false) String asOf,
                                              HttpServletRequest request) {
         rbac.requireKb(user(request), kbId, Role.VIEWER);
         OffsetDateTime atT = parseInstant("at", at);
         OffsetDateTime asOfT = parseInstant("as_of", asOf);
+        long cap = limit == null ? NEIGHBORHOOD_NODES
+                : Math.max(10, Math.min(GraphService.MAX_HOOD_NODES, limit));
         GraphService.Neighborhood n = graph.neighborhood(kbId, entity,
-                hops == null ? 2 : hops, atT, asOfT);
-        return new NeighborhoodResponse(n.nodes(), n.edges());
+                hops == null ? 2 : hops, cap, atT, asOfT);
+        return new NeighborhoodResponse(n.nodes(), n.edges(), n.hops(), n.truncated());
+    }
+
+    // ---- 图算法（最短路径 / 中心度）：只读，与其它图读接口同一权限 ----
+
+    /** 最短路径默认回 3 条、最多 10 条。 */
+    private static final int PATH_DEFAULT = 3;
+    private static final int PATH_MAX = 10;
+    /** 中心度排行默认 50 行、最多 100 行；介数的子图默认 3 跳。 */
+    private static final int RANK_DEFAULT = 50;
+    private static final int RANK_MAX = 100;
+    private static final int SCOPE_HOPS_DEFAULT = 3;
+    /** 忙的时候让客户端等这么几秒再来（秒）。 */
+    private static final int RETRY_AFTER_SECONDS = 2;
+
+    record PathResponse(boolean reachable, int hops, List<GraphAlgorithms.Path> paths,
+                        List<GraphNodeRow> nodes, List<GraphEdge> edges, boolean truncated,
+                        long tookMs) {
+    }
+
+    /**
+     * GET /api/v1/kbs/{kbId}/graph/path?from=&to=&max_paths=&at=&as_of=：最少跳数的路径，
+     * 方向不限。响应把途经的节点与它们之间的边一次给全，页面不用再取一次。
+     */
+    @GetMapping("/api/v1/kbs/{kbId}/graph/path")
+    public PathResponse path(@PathVariable UUID kbId,
+                             @RequestParam UUID from,
+                             @RequestParam UUID to,
+                             @RequestParam(name = "max_paths", required = false) Integer maxPaths,
+                             @RequestParam(required = false) String at,
+                             @RequestParam(name = "as_of", required = false) String asOf,
+                             HttpServletRequest request) {
+        rbac.requireKb(user(request), kbId, Role.VIEWER);
+        OffsetDateTime atT = parseInstant("at", at);
+        OffsetDateTime asOfT = parseInstant("as_of", asOf);
+        if (from.equals(to)) {
+            throw AppException.invalid("graph_same_endpoints", "`from` and `to` are the same entity");
+        }
+        requireEntity(kbId, from, asOfT);
+        requireEntity(kbId, to, asOfT);
+        int max = maxPaths == null ? PATH_DEFAULT : Math.max(1, Math.min(PATH_MAX, maxPaths));
+        GraphAlgorithms.PathResult result = algorithms.shortestPath(kbId, from, to, max, atT, asOfT);
+        java.util.Set<UUID> ids = new java.util.LinkedHashSet<>();
+        for (GraphAlgorithms.Path p : result.paths()) {
+            ids.addAll(p.nodes());
+        }
+        List<GraphNodeRow> nodes = ids.isEmpty() ? List.of()
+                : graph.nodesByIds(kbId, List.copyOf(ids), asOfT);
+        List<GraphEdge> edges = ids.size() < 2 ? List.of()
+                : graph.edgesAmong(kbId, List.copyOf(ids), atT, asOfT);
+        return new PathResponse(result.reachable(), result.hops(), result.paths(), nodes, edges,
+                result.truncated(), result.tookMs());
+    }
+
+    /**
+     * GET /api/v1/kbs/{kbId}/graph/centrality?kind=degree|pagerank|betweenness&limit=&focus=&hops=：
+     * 前多少名的排行。介数在全图算不动时必须带 {@code focus}，在它 {@code hops} 跳之内的子图上算。
+     */
+    @GetMapping("/api/v1/kbs/{kbId}/graph/centrality")
+    public GraphAlgorithms.Centrality centrality(@PathVariable UUID kbId,
+                                                 @RequestParam String kind,
+                                                 @RequestParam(required = false) Long limit,
+                                                 @RequestParam(required = false) UUID focus,
+                                                 @RequestParam(required = false) Integer hops,
+                                                 @RequestParam(required = false) String at,
+                                                 @RequestParam(name = "as_of", required = false) String asOf,
+                                                 HttpServletRequest request) {
+        rbac.requireKb(user(request), kbId, Role.VIEWER);
+        if (!KINDS.contains(kind)) {
+            throw AppException.invalid("graph_unknown_kind",
+                    "`kind` must be degree, pagerank or betweenness");
+        }
+        OffsetDateTime atT = parseInstant("at", at);
+        OffsetDateTime asOfT = parseInstant("as_of", asOf);
+        if (focus != null) {
+            requireEntity(kbId, focus, asOfT);
+        }
+        return algorithms.centrality(kbId, kind,
+                limit == null ? RANK_DEFAULT
+                        : (int) Math.max(1, Math.min(RANK_MAX, limit)), focus,
+                hops == null ? SCOPE_HOPS_DEFAULT : Math.max(1, Math.min(GraphService.MAX_HOPS, hops)),
+                atT, asOfT);
+    }
+
+    private static final java.util.Set<String> KINDS = java.util.Set.of("degree", "pagerank",
+            "betweenness");
+
+    /** 两端（或中心）必须是本库的实体：不存在的 404，与实体详情同一口径。 */
+    private void requireEntity(UUID kbId, UUID entityId, OffsetDateTime asOf) {
+        if (graph.entityNode(kbId, entityId, asOf) == null) {
+            throw AppException.NOT_FOUND;
+        }
+    }
+
+    /** 图算法的拒绝（忙 / 太大 / 超时 / 介数要范围）：状态码与错误码原样出去，忙的带 Retry-After。 */
+    @org.springframework.web.bind.annotation.ExceptionHandler(GraphAlgorithms.Refused.class)
+    org.springframework.http.ResponseEntity<java.util.Map<String, String>> refused(
+            GraphAlgorithms.Refused e) {
+        GraphAlgorithms.Refusal refusal = e.refusal();
+        org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+        headers.add("Content-Type", "application/json");
+        if (refusal == GraphAlgorithms.Refusal.BUSY) {
+            headers.add("Retry-After", String.valueOf(RETRY_AFTER_SECONDS));
+        }
+        return org.springframework.http.ResponseEntity.status(refusal.status()).headers(headers)
+                .body(java.util.Map.of("error", refusal.message(), "code", refusal.code()));
     }
 
     // ---- GET /api/v1/kbs/{id}/entities（graph_routes.rs:135-159 search_entities） ----

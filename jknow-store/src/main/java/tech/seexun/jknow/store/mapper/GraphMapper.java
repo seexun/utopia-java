@@ -181,4 +181,21 @@ public interface GraphMapper {
                        com.fasterxml.jackson.databind.JsonNode closedByValue,
                        String correctionNote) {
     }
+
+    // ===================== 图算法（最短路径 / 中心度）=====================
+
+    /** 边表的一行：事实 id + 两端（回放形态的两端是折算过归属的）。 */
+    record EdgeRow(UUID factId, UUID subjectId, UUID objectId) {
+    }
+
+    /**
+     * 图算法的边表，按事实 id 分页的一页（整库的边装进内存算，不一次取完）。口径同
+     * {@link #selectPathTouching}（自环不要、两轴都过），另外把已合并实体那一端的边也排掉。
+     */
+    List<EdgeRow> selectEdgePage(@Param("kbId") UUID kbId, @Param("after") UUID after,
+                                 @Param("at") OffsetDateTime at, @Param("limit") int limit);
+
+    List<EdgeRow> selectEdgePageAsOf(@Param("kbId") UUID kbId, @Param("after") UUID after,
+                                     @Param("at") OffsetDateTime at,
+                                     @Param("asOf") OffsetDateTime asOf, @Param("limit") int limit);
 }

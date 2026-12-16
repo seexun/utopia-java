@@ -30,17 +30,27 @@ import ZoomOutIcon from "~icons/lucide/zoom-out";
 import Loader2Icon from "~icons/lucide/loader-2";
 import Maximize2Icon from "~icons/lucide/maximize-2";
 import WaypointsIcon from "~icons/lucide/waypoints";
+import RouteIcon from "~icons/lucide/route";
+import ChartColumnIcon from "~icons/lucide/chart-column";
 import ChevronDownIcon from "~icons/lucide/chevron-down";
 import ChevronLeftIcon from "~icons/lucide/chevron-left";
 import ChevronRightIcon from "~icons/lucide/chevron-right";
 import {
   graphOverview,
   graphNeighborhood,
-  searchEntities
+  graphPath,
+  graphCentrality,
+  searchEntities,
+  type GraphScene
 } from "@/api/knowledge/graph";
+import { toApiError } from "@/api/knowledge/client";
 import { readiness as readinessApi } from "@/api/knowledge/kbs";
 import { me as meApi } from "@/api/knowledge/auth";
-import type { GraphEdge, GraphNode } from "@/api/knowledge/types";
+import type {
+  GraphEdge,
+  GraphNode,
+  CentralityKind
+} from "@/api/knowledge/types";
 import { S } from "@/i18n";
 import { nextStep } from "@/domain/nextStep";
 import { highlightSegments } from "@/utils/highlightSegments";
@@ -102,6 +112,8 @@ import {
 import { layOutParallelEdges, computeActiveAt } from "./parallel-edges";
 import { TimeScrubber } from "./time-scrubber";
 import { EntityPanel } from "./entity-panel";
+import { PathPanel } from "./path-panel";
+import { CentralityPanel } from "./centrality-panel";
 import {
   ToolButton,
   ToolDivider,
@@ -113,6 +125,10 @@ defineOptions({ name: "UtopiaGraphPage" });
 
 /* 画多少个节点的可选档位。最大值与后端 GRAPH_NODE_CAP_MAX 对齐 */
 const NODE_BUDGETS: number[] = [150, 300, 600, 1000];
+/** 邻域最多铺几跳（后端同一个上限） */
+const MAX_HOPS = 5;
+/** 介数围绕选中实体算时取几跳 */
+const SCOPE_HOPS = 3;
 const DAY_MS = 24 * 3600 * 1000;
 /** 小库（≤100）聚焦态不压暗（走查微调 4）——静态态用它决定常显标签集 */
 const SMALL_LIB = 100;
@@ -170,6 +186,28 @@ const playing = ref(false);
 /** 正在退场的实体。面板不能一取消选中就卸载 */
 const exiting = ref<string | null>(null);
 
+/* ---------- 图算法：最短路径 / 中心度 ---------- */
+
+/** 路径模式：画布切到路径视图（只画途经的节点与它们之间的边，路径上的边高亮）。
+ *  两端靠点节点或搜索来选；地址栏记 ?path=起点,终点 */
+const pathMode = ref(false);
+const pathFrom = ref<string | null>(null);
+const pathTo = ref<string | null>(null);
+{
+  const raw = typeof route.query.path === "string" ? route.query.path : "";
+  const [a, b] = raw.split(",");
+  if (a && b) {
+    pathMode.value = true;
+    pathFrom.value = a;
+    pathTo.value = b;
+  }
+}
+/** 时间轴停在哪个时刻：路径与中心度都按那一刻成立的边算（与画布同一个时间门）。
+ *  带上时分秒——只给日期的话后端按当天零点算，今天刚导入的事实全都「还没开始成立」 */
+const atParam = computed(() =>
+  timeT.value === null ? undefined : new Date(timeT.value).toISOString()
+);
+
 // 地址栏 → 画面：这一半是给后退/前进用的
 watch(entityParam, v => (selected.value = v || null));
 
@@ -188,6 +226,8 @@ function syncUrl() {
   if (selected.value) next.entity = selected.value;
   if (focusEntity.value && focusEntity.value !== selected.value)
     next.focus = focusEntity.value;
+  if (pathMode.value && pathFrom.value && pathTo.value)
+    next.path = `${pathFrom.value},${pathTo.value}`;
   if (at) next.at = at;
   router.replace({ path: `/kb/${kbId.value}/graph`, query: next });
 }
@@ -220,27 +260,186 @@ const step = computed(() =>
 
 /** 画多少个。进 queryKey——不进的话调了档位不会重新取数 */
 const nodeBudget = ref<number>(NODE_BUDGETS[0]);
-const data = useQuery<{
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  total_nodes?: number;
-  total_edges?: number;
-}>({
+/** 邻域铺几跳（1–5）。节点上限跟着 nodeBudget 走 */
+const hops = ref(2);
+const data = useQuery<GraphScene>({
   queryKey: computed(() => [
     "graph",
     kb.value?.id,
     focusEntity.value,
-    nodeBudget.value
+    nodeBudget.value,
+    hops.value
   ]),
   queryFn: () =>
     focusEntity.value
-      ? graphNeighborhood(kb.value!.id, focusEntity.value)
+      ? graphNeighborhood(
+          kb.value!.id,
+          focusEntity.value,
+          hops.value,
+          nodeBudget.value
+        )
       : graphOverview(kb.value!.id, nodeBudget.value),
   enabled: computed(() => !!kb.value)
 });
 
-// 全图模式走全库实体搜索；子图模式只在已加载的子图内客户端过滤
+const pathQuery = useQuery({
+  queryKey: computed(() => [
+    "graphPath",
+    kb.value?.id,
+    pathFrom.value,
+    pathTo.value,
+    atParam.value
+  ]),
+  queryFn: () =>
+    graphPath(kb.value!.id, pathFrom.value!, pathTo.value!, atParam.value),
+  enabled: computed(
+    () =>
+      !!kb.value &&
+      !!pathFrom.value &&
+      !!pathTo.value &&
+      pathFrom.value !== pathTo.value
+  ),
+  // 换一端时旧路径先留着，新的到了再换（否则画布会先跳回总览再跳回来）
+  placeholderData: (prev: unknown) => prev as never,
+  retry: false
+});
+const pathError = computed(() =>
+  pathQuery.error.value ? toApiError(pathQuery.error.value).message : null
+);
+/** 画布此刻画的东西：路径模式下有结果就是路径视图，否则是总览 / 邻域 */
+const scene = computed<GraphScene | undefined>(() => {
+  if (!pathMode.value) return data.data.value;
+  const r = pathQuery.data.value;
+  return r ? { nodes: r.nodes, edges: r.edges } : data.data.value;
+});
+/** 路径上的事实：画布上这些边提亮 */
+const pathFactIds = computed(() => {
+  const ids = new Set<string>();
+  if (!pathMode.value) return ids;
+  for (const p of pathQuery.data.value?.paths ?? [])
+    for (const step of p.steps) for (const f of step.facts) ids.add(f);
+  return ids;
+});
+
+/** 见过的节点（名字、类型、颜色）：面板里两端与每一跳的名字从这里取 */
+const known = ref<Record<string, GraphNode>>({});
+function rememberNodes(list: GraphNode[] | undefined) {
+  if (!list?.length) return;
+  let added = false;
+  const next = { ...known.value };
+  for (const n of list)
+    if (!next[n.id]) {
+      next[n.id] = n;
+      added = true;
+    }
+  if (added) known.value = next;
+}
+watch(scene, s => rememberNodes(s?.nodes), { immediate: true });
+const nameOf = (id: string) => known.value[id]?.name ?? id;
+const labelOf = (factId: string) => {
+  const e = scene.value?.edges.find(x => x.id === factId);
+  return e ? zhEdge(e.label ?? "") : "";
+};
+
+/** 中心度面板。介数在全图算不动时，围绕选中的实体算（范围切到 focus） */
+const centralityOpen = ref(false);
+const centralityKind = ref<CentralityKind>("degree");
+const centralityScope = ref<"graph" | "focus">("graph");
+const centralityFocus = computed(() =>
+  centralityKind.value === "betweenness" && centralityScope.value === "focus"
+    ? selected.value
+    : null
+);
+const centralityQuery = useQuery({
+  queryKey: computed(() => [
+    "graphCentrality",
+    kb.value?.id,
+    centralityKind.value,
+    centralityFocus.value,
+    atParam.value
+  ]),
+  queryFn: () =>
+    graphCentrality(kb.value!.id, centralityKind.value, {
+      focus: centralityFocus.value,
+      hops: SCOPE_HOPS,
+      at: atParam.value
+    }),
+  enabled: computed(
+    () =>
+      !!kb.value &&
+      centralityOpen.value &&
+      (centralityScope.value === "graph" || !!centralityFocus.value)
+  ),
+  placeholderData: (prev: unknown) => prev as never,
+  retry: false
+});
+const centralityError = computed(() =>
+  centralityQuery.error.value
+    ? toApiError(centralityQuery.error.value).message
+    : null
+);
+watch(
+  () => centralityQuery.data.value,
+  d => rememberNodes(d?.rows.flatMap(r => (r.node ? [r.node] : [])))
+);
+
+function openPath() {
+  centralityOpen.value = false;
+  pathMode.value = true;
+  // 已经选中了一个实体：它就是起点。选端点期间不开实体面板——它会盖住画布右半边
+  if (selected.value) {
+    if (!pathFrom.value) pathFrom.value = selected.value;
+    deselect();
+  }
+}
+function closePath() {
+  pathMode.value = false;
+  pathFrom.value = null;
+  pathTo.value = null;
+  syncUrl();
+}
+/** 路径模式下点一个实体：先定起点，再定终点；两头都有了就从头再来 */
+function pickPathEnd(node: string) {
+  if (!pathFrom.value || pathTo.value) {
+    pathFrom.value = node;
+    pathTo.value = null;
+  } else if (node !== pathFrom.value) {
+    pathTo.value = node;
+  }
+  syncUrl();
+}
+function clearPathEnd(which: "from" | "to") {
+  if (which === "from") pathFrom.value = null;
+  else pathTo.value = null;
+  syncUrl();
+}
+function swapPathEnds() {
+  [pathFrom.value, pathTo.value] = [pathTo.value, pathFrom.value];
+  syncUrl();
+}
+function clearPath() {
+  pathFrom.value = null;
+  pathTo.value = null;
+  syncUrl();
+}
+function changeCentralityScope(v: "graph" | "focus") {
+  // 围绕选中实体算：没有选中的就不切，选了实体再点
+  if (v === "focus" && !selected.value) return;
+  centralityScope.value = v;
+}
+/** 点了排行里的一行：选中它；不在画布上的进它的邻域 */
+function pickCentrality(id: string) {
+  const row = centralityQuery.data.value?.rows.find(r => r.entity_id === id);
+  if (row?.node) rememberNodes([row.node]);
+  selected.value = id;
+  if (!sigmaRef.value?.getGraph().hasNode(id)) focusEntity.value = id;
+  syncUrl();
+}
+
+// 全图模式走全库实体搜索；子图模式只在已加载的子图内客户端过滤。
+// 路径模式下两端可以是库里任何实体：照样走全库搜索
 const inSubgraph = computed(() => !!focusEntity.value);
+const localSearch = computed(() => inSubgraph.value && !pathMode.value);
 const searchInput = ref("");
 const searchQ = ref("");
 watch(
@@ -258,12 +457,13 @@ const candidates = useQuery({
   ]),
   queryFn: () => searchEntities(kb.value!.id, searchQ.value, searchLimit.value),
   enabled: computed(
-    () => !!kb.value && searchQ.value.length > 0 && !inSubgraph.value
+    () =>
+      !!kb.value && searchQ.value.length > 0 && !localSearch.value
   ),
   placeholderData: (prev: unknown) => prev as never
 });
 const subgraphHits = computed(() => {
-  if (!inSubgraph.value || !searchQ.value || !data.data.value) return [];
+  if (!localSearch.value || !searchQ.value || !data.data.value) return [];
   const q = searchQ.value.toLowerCase();
   return data.data.value.nodes
     .filter(
@@ -274,7 +474,9 @@ const subgraphHits = computed(() => {
     .slice(0, 10);
 });
 const searchHits = computed(() =>
-  inSubgraph.value ? subgraphHits.value : (candidates.data.value?.entities ?? [])
+  localSearch.value
+    ? subgraphHits.value
+    : (candidates.data.value?.entities ?? [])
 );
 
 /* 实体名按命中词切段（reskin-b4 归一到 highlightSegments）：hit 段渲染成
@@ -332,7 +534,7 @@ const EDGE_KIND_ROWS = [
 ];
 const edgeKindCounts = computed(() => {
   const m = new Map<string, number>();
-  for (const e of data.data.value?.edges ?? []) {
+  for (const e of scene.value?.edges ?? []) {
     const k = e.blocked
       ? "blocked"
       : e.contested
@@ -357,7 +559,7 @@ const types = computed(() => {
     string,
     { label: string; color: string; shape: string; count: number }
   >();
-  for (const n of data.data.value?.nodes ?? []) {
+  for (const n of scene.value?.nodes ?? []) {
     const key = n.type_key ?? "";
     const cur = map.get(key);
     if (cur) cur.count++;
@@ -374,7 +576,7 @@ const types = computed(() => {
   );
 });
 const derivedCount = computed(
-  () => (data.data.value?.edges ?? []).filter(e => e.derived).length
+  () => (scene.value?.edges ?? []).filter(e => e.derived).length
 );
 function toggleHidden(key: string) {
   const next = new Set(hiddenTypes.value);
@@ -417,9 +619,10 @@ const showAllEdgeLabels = ref(false);
 /** 相机变动记号：边标签浮层（edgeChip）按它重算视口坐标 */
 const camTick = ref(0);
 
-/* 开关是 renderEdgeLabels 的唯一事实源（zoom 联动已移除，国内风收口走查 A3） */
-watch(showAllEdgeLabels, v => {
-  sigmaRef.value?.setSetting("renderEdgeLabels", v);
+/* 开关是 renderEdgeLabels 的唯一事实源（zoom 联动已移除，国内风收口走查 A3）；
+   路径视图里标签恒开 */
+watch([showAllEdgeLabels, pathMode], ([v]) => {
+  sigmaRef.value?.setSetting("renderEdgeLabels", v || pathMode.value);
 });
 
 /* 主题切换时画布整套重上妆（国内风收口走查 A1 暗色档）：refreshPalette 读
@@ -475,7 +678,7 @@ const activeNodes = ref<Set<string> | null>(null);
 const activeCount = ref(0);
 
 function recomputeActive(t: number | null) {
-  const d = data.data.value;
+  const d = scene.value;
   if (!d) return;
   if (t === null) {
     activeNodes.value = null;
@@ -501,7 +704,7 @@ function recomputeActive(t: number | null) {
   sigmaRef.value?.refresh();
 }
 watch(
-  [timeT, () => data.data.value],
+  [timeT, scene],
   () => recomputeActive(timeT.value),
   { immediate: true }
 );
@@ -566,9 +769,9 @@ function revealDerived() {
 }
 
 watch(
-  [showDerived, () => data.data.value, derivedRevealed],
+  [showDerived, scene, derivedRevealed],
   ([shown], _prev, onCleanup) => {
-    if (!shown || !data.data.value) {
+    if (!shown || !scene.value) {
       if (!shown) derivedRevealed.value = false;
       return;
     }
@@ -662,7 +865,7 @@ onBeforeUnmount(() => {
 useResizeObserver(containerRef, () => sigmaRef.value?.refresh());
 
 watch(
-  () => [data.data.value, containerRef.value] as const,
+  () => [scene.value, containerRef.value] as const,
   async () => {
     await nextTick();
     buildCanvas();
@@ -683,9 +886,11 @@ function stopStabilizing() {
 }
 
 function buildCanvas() {
-  const d = data.data.value;
+  const d = scene.value;
   const container = containerRef.value;
   if (!container || !d) return;
+  // 路径视图：画布上只有途经的节点；路径上的事实提亮（reducer 读 onPath）
+  const onPath = pathMode.value ? pathFactIds.value : null;
   // 上一轮的机器先停干净（换库/换邻域重建闭包：钉位随之作废）
   stopStabilizing();
   if (settleTimer) clearTimeout(settleTimer);
@@ -755,7 +960,9 @@ function buildCanvas() {
               : "fact",
       type: curvature === 0 ? "line" : "curved",
       curvature,
-      derived: e.derived
+      derived: e.derived,
+      /* 只在路径视图里设：有这个属性 = 画布是路径视图；true = 这条边在最短路径上 */
+      onPath: onPath ? onPath.has(e.id) : undefined
     });
   }
 
@@ -768,7 +975,10 @@ function buildCanvas() {
      永远听用户的；只有切布局（apply 里 clear）或换库（重建闭包）才重置 */
   const userPlaced = new Map<string, XY>();
   let fa2Settings: ReturnType<typeof forceAtlas2.inferSettings> | null = null;
-  if (g.order > 0) {
+  if (g.order > 0 && onPath) {
+    // 路径视图：按途经顺序排成一个圈，不开力导——就那么几个节点，力导把它们推到画布四角
+    circular.assign(g, { scale: 300 });
+  } else if (g.order > 0) {
     circular.assign(g, { scale: 300 });
     /* 可读性轮（规格 §2）：斥力增强 + 向心减弱 = 散开占满画布 */
     const settings = {
@@ -798,8 +1008,8 @@ function buildCanvas() {
       stabilizing.value = false;
     }, 2500);
   }
-  // 数据重建后布局回到 force（世界重新长出来）
-  layoutMode.value = "force";
+  // 数据重建后布局回到 force（世界重新长出来）；路径视图本来就是环形
+  layoutMode.value = onPath ? "circular" : "force";
 
   // 任意布局结果统一缩放到 FA2 同量级世界（±target），相机 reset 观感一致
   const rescaleWorld = (target = 300) => {
@@ -903,8 +1113,9 @@ function buildCanvas() {
         curved: EdgeCurveProgram
       }),
       // 边上写的是谓词（已中文化）：**默认隐藏**（国内风收口走查 A3）——
-      // 显示由 showAllEdgeLabels 开关作唯一事实源；hover/钉住单边走 edgeChip 浮层
-      renderEdgeLabels: false,
+      // 显示由 showAllEdgeLabels 开关作唯一事实源；hover/钉住单边走 edgeChip 浮层。
+      // 路径视图例外：路径就那么几条边，谓词是这条视图要说的东西
+      renderEdgeLabels: showAllEdgeLabels.value || onPath !== null,
       minEdgeThickness: 2,
       // 上千个节点，得缩得比本体页更远才看得见全貌
       minCameraRatio: 0.04,
@@ -1109,6 +1320,21 @@ function buildCanvas() {
          return，绕过下面那道时间过滤——不带上它的话，一 hover，所有"还没长
          出来"的边会从近背景色跳到常态色的 45%，看起来是被点亮了 */
       const liveNow = !activeEdges.value || activeEdges.value.has(edge);
+      /* 路径视图：最短路径上的边提亮写字，其余的（途经节点之间没走的那几条）退成背景色 */
+      if (attrs.onPath !== undefined) {
+        if (attrs.onPath === true && liveNow) {
+          res.color = EDGE_FOCUS;
+          res.size = Math.max((attrs.size as number) * 1.6, 3);
+          res.zIndex = 5;
+          res.type = drawLast(String(res.type ?? "line"));
+          res.forceLabel = true;
+          return res;
+        }
+        res.color = EDGE_DIM;
+        res.label = "";
+        res.type = attrs.type as string;
+        return res;
+      }
       /* **面板指着的那一条压过一切**：选中一个实体时，连着它的边本来就全亮，
          指着的那条得比它们更亮、写字；同一实体的其余边退回一半 */
       const pe =
@@ -1178,6 +1404,12 @@ function buildCanvas() {
 
   /* ---------- 事件（旧仓交互清单逐项） ---------- */
   sigma.on("clickNode", ({ node }) => {
+    // 路径模式：点一下是在选端点，不开实体面板（面板会盖住画布右半边）
+    if (pathMode.value) {
+      pickPathEnd(node);
+      if (selected.value) deselect();
+      return;
+    }
     selected.value = node;
     syncUrl();
   });
@@ -1190,6 +1422,8 @@ function buildCanvas() {
   });
   sigma.on("doubleClickNode", ({ node, event }) => {
     event.preventSigmaDefault();
+    // 进某个实体的邻域：路径视图让开
+    if (pathMode.value) closePath();
     focusEntity.value = node;
     selected.value = node;
     syncUrl();
@@ -1262,6 +1496,10 @@ function buildCanvas() {
 
   sigmaRef.value = sigma;
   refreshWhenFontsReady(sigma);
+  if (onPath) {
+    // 路径就几个节点，排满画框会贴到四边的面板底下：退一步看
+    sigma.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1.35 });
+  }
   if (import.meta.env.DEV) {
     // 调试句柄（仅 dev）：无头环境检查 reducer 输出 / 驱动 hover 态截图
     (window as unknown as Record<string, unknown>).__g = g;
@@ -1353,16 +1591,20 @@ watch(selected, () => {
 
 /* ---------- 顶栏统计 ---------- */
 
+/* 画布此刻画的东西的规模。路径视图下就是途经的那几个节点 */
 const empty = computed(
-  () => data.isSuccess.value && (data.data.value?.nodes.length ?? 0) === 0
+  () =>
+    !pathMode.value &&
+    data.isSuccess.value &&
+    (data.data.value?.nodes.length ?? 0) === 0
 );
-const nodeCount = computed(() => data.data.value?.nodes.length ?? 0);
-const edgeCount = computed(() => data.data.value?.edges.length ?? 0);
+const nodeCount = computed(() => scene.value?.nodes.length ?? 0);
+const edgeCount = computed(() => scene.value?.edges.length ?? 0);
 const totalNodes = computed(
-  () => data.data.value?.total_nodes ?? nodeCount.value
+  () => scene.value?.total_nodes ?? nodeCount.value
 );
 const totalEdges = computed(
-  () => data.data.value?.total_edges ?? edgeCount.value
+  () => scene.value?.total_edges ?? edgeCount.value
 );
 const capped = computed(() => totalNodes.value > nodeCount.value);
 const statsText = computed(() => {
@@ -1422,7 +1664,7 @@ const statsText = computed(() => {
                 v-model="searchInput"
                 class="graph-search w-full"
                 :placeholder="
-                  inSubgraph ? S.graph.searchInSubgraph : S.graph.searchEntity
+                  localSearch ? S.graph.searchInSubgraph : S.graph.searchEntity
                 "
               />
             </div>
@@ -1438,8 +1680,14 @@ const statsText = computed(() => {
                 density="menu"
                 @click="
                   () => {
-                    if (!inSubgraph) focusEntity = c.id;
-                    selected = c.id;
+                    rememberNodes([c]);
+                    if (pathMode) {
+                      pickPathEnd(c.id);
+                      if (selected) deselect();
+                    } else {
+                      if (!inSubgraph) focusEntity = c.id;
+                      selected = c.id;
+                    }
                     searchInput = '';
                     searchQ = '';
                     syncUrl();
@@ -1472,7 +1720,7 @@ const statsText = computed(() => {
               <!-- 还有更多没显示。说清剩多少 -->
               <el-button
                 v-if="
-                  !inSubgraph &&
+                  !localSearch &&
                   (candidates.data.value?.total ?? 0) > searchHits.length
                 "
                 class="w-full justify-start rounded-none border-t border-line"
@@ -1682,7 +1930,8 @@ const statsText = computed(() => {
                     class="px-2 py-1.5 text-ink-2 hover:bg-fill disabled:opacity-40"
                     :title="S.graph.nodeBudgetMore"
                     :disabled="
-                      !capped || nodeBudget >= NODE_BUDGETS[NODE_BUDGETS.length - 1]
+                      !(capped || data.data.value?.truncated) ||
+                      nodeBudget >= NODE_BUDGETS[NODE_BUDGETS.length - 1]
                     "
                     @click="
                       nodeBudget =
@@ -1701,6 +1950,51 @@ const statsText = computed(() => {
               <!-- 档位解释行（走查"点加减没反应"）：超档时截取数要在眼前；没超档没有话要说 -->
               <p v-if="capped" class="px-1.5 text-[11px] leading-4 text-ink-3">
                 {{ S.graph.budgetCapped(nodeCount, totalNodes) }}
+              </p>
+              <!-- 跳数：进了某个实体的邻域才有。节点上限还是上面那个档位 -->
+              <div
+                v-if="focusEntity"
+                class="flex items-center gap-2 px-1.5 py-1.5"
+                data-testid="graph-hops"
+              >
+                <span class="min-w-0 flex-1 truncate text-left text-sub text-ink">
+                  {{ S.graph.hopsLabel }}
+                </span>
+                <div
+                  class="flex items-center overflow-hidden rounded-ctl border border-line"
+                >
+                  <button
+                    type="button"
+                    class="px-2 py-1.5 text-ink-2 hover:bg-fill disabled:opacity-40"
+                    :title="S.graph.hopsLess"
+                    data-testid="graph-hops-less"
+                    :disabled="hops <= 1"
+                    @click="hops -= 1"
+                  >
+                    −
+                  </button>
+                  <span
+                    class="min-w-[40px] border-x border-line px-1 text-center text-[11px] tabular-nums text-ink-2"
+                    >{{ hops }}</span
+                  >
+                  <button
+                    type="button"
+                    class="px-2 py-1.5 text-ink-2 hover:bg-fill disabled:opacity-40"
+                    :title="S.graph.hopsMore"
+                    data-testid="graph-hops-more"
+                    :disabled="hops >= MAX_HOPS"
+                    @click="hops += 1"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <p
+                v-if="inSubgraph && data.data.value?.truncated"
+                class="px-1.5 text-[11px] leading-4 text-ink-3"
+                data-testid="graph-hood-truncated"
+              >
+                {{ S.graph.hoodTruncated }}
               </p>
             </div>
           </div>
@@ -1875,12 +2169,76 @@ const statsText = computed(() => {
             </template>
           </ToolButton>
         </ToolTower>
+        <!-- 图算法（原系统没有）：最短路径 / 中心度。库里得有事实才有的算 -->
+        <ToolTower v-if="(data.data.value?.edges.length ?? 0) > 0">
+          <ToolButton
+            :active="pathMode"
+            :label="S.graph.pathTool"
+            data-testid="graph-tool-path"
+            @click="() => (pathMode ? closePath() : openPath())"
+          >
+            <template #icon>
+              <RouteIcon width="15" height="15" />
+            </template>
+          </ToolButton>
+          <ToolButton
+            :active="centralityOpen"
+            :label="S.graph.centralityTool"
+            data-testid="graph-tool-centrality"
+            @click="
+              () => {
+                centralityOpen = !centralityOpen;
+                if (centralityOpen) closePath();
+              }
+            "
+          >
+            <template #icon>
+              <ChartColumnIcon width="15" height="15" />
+            </template>
+          </ToolButton>
+        </ToolTower>
       </div>
+
+      <!-- 路径面板：两端在这里选（或直接点画布上的节点），结果列出每一跳 -->
+      <PathPanel
+        v-if="pathMode"
+        :from="pathFrom ? (known[pathFrom] ?? null) : null"
+        :to="pathTo ? (known[pathTo] ?? null) : null"
+        :paths="pathQuery.data.value?.paths ?? []"
+        :label-of="labelOf"
+        :name-of="nameOf"
+        :done="!!pathQuery.data.value"
+        :reachable="pathQuery.data.value?.reachable ?? false"
+        :hops="pathQuery.data.value?.hops ?? 0"
+        :truncated="pathQuery.data.value?.truncated ?? false"
+        :pending="pathQuery.isFetching.value && !pathQuery.data.value"
+        :error="pathError"
+        @pick="clearPathEnd"
+        @swap="swapPathEnds"
+        @clear="clearPath"
+        @close="closePath"
+      />
+
+      <!-- 中心度面板：度 / PageRank / 介数的排行，点一行定位 -->
+      <CentralityPanel
+        v-if="centralityOpen"
+        :kind="centralityKind"
+        :scope="centralityScope"
+        :hops="SCOPE_HOPS"
+        :has-selection="!!selected"
+        :data="centralityQuery.data.value"
+        :pending="centralityQuery.isFetching.value && !centralityQuery.data.value"
+        :error="centralityError"
+        @close="centralityOpen = false"
+        @change-kind="(v: string) => (centralityKind = v as CentralityKind)"
+        @change-scope="changeCentralityScope"
+        @pick="pickCentrality"
+      />
 
       <!-- 底部居中悬浮时间岛（双时间轴过滤） -->
       <TimeScrubber
-        v-if="edgeCount > 0 && data.data.value"
-        :edges="data.data.value.edges"
+        v-if="edgeCount > 0 && scene"
+        :edges="scene.edges"
         :value="timeT"
         :playing="playing"
         @change="

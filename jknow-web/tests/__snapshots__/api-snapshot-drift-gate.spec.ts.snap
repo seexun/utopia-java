@@ -2,6 +2,8 @@
 
 exports[`API 快照漂移闸：domain/api.ts ⊆ src/api > 两侧端点都在百级规模（提取器失灵即炸） 1`] = `
 [
+  "GET /v1/kbs/:v/graph/centrality",
+  "GET /v1/kbs/:v/graph/path",
   "POST /v1/kbs/:v/imports/table",
   "POST /v1/kbs/:v/imports/table/preview",
   "POST /v1/kbs/:v/sparql",

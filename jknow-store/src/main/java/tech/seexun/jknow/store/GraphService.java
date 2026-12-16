@@ -21,14 +21,18 @@ import tech.seexun.jknow.store.mapper.GraphMapper;
  * graph 读路径装配（对齐旧仓库 graph.rs 的函数编排：overview 1288-1340 / edges_among
  * 1363-1481 / neighborhood 1484-1543 / search_entities 1575-1625 / fact_evidence 2163-2181）。
  * SQL 全在 {@link GraphMapper}（逐字），本类只做 Rust 侧同构的流程控制：
- * 节点→id 集→边三段 UNION→qualifiers 批量回填；BFS 铺开（MAX_NODES=300，hops 钳 [1,2]）；
+ * 节点→id 集→边三段 UNION→qualifiers 批量回填；BFS 铺开（默认 300 个节点、最多 5 跳）；
  * 「现在/回放」按 {@code asOf != null} 分派到对应 mapper 方法对。
  */
 @Service
 public class GraphService {
 
-    /** graph.rs:1492：邻域铺开的节点数天花板。 */
+    /** graph.rs:1492：邻域铺开的节点数天花板（默认值，接口可以调到 {@link #MAX_HOOD_NODES}）。 */
     private static final int MAX_NODES = 300;
+    /** 邻域节点数的硬顶：与总览的 GRAPH_NODE_CAP_MAX 同一档（力导布局 O(n²)）。 */
+    public static final int MAX_HOOD_NODES = 1000;
+    /** 邻域最多铺几跳。 */
+    public static final int MAX_HOPS = 5;
 
     private final GraphMapper graph;
     private final JdbcTemplate jdbc;
@@ -41,7 +45,9 @@ public class GraphService {
     public record Overview(List<GraphNodeRow> nodes, List<GraphEdge> edges, long totalNodes, long totalEdges) {
     }
 
-    public record Neighborhood(List<GraphNodeRow> nodes, List<GraphEdge> edges) {
+    /** {@code hops} 是实际铺的跳数（请求超出的钳在这里）；到节点上限时还有没铺进去的邻居，{@code truncated} 为 true。 */
+    public record Neighborhood(List<GraphNodeRow> nodes, List<GraphEdge> edges, int hops,
+                               boolean truncated) {
     }
 
     public record Search(List<GraphNodeRow> entities, long total) {
@@ -82,8 +88,9 @@ public class GraphService {
         return new Overview(nodes, edges, totalNodes, totalEdges);
     }
 
-    /** graph.rs:1363-1481 edges_among：id 集空直接空表；否则三段 UNION + qualifiers 回填。 */
-    private List<GraphEdge> edgesAmong(UUID kbId, List<UUID> ids, OffsetDateTime at, OffsetDateTime asOf) {
+    /** graph.rs:1363-1481 edges_among：id 集空直接空表；否则三段 UNION + qualifiers 回填。
+     *  图算法的路径响应也走这里取途经的边（限定词照旧回填）。 */
+    public List<GraphEdge> edgesAmong(UUID kbId, List<UUID> ids, OffsetDateTime at, OffsetDateTime asOf) {
         if (ids.isEmpty()) {
             return List.of();
         }
@@ -107,17 +114,25 @@ public class GraphService {
         return edges;
     }
 
-    /** graph.rs:1484-1543 neighborhood：BFS 最多 2 跳、节点数封顶 300（hops 钳 [1,2]）。 */
+    /** graph.rs:1484-1543 neighborhood：BFS 最多 2 跳、节点数封顶 300。 */
     public Neighborhood neighborhood(UUID kbId, UUID entityId, int hops, OffsetDateTime at,
                                      OffsetDateTime asOf) {
+        return neighborhood(kbId, entityId, hops, MAX_NODES, at, asOf);
+    }
+
+    /**
+     * 多跳邻域：逐跳 BFS（原系统钳在 2 跳以内、300 个节点；这里放到 {@link #MAX_HOPS} 跳，
+     * 节点上限随请求，最高 {@link #MAX_HOOD_NODES}）。到上限还有邻居没进来就如实报截断。
+     */
+    public Neighborhood neighborhood(UUID kbId, UUID entityId, int hops, long limit,
+                                     OffsetDateTime at, OffsetDateTime asOf) {
         Set<UUID> seen = new HashSet<>();
         seen.add(entityId);
         List<UUID> frontier = List.of(entityId);
-        int effectiveHops = Math.max(1, Math.min(2, hops));
-        for (int i = 0; i < effectiveHops; i++) {
-            if (frontier.isEmpty() || seen.size() >= MAX_NODES) {
-                break;
-            }
+        int effectiveHops = Math.max(1, Math.min(MAX_HOPS, hops));
+        int cap = (int) Math.max(1, Math.min(MAX_HOOD_NODES, limit));
+        boolean truncated = false;
+        for (int i = 0; i < effectiveHops && !truncated && !frontier.isEmpty(); i++) {
             // 铺开也走记录轴：邻居按「当时」的边找，否则回放的图上会长出只有今天才连得上的节点
             List<GraphMapper.TouchingRow> touching = asOf == null
                     ? graph.selectTouching(kbId, frontier)
@@ -125,12 +140,16 @@ public class GraphService {
             List<UUID> next = new ArrayList<>();
             for (GraphMapper.TouchingRow t : touching) {
                 for (UUID id : new UUID[]{t.subjectId(), t.objectId()}) {
-                    if (seen.size() >= MAX_NODES) {
+                    if (seen.contains(id)) {
+                        continue;
+                    }
+                    if (seen.size() >= cap) {
+                        // 这一行还有没进去的：后面的邻居只多不少
+                        truncated = true;
                         break;
                     }
-                    if (seen.add(id)) {
-                        next.add(id);
-                    }
+                    seen.add(id);
+                    next.add(id);
                 }
             }
             frontier = next;
@@ -139,7 +158,7 @@ public class GraphService {
         List<GraphNodeRow> nodes = asOf == null
                 ? graph.selectNodesByIds(kbId, ids)
                 : graph.selectNodesByIdsAsOf(kbId, ids, asOf);
-        return new Neighborhood(nodes, edgesAmong(kbId, ids, at, asOf));
+        return new Neighborhood(nodes, edgesAmong(kbId, ids, at, asOf), effectiveHops, truncated);
     }
 
     /**
@@ -437,6 +456,18 @@ public class GraphService {
     /** graph.rs:1844-1852 update_entity 的单实体回读（merged 缺席=null → NotFound 由调用方报）。 */
     public GraphNodeRow entityNode(UUID kbId, UUID entityId) {
         return graph.selectNodeById(kbId, entityId);
+    }
+
+    /** 同上，按记录轴回放（图算法的端点校验用：当时的图里有没有这个实体）。 */
+    public GraphNodeRow entityNode(UUID kbId, UUID entityId, OffsetDateTime asOf) {
+        return asOf == null ? graph.selectNodeById(kbId, entityId)
+                : graph.selectEntityNodeAsOf(kbId, entityId, asOf);
+    }
+
+    /** 一批节点的行（图算法的路径响应用）；回放按记录轴。 */
+    public List<GraphNodeRow> nodesByIds(UUID kbId, List<UUID> ids, OffsetDateTime asOf) {
+        return asOf == null ? graph.selectNodesByIds(kbId, ids)
+                : graph.selectNodesByIdsAsOf(kbId, ids, asOf);
     }
 
     public List<GraphNodeRow> sameNamePeers(UUID kbId, UUID entityId, OffsetDateTime asOf) {
