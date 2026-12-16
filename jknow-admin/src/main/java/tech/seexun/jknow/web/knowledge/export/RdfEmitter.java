@@ -5,6 +5,8 @@ import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,6 +19,7 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.system.StreamRDF;
 import org.apache.jena.riot.system.StreamRDFWriter;
+import org.apache.jena.sparql.core.Quad;
 import tech.seexun.jknow.store.ExportStore;
 import tech.seexun.jknow.store.ExportStore.ExportAxiomViolation;
 import tech.seexun.jknow.store.ExportStore.ExportClass;
@@ -27,6 +30,7 @@ import tech.seexun.jknow.store.ExportStore.ExportFact;
 import tech.seexun.jknow.store.ExportStore.ExportFactConflict;
 import tech.seexun.jknow.store.ExportStore.ExportRelation;
 import tech.seexun.jknow.store.GraphSnapshotStore.Edge;
+import tech.seexun.jknow.store.GraphSnapshotStore;
 import tech.seexun.jknow.store.GraphWriteService.FactQualifier;
 
 /**
@@ -87,16 +91,18 @@ public final class RdfEmitter {
     };
 
     private final StreamRDF sink;
+    /** 接下来的三元组写进这张命名图（TriG 的 GRAPH 块）；null = 默认图。 */
+    private Node graph;
 
     private RdfEmitter(StreamRDF sink) {
         this.sink = sink;
     }
 
-    /** 开写：声明前缀表（常量，不会解析失败）。 */
+    /** 开写：声明前缀表（常量，不会解析失败）。TriG 与 Turtle 是同一种落笔，多出命名图。 */
     public static RdfEmitter start(ExportFormat format, OutputStream out) throws IOException {
-        StreamRDF stream = format == ExportFormat.TURTLE
-                ? StreamRDFWriter.getWriterStream(out, Lang.TURTLE)
-                : new JsonLdGroupedWriter(out);
+        StreamRDF stream = format == ExportFormat.JSONLD
+                ? new JsonLdGroupedWriter(out)
+                : StreamRDFWriter.getWriterStream(out, format == ExportFormat.TRIG ? Lang.TRIG : Lang.TURTLE);
         stream.start();
         for (String[] p : PREFIXES) {
             stream.prefix(p[0], p[1]);
@@ -109,20 +115,48 @@ public final class RdfEmitter {
         return new RdfEmitter(sink);
     }
 
+    /** 接下来的三元组写进这张命名图；传 null 回到默认图。 */
+    public RdfEmitter inGraph(String iri) {
+        this.graph = iri == null ? null : node(iri);
+        return this;
+    }
+
     public void finish() {
         sink.finish();
     }
 
+    private void emit(Triple t) {
+        if (graph == null) {
+            sink.triple(t);
+        } else {
+            sink.quad(org.apache.jena.sparql.core.Quad.create(graph, t));
+        }
+    }
+
     private void r(String s, String p, String o) {
-        sink.triple(Triple.create(node(s), node(p), node(o)));
+        emit(Triple.create(node(s), node(p), node(o)));
     }
 
     private void l(String s, String p, Node o) {
-        sink.triple(Triple.create(node(s), node(p), o));
+        emit(Triple.create(node(s), node(p), o));
     }
 
     private void raw(String s, String p, Node o) {
-        sink.triple(Triple.create(node(s), node(p), o));
+        emit(Triple.create(node(s), node(p), o));
+    }
+
+    /** 现成的一条三元组（内存图里的）写出去： TriG 导出把来源图 / 导入图整块搬出去用。 */
+    public void emitTriple(Triple t) {
+        emit(t);
+    }
+
+    /**
+     * 图名上的两条：类型与标签（来源名 / 导入的文件名），写在图自己里面——默认图与 Turtle 导出
+     * 逐条相同。带上类型 {@code utopia:NamedGraph}：导回来时它是本系统的记录，不成实体。
+     */
+    public void emitGraphLabel(String graphIri, String label) {
+        r(graphIri, RDF_TYPE, utopia("NamedGraph"));
+        l(graphIri, RDFS_LABEL, RdfLiterals.text(label));
     }
 
     private static Node node(String iri) {
@@ -430,7 +464,7 @@ public final class RdfEmitter {
     private void currentTriple(String subject, String predicate, Node object,
                                OffsetDateTime holdsFrom, OffsetDateTime holdsTo, OffsetDateTime now) {
         if (predicate != null && object != null && holdsNow(holdsFrom, holdsTo, now)) {
-            sink.triple(Triple.create(node(subject), node(predicate), object));
+            emit(Triple.create(node(subject), node(predicate), object));
         }
     }
 
@@ -452,8 +486,34 @@ public final class RdfEmitter {
         String predicate = vocab.relation(e.predicateId());
         Node object = objectOf(names, vocab, e.predicateId(), e.objectId(), e.objectValue());
         if (predicate != null && object != null) {
-            sink.triple(Triple.create(node(names.entity(e.subjectId())), node(predicate), object));
+            emit(Triple.create(node(names.entity(e.subjectId())), node(predicate), object));
         }
+    }
+
+    /**
+     * TriG 的来源图 / 导入图（原系统没有）：每张图一个 GRAPH 块，只放现行断言事实——证据出自哪个
+     * 来源，就进哪张来源图；哪次导入写的，就进哪张导入图（一条事实进几张图就写几份）。图里给自己
+     * 一条标签（来源名 / 文件名），默认图因此与 Turtle 导出逐条相同。逐张图边查边发，不把整份
+     * 文件攒在内存里。手工写入的、上传文档抽出来的事实没有这两样出处，只在默认图里。
+     * SPARQL 快照（SparqlService）的命名图与这里同一份内容。
+     */
+    public void emitSourceGraphs(Names names, Vocabulary vocab, Connection conn, UUID kbId,
+                                 OffsetDateTime now) throws SQLException {
+        for (GraphSnapshotStore.NamedGraph g : GraphSnapshotStore.graphs(conn, kbId)) {
+            String name = "source".equals(g.kind())
+                    ? names.sourceGraph(g.ref().id()) : names.importGraph(g.ref().id());
+            inGraph(name);
+            emitGraphLabel(name, g.ref().name());
+            UUID after = null;
+            List<Edge> page;
+            while (!(page = GraphSnapshotStore.factsOfGraph(conn, kbId, after, g)).isEmpty()) {
+                after = page.get(page.size() - 1).id();
+                for (Edge e : page) {
+                    emitCurrentTriple(names, vocab, e, now);
+                }
+            }
+        }
+        inGraph(null);
     }
 
     /**

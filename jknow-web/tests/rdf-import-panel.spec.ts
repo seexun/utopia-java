@@ -276,6 +276,36 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     expect(text()).not.toContain(S.rdfImport.identityGroupsN(1));
   });
 
+  it("带图名的文件（TriG / N-Quads）：格式名与命名图个数报在预览上，派生图里的那几条算作导不进", async () => {
+    // 选文件的输入框认 .trig / .nq（只认扩展名：TriG 的开头与 Turtle 一模一样）
+    mountDialog();
+    await flushPromises();
+    const accept = document.body.querySelector('input[type="file"]')!.getAttribute("accept")!;
+    expect(accept.split(",")).toEqual(
+      expect.arrayContaining([".ttl", ".nt", ".rdf", ".owl", ".trig", ".nq"])
+    );
+
+    m.preview.mockResolvedValue({
+      ...PLAN,
+      filename: "kb.trig",
+      format: "trig",
+      named_graphs: 2,
+      entities: { ...PLAN.entities!, skipped: { derived_graph: 1 } }
+    });
+    await pick(new File(["x"], "kb.trig"));
+    const parsed = `${S.rdfImport.parsed("trig", 42)} · ${S.rdfImport.namedGraphsN(2)}`;
+    expect(labelOf(byId("rdf-import-parsed")!)).toBe(parsed);
+    expect(parsed).toContain("TriG");
+    expect(S.rdfImport.parsed("nquads", 42)).toContain("N-Quads");
+    expect(text()).toContain(S.rdfImport.skippedN(1));
+    expect(text()).toContain(S.rdfImport.reasons.derived_graph);
+
+    // 没有命名图的文件不带这一截
+    m.preview.mockResolvedValue(PLAN);
+    await pick(new File(["x"], "kb.ttl"));
+    expect(labelOf(byId("rdf-import-parsed")!)).toBe(S.rdfImport.parsed("turtle", 42));
+  });
+
   it("记录表的「实体 / 事实」一格：这次导入合并过的带上对数", async () => {
     const { importEntitiesCell } = await import("@/views/jknow/knowledge/kb-settings/rdf-import-panel");
     const base = { entities_created: 4, entities_updated: 2, facts_new: 8, facts_existing: 1 };

@@ -26,6 +26,7 @@ import tech.seexun.jknow.web.knowledge.import_.RdfImportService;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -907,7 +908,12 @@ class RdfImportTests extends ApiTestBase {
         UUID kbId = freshKb();
         withOntology(kbId);
         // 只加一条事实的文件：两头都是库里已有的实体，文件没重写它们的标签
-        imports.importNow(kbId, ownerId, "fact.ttl", bytes(PREFIXES + "d:zhang ex:supplies d:acme .\n"));
+        byte[] file = bytes(PREFIXES + "d:zhang ex:supplies d:acme .\n");
+        JsonNode preview = imports.plan(kbId, "fact.ttl", file).entityPart().toJson();
+        assertEquals(2, preview.get("entities").asLong(), preview.toPrettyString());
+        assertEquals(0, preview.get("untyped").asLong(),
+                "只被事实指到的已有实体带着库里的类型：不算无类型 " + preview.toPrettyString());
+        imports.importNow(kbId, ownerId, "fact.ttl", file);
         assertEquals("星辰智造", jdbc.queryForObject("SELECT canonical_name FROM entities "
                 + "WHERE kb_id = ? AND iri = ?", String.class, kbId, DATA + "acme"),
                 "从前这里会被改成 IRI 推出来的「acme」");
@@ -945,5 +951,154 @@ class RdfImportTests extends ApiTestBase {
         // 实体删了别名跟着删
         jdbc.update("DELETE FROM entities WHERE id = ?", zhang);
         assertEquals(0, aliases(kbId));
+    }
+
+    // ---- 带图名的文件：TriG / N-Quads ----
+
+    /**
+     * 词表 + 实例，四处用到图名：「北方精密 供货 阀门」在默认图与命名图里各写一次；阀门只在命名图里
+     * 有类型与一条反向的供货；本系统的派生图里有一条（不导）。{@code nquads} 为真是同一份内容的
+     * N-Quads 写法。
+     */
+    private static String quadFile(UUID kbId, boolean nquads) {
+        String derived = "urn:utopia:kb:" + kbId + ":graph:derived";
+        if (!nquads) {
+            return """
+                    @prefix owl: <http://www.w3.org/2002/07/owl#> .
+                    @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                    @prefix ex: <http://example.org/vocab#> .
+                    @prefix d: <http://example.org/data#> .
+
+                    ex:Company a owl:Class ; rdfs:label "公司" .
+                    ex:Person a owl:Class ; rdfs:label "人物" .
+                    ex:supplies a owl:ObjectProperty ; rdfs:label "供货" ;
+                        rdfs:domain ex:Company ; rdfs:range ex:Company .
+                    ex:ceo a owl:ObjectProperty ; rdfs:domain ex:Company ; rdfs:range ex:Person .
+
+                    d:north a ex:Company ; rdfs:label "北方精密" ; ex:ceo d:li ; ex:supplies d:valve .
+                    d:li a ex:Person ; rdfs:label "李四" .
+                    d:valve rdfs:label "阀门" .
+
+                    <http://example.org/graphs/g1> {
+                        d:valve a ex:Company .
+                        d:north ex:supplies d:valve .
+                        d:valve ex:supplies d:north .
+                    }
+                    <%s> {
+                        d:li ex:supplies d:north .
+                    }
+                    """.formatted(derived);
+        }
+        return nQuads(derived, """
+                ex:Company rdf:type owl:Class
+                ex:Company rdfs:label "公司"
+                ex:Person rdf:type owl:Class
+                ex:Person rdfs:label "人物"
+                ex:supplies rdf:type owl:ObjectProperty
+                ex:supplies rdfs:label "供货"
+                ex:supplies rdfs:domain ex:Company
+                ex:supplies rdfs:range ex:Company
+                ex:ceo rdf:type owl:ObjectProperty
+                ex:ceo rdfs:domain ex:Company
+                ex:ceo rdfs:range ex:Person
+                d:north rdf:type ex:Company
+                d:north rdfs:label "北方精密"
+                d:north ex:ceo d:li
+                d:li rdf:type ex:Person
+                d:li rdfs:label "李四"
+                d:north ex:supplies d:valve
+                d:valve rdfs:label "阀门"
+                d:valve rdf:type ex:Company g:
+                d:north ex:supplies d:valve g:
+                d:valve ex:supplies d:north g:
+                d:li ex:supplies d:north derived:
+                """);
+    }
+
+    /** 把「主 谓 宾 [图名]」一行行写成 N-Quads：项写成前缀名（ex、d、owl、rdfs、rdf；图名 g:、derived:）或字面量。 */
+    private static String nQuads(String derived, String lines) {
+        java.util.Map<String, String> ns = new java.util.HashMap<>();
+        ns.put("rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#");
+        ns.put("owl", "http://www.w3.org/2002/07/owl#");
+        ns.put("rdfs", "http://www.w3.org/2000/01/rdf-schema#");
+        ns.put("ex", VOCAB);
+        ns.put("d", DATA);
+        ns.put("g", "http://example.org/graphs/g1");
+        ns.put("derived", derived);
+        StringBuilder out = new StringBuilder();
+        for (String line : lines.strip().split("\n")) {
+            for (String item : line.strip().split(" ")) {
+                int colon = item.indexOf(':');
+                out.append(colon < 0 || item.startsWith("\"") ? item
+                        : "<" + ns.get(item.substring(0, colon)) + item.substring(colon + 1) + ">").append(' ');
+            }
+            out.append(".\n");
+        }
+        return out.toString();
+    }
+
+    @Test
+    void trigAndNQuadsImportTheirNamedGraphsMergedIntoTheDefaultGraph() throws Exception {
+        for (boolean nquads : new boolean[] {false, true}) {
+            String format = nquads ? "nquads" : "trig";
+            UUID kbId = freshKb();
+            String filename = nquads ? "quads.nq" : "quads.trig";
+            byte[] file = bytes(quadFile(kbId, nquads));
+
+            // 预览：认出格式、报出命名图个数；命名图里的与默认图合并、去重；派生图不导
+            ApiTestBase.Resp preview = upload(base(kbId) + "/preview", ownerId, filename, file);
+            assertEquals(200, preview.status(), preview.raw());
+            assertEquals(format, preview.body().get("format").asText(), preview.raw());
+            assertEquals(1, preview.body().get("named_graphs").asLong(), preview.raw());
+            assertEquals(2, preview.body().get("ontology").get("classes").size(), preview.raw());
+            JsonNode entities = preview.body().get("entities");
+            assertEquals(3, entities.get("entities").asLong(), preview.raw());
+            // 与首例同一口径：facts 是文件里的实例事实总数（落 + 导不进），派生图里那条也在导不进里
+            assertEquals(4, entities.get("facts").asLong(), "同一条写两处只算一条 " + entities.toPrettyString());
+            assertEquals(1, entities.get("skipped").get("derived_graph").asLong(), entities.toPrettyString());
+            assertEquals(1, entities.get("skipped").size(), "除派生图外没有别的导不进 " + entities.toPrettyString());
+            assertEquals(0, entities.get("untyped").asLong(), "类型在命名图里的也算");
+
+            // 只认扩展名：同一个字节叫 .ttl 按 Turtle 解析，GRAPH 块就是语法错
+            if (!nquads) {
+                ApiTestBase.Resp wrong = upload(base(kbId) + "/preview", ownerId, "quads.ttl", file);
+                assertNotEquals(200, wrong.status(), wrong.raw());
+            }
+
+            ApiTestBase.Resp apply = upload(base(kbId), ownerId, filename, file);
+            assertEquals(200, apply.status(), apply.raw());
+            UUID importId = UUID.fromString(apply.body().get("id").asText());
+            imports.run(importId);
+            var row = imports.get(kbId, importId);
+            assertEquals("done", row.status(), row.error());
+            assertEquals(format, row.format());
+            assertEquals(3, count("SELECT count(*) FROM entities WHERE kb_id = ?", kbId));
+            assertEquals("company", jdbc.queryForMap("SELECT t.key FROM entities e JOIN entity_types t "
+                    + "ON t.id = e.type_id WHERE e.kb_id = ? AND e.iri = ?", kbId, DATA + "valve").get("key"),
+                    "阀门只在命名图里写了类型：照样带上");
+            assertEquals(3, count("SELECT count(*) FROM facts f JOIN relation_types r ON r.id = f.predicate_id "
+                    + "WHERE r.kb_id = ? AND r.key IN ('supplies', 'ceo') AND f.invalidated_at IS NULL "
+                    + "AND f.subject_id IN (SELECT id FROM entities WHERE kb_id = ?)", kbId, kbId),
+                    "三条事实各一条，没有重复");
+
+            // 导出的 TriG 导进一座新库：默认图与命名图里的同一批三元组合并去重，两边一样多
+            UUID other = freshKb();
+            var pending = mockMvc.perform(MockMvcRequestBuilders
+                    .get("/api/v1/kbs/" + kbId + "/export?format=trig").with(ruoyi(ownerId))).andReturn();
+            pending.getAsyncResult(30_000);
+            var done = mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(pending)).andReturn();
+            assertEquals(200, done.getResponse().getStatus(),
+                    done.getResponse().getContentAsString(StandardCharsets.UTF_8));
+            String trig = done.getResponse().getContentAsString(StandardCharsets.UTF_8);
+            UUID back = imports.importNow(other, ownerId, "export.trig", bytes(trig));
+            var summary = imports.get(other, back).summary();
+            assertEquals("done", imports.get(other, back).status(), summary.toPrettyString());
+            assertEquals(0, summary.get("entities").get("merged_pairs").asLong(), summary.toPrettyString());
+            assertEquals("trig", imports.get(other, back).format());
+            for (String table : List.of("entities", "facts", "entity_types", "relation_types")) {
+                assertEquals(count("SELECT count(*) FROM " + table + " WHERE kb_id = ?", kbId),
+                        count("SELECT count(*) FROM " + table + " WHERE kb_id = ?", other), table);
+            }
+        }
     }
 }

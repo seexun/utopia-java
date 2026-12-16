@@ -4,6 +4,7 @@ exports[`API 快照漂移闸：domain/api.ts ⊆ src/api > 两侧端点都在百
 [
   "GET /v1/kbs/:v/graph/centrality",
   "GET /v1/kbs/:v/graph/path",
+  "GET /v1/kbs/:v/sparql/graphs",
   "POST /v1/kbs/:v/imports/table",
   "POST /v1/kbs/:v/imports/table/preview",
   "POST /v1/kbs/:v/sparql",

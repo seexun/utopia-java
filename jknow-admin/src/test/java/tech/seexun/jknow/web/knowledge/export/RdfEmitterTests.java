@@ -142,7 +142,12 @@ class RdfEmitterTests {
         }
         byte[] bytes = buf.toByteArray();
         List<Triple> triples = new ArrayList<>();
-        Lang lang = format == ExportFormat.TURTLE ? Lang.TURTLE : Lang.JSONLD;
+        // 三种格式默认图里的三元组应逐条相同：TriG 多出来的只是命名图块，这里不导，照旧只收三元组
+        Lang lang = switch (format) {
+            case TURTLE -> Lang.TURTLE;
+            case JSONLD -> Lang.JSONLD;
+            case TRIG -> Lang.TRIG;
+        };
         // 12 位小数秒的 dateTime 是合法 XSD（秒的小数位不限长），Jena 的 XSDdateTime
         // 只认到纳秒、构造 LiteralLabel 时就解析——解析窗口内把 dateTime 类型换成
         // 词法保真版（用完即还原，不污染同 JVM 的其它测试）
@@ -153,13 +158,23 @@ class RdfEmitterTests {
         tm.unregisterDatatype(original);
         tm.registerDatatype(lexical);
         try {
-        RDFParser.create().source(new ByteArrayInputStream(bytes)).lang(lang).checking(false)
-                .parse(new StreamRDFBase() {
-                    @Override
-                    public void triple(Triple t) {
-                        triples.add(t);
-                    }
-                });
+            RDFParser.create().source(new ByteArrayInputStream(bytes)).lang(lang).checking(false)
+                    .parse(new StreamRDFBase() {
+                        @Override
+                        public void triple(Triple t) {
+                            triples.add(t);
+                        }
+
+                        // TriG 解析器把默认图里的三元组分两条路送出（带 ^^ 类型的走 triple，其余连图名
+                        // 一起走 quad，图名是默认图标记）；这里只导默认图，两条路收成一份
+                        @Override
+                        public void quad(org.apache.jena.sparql.core.Quad q) {
+                            if (!org.apache.jena.sparql.core.Quad.isDefaultGraph(q.getGraph())) {
+                                throw new AssertionError("named graph in a default-graph-only export: " + q);
+                            }
+                            triples.add(q.asTriple());
+                        }
+                    });
         } finally {
             tm.unregisterDatatype(lexical);
             tm.registerDatatype(original);

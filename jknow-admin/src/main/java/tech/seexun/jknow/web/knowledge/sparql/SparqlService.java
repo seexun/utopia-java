@@ -12,6 +12,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -60,6 +61,7 @@ import tech.seexun.jknow.store.ExportStore.ExportEntity;
 import tech.seexun.jknow.store.ExportStore.ExportRelation;
 import tech.seexun.jknow.store.GraphSnapshotStore;
 import tech.seexun.jknow.store.GraphSnapshotStore.Edge;
+import tech.seexun.jknow.store.GraphSnapshotStore.GraphRef;
 import tech.seexun.jknow.web.knowledge.export.Names;
 import tech.seexun.jknow.web.knowledge.export.RdfEmitter;
 
@@ -73,9 +75,12 @@ import tech.seexun.jknow.web.knowledge.export.RdfEmitter;
  * <p><b>图里有什么</b>——与导出同一套 {@link Names} / RdfLiterals，照着导出文件写的查询在这里
  * 直接能跑：
  * <ul>
- *   <li>默认图 = 本体 + 实体（rdf:type、rdfs:label）+ 现行断言事实。「现行」与导出文件里那条
- *       边同一个判据（未撤销，且按读出来的区间现在成立），都写在 {@link RdfEmitter}；</li>
- *   <li>命名图 {@code …:graph:derived} = 未撤销的派生事实。</li>
+ *   <li>默认图 = 本体 + 实体（rdf:type、rdfs:label）+ 身份声明 + 现行断言事实。「现行」与导出文件里
+ *       那条边同一个判据（未撤销，且按读出来的区间现在成立），都写在 {@link RdfEmitter}；</li>
+ *   <li>命名图 {@code …:graph:derived} = 未撤销的派生事实；</li>
+ *   <li>来源图 {@code …:graph:source:{来源 id}} / 导入图 {@code …:graph:import:{导入 id}} = 现行断言事实
+ *       按出处分（证据出自哪个来源、哪次导入写的；一条事实进几张图就存几份），每张图里给自己一条
+ *       rdfs:label。与 TriG 导出里的 GRAPH 块同一份内容。</li>
  * </ul>
  *
  * <p><b>护栏</b>：只收 SELECT / ASK / CONSTRUCT / DESCRIBE；禁 SERVICE（连子查询里的也算，防外联）
@@ -229,6 +234,40 @@ public class SparqlService {
         }
     }
 
+    /** 快照里的一张命名图：{@code kind} 是 derived（派生）、source（来源图）或 import（导入图）。 */
+    public record GraphInfo(String iri, String label, String kind) {
+    }
+
+    /**
+     * 这座库的快照里有哪些命名图（查询页的「图」下拉用）：有派生事实时的派生图，加上有未撤销
+     * 断言事实的来源图 / 导入图。「现在成立」要等装进快照才知道，这里只保证图里有东西可放。
+     */
+    public List<GraphInfo> graphs(UUID kbId) {
+        Names names = Names.of(kbId, null);
+        List<GraphInfo> out = new ArrayList<>();
+        try (Connection conn = dataSource.getConnection()) {
+            try (java.sql.PreparedStatement ps = conn.prepareStatement(
+                    "SELECT EXISTS (SELECT 1 FROM derived_facts WHERE kb_id = ? "
+                            + "AND invalidated_at IS NULL)")) {
+                ps.setObject(1, kbId);
+                try (java.sql.ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    if (rs.getBoolean(1)) {
+                        out.add(new GraphInfo(names.derivedGraph(), null, "derived"));
+                    }
+                }
+            }
+            for (GraphSnapshotStore.NamedGraph g : GraphSnapshotStore.graphs(conn, kbId)) {
+                out.add(new GraphInfo("source".equals(g.kind())
+                        ? names.sourceGraph(g.ref().id()) : names.importGraph(g.ref().id()),
+                        g.ref().name(), g.kind()));
+            }
+            return out;
+        } catch (SQLException e) {
+            throw AppException.db("sparql graphs: " + e.getMessage(), e);
+        }
+    }
+
     // =====================================================================
     // 解析与语法层的闸
     // =====================================================================
@@ -243,7 +282,7 @@ public class SparqlService {
             throw new Refused(Refusal.SYNTAX, whereItStopped(e.getMessage()));
         }
         if (!query.getGraphURIs().isEmpty() || !query.getNamedGraphURIs().isEmpty()) {
-            // 数据集由端点定（默认图 + 派生命名图），不按查询改：要哪张图在 WHERE 里写 GRAPH
+            // 数据集由端点定（默认图 + 派生图 + 来源图 / 导入图），不按查询改：要哪张图在 WHERE 里写 GRAPH
             throw new Refused(Refusal.DATASET_CLAUSE, null);
         }
         if (query.isConstructQuad()) {
@@ -417,12 +456,32 @@ public class SparqlService {
         // 是常事，拿应用时钟去比，刚落库的事实会有一瞬间「还没开始成立」。只读事务里 now() 是事务
         // 开始那一刻，看得见的事务都提交在它之前
         OffsetDateTime now = GraphSnapshotStore.now(conn);
+        // 来源图 / 导入图：现行断言事实按出处分（一条事实进几张图就存几份），与 TriG 导出同一份。
+        // 手工写入的、上传文档抽出来的事实没有这两样出处，只在默认图里。
+        // 游标每段是自己的：实体那一段读到头了，事实要从头来（接着实体的游标读，比最新实体先写入的
+        // 事实——先导数据、后导实体的库都这样——在快照里整个不见，导出却是全的）
+        after = null;
+        Map<String, NamedPart> parts = new LinkedHashMap<>();
         List<Edge> page;
         while (!(page = GraphSnapshotStore.factsPage(conn, kbId, after)).isEmpty()) {
             after = page.get(page.size() - 1).id();
             for (Edge e : page) {
                 plain.emitCurrentTriple(names, vocab, e, now);
+                for (GraphRef s : e.sources()) {
+                    parts.computeIfAbsent(names.sourceGraph(s.id()), n -> new NamedPart(n, s.name()))
+                            .emitter.emitCurrentTriple(names, vocab, e, now);
+                }
+                if (e.imported() != null) {
+                    parts.computeIfAbsent(names.importGraph(e.imported().id()),
+                            n -> new NamedPart(n, e.imported().name()))
+                            .emitter.emitCurrentTriple(names, vocab, e, now);
+                }
             }
+        }
+        for (NamedPart part : parts.values()) {
+            // 图里给自己一条标签：读的人不查库也知道这张图是什么
+            part.emitter.emitGraphLabel(part.name, part.label);
+            counted.addGraph(NodeFactory.createURI(part.name), part.graph);
         }
 
         // 派生住命名图。数据集登记的是加进去那一刻的内容——之后再往原图对象里写它看不见——
@@ -566,6 +625,19 @@ public class SparqlService {
         public boolean contains(Node s, Node p, Node o) {
             budget.spend();
             return getWrapped().contains(s, p, o);
+        }
+    }
+
+    /** 装着的一张来源图 / 导入图：图、往里写的流、它的名字与标签。 */
+    private static final class NamedPart {
+        private final String name;
+        private final String label;
+        private final Graph graph = ModelFactory.createDefaultModel().getGraph();
+        private final RdfEmitter emitter = RdfEmitter.into(new IntoGraph(graph));
+
+        NamedPart(String name, String label) {
+            this.name = name;
+            this.label = label;
         }
     }
 

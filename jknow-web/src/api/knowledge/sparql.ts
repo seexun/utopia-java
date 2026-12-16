@@ -133,3 +133,12 @@ export async function runSparql(kbId: string, query: string): Promise<SparqlResu
     return { kind: "triples", triples: parseNTriples(text), truncated };
   throw new Error(`unexpected SPARQL result content type: ${contentType}`);
 }
+
+/** 快照里的一张命名图：派生图没有标签；来源图的标签是来源名，导入图的是导入的文件名 */
+export type SparqlGraph =
+  | { kind: "derived"; iri: string; label: null }
+  | { kind: "source" | "import"; iri: string; label: string };
+
+/** 快照里有哪些命名图（查询页的「图」下拉）：只查库，不装快照 */
+export const sparqlGraphs = (kbId: string) =>
+  http.request<{ graphs: SparqlGraph[] }>(`/v1/kbs/${kbId}/sparql/graphs`);

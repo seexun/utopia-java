@@ -108,6 +108,19 @@ public final class Names {
     }
 
     /**
+     * 来源图：证据出自某个来源的现行断言事实住的命名图，{@code …:graph:source:{来源 id}}。
+     * TriG 导出里是同名的 GRAPH 块。
+     */
+    public String sourceGraph(UUID sourceId) {
+        return mint("graph", "source:" + sourceId);
+    }
+
+    /** 导入图：某次导入写进来的现行断言事实住的命名图，{@code …:graph:import:{导入 id}}。 */
+    public String importGraph(UUID importId) {
+        return mint("graph", "import:" + importId);
+    }
+
+    /**
      * 本体自己长出来的类/关系用 <b>key</b> 而不是 uuid：key 是这个库内部就在用的标识
      * （UNIQUE (kb_id, key)，抽取提示词和 API 用的都是它），文件因此读得懂。
      * 导入来的一律用原 IRI；原 IRI 非法时回落 mint。
@@ -164,6 +177,14 @@ public final class Names {
 
     /** 本系统铸的词表 IRI 反解出来的三段：哪个库、类还是关系、key。 */
     public record OwnTerm(UUID kbId, String kind, String key) {
+    }
+
+    private static final java.util.regex.Pattern DERIVED_GRAPH = java.util.regex.Pattern.compile(
+            "(?:urn:utopia:kb:[0-9a-fA-F-]{36}|/kb/[0-9a-fA-F-]{36})[:/]graph[:/]derived$");
+
+    /** 是不是某个库的派生图（{@link #derivedGraph} 的两种铸法）：导入时里面的三元组不导，落完重新推导。 */
+    public static boolean isDerivedGraph(String iri) {
+        return iri != null && DERIVED_GRAPH.matcher(iri).find();
     }
 
     /**

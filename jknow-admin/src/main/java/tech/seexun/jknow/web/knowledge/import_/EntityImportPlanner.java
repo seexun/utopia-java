@@ -522,7 +522,9 @@ public class EntityImportPlanner {
             // 再导入时文件里的类对不上：不动已有的类型（不把判好的类抹掉）
             String specificType = chosen == null && firstUnknown != null
                     ? firstUnknown.substring(0, Math.min(80, firstUnknown.length())) : null;
-            if (chosen == null) {
+            // 「无类型」说的是落库之后没有类型：只被事实指到、文件没重写类型的已有实体带着库里的类型，
+            // 不算（它们从前整组被跳过，不计这个数；现在算进实体数了，不能顺带报成无类型）
+            if (chosen == null && (ex == null || ex.typeId() == null)) {
                 plan.untyped++;
             }
             if (ex == null) {

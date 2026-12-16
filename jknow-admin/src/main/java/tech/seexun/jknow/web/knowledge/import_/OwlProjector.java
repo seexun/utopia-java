@@ -59,7 +59,7 @@ public final class OwlProjector {
      * 属性 / 形状 / 本体声明）身上的：主语是实例的那些是实例数据，由实例那一半按原因报。
      */
     public record OwlProjection(List<OwlClass> classes, List<OwlProperty> properties,
-                                Map<String, Integer> unprojected, int triples,
+                                Map<String, Integer> unprojected, int triples, int namedGraphs,
                                 Map<String, String> vocabDatatypes) {
 
         public OwlProjection {
@@ -110,14 +110,30 @@ public final class OwlProjector {
         return local.equals("path") || local.equals("class") || local.equals("datatype");
     }
 
-    /** 支持的输入格式（v1 只做这两个——Protégé 导出的绝大多数是它们）。 */
+    /** 支持的输入格式：Turtle（含 N-Triples）、RDF-XML，加上带图名的 TriG 与 N-Quads。 */
     public enum RdfFormat {
         TURTLE,
-        RDFXML;
+        RDFXML,
+        TRIG,
+        NQUADS;
 
         /** plan 里回显的小写名（Rust {@code format!("{format:?}").to_lowercase()}）。 */
         public String wireName() {
             return name().toLowerCase();
+        }
+
+        public Lang lang() {
+            return switch (this) {
+                case TURTLE -> Lang.TURTLE;
+                case RDFXML -> Lang.RDFXML;
+                case TRIG -> Lang.TRIG;
+                case NQUADS -> Lang.NQUADS;
+            };
+        }
+
+        /** 带图名的两种：解析出来的是四元组，命名图里的三元组并进默认图。 */
+        public boolean quads() {
+            return this == TRIG || this == NQUADS;
         }
     }
 
@@ -146,6 +162,13 @@ public final class OwlProjector {
                 break;
             }
         }
+        // 带图名的两种只认扩展名：TriG 的开头与 Turtle 一模一样，看不出 GRAPH 块在哪
+        if (lower.endsWith(".trig")) {
+            return RdfFormat.TRIG;
+        }
+        if (lower.endsWith(".nq")) {
+            return RdfFormat.NQUADS;
+        }
         // N-Triples 是 Turtle 的语法子集，同一个解析器收
         if (lower.endsWith(".ttl") || lower.endsWith(".turtle") || lower.endsWith(".n3")
                 || lower.endsWith(".nt")) {
@@ -170,8 +193,29 @@ public final class OwlProjector {
     /** 相对 IRI 需要 base 才能解析——不给的话整个文件在第一个 {@code <#>} 上全军覆没。 */
     private static final String BASE = "urn:utopia:import";
 
-    private static List<ParsedTriple> readTriples(byte[] bytes, RdfFormat format) {
+    /**
+     * 四元组落在哪张图：默认图（或没图名）照读；本系统的派生图不导（落完重新推导）；别的命名图
+     * 里的三元组并进默认图——导入不保留文件的图划分，库里的事实按证据与导入记录自分图。
+     *
+     * @return 那条三元组要不要读
+     */
+    static boolean inNamedGraph(org.apache.jena.sparql.core.Quad q, java.util.Set<String> namedGraphs) {
+        Node g = q.getGraph();
+        if (g == null || org.apache.jena.sparql.core.Quad.isDefaultGraph(g) || !g.isURI()) {
+            return true;
+        }
+        if (tech.seexun.jknow.web.knowledge.export.Names.isDerivedGraph(g.getURI())) {
+            return false;
+        }
+        namedGraphs.add(g.getURI());
+        return true;
+    }
+
+    private static List<ParsedTriple> readTriples(byte[] bytes, RdfFormat format,
+                                                  java.util.Set<String> namedGraphs) {
         List<ParsedTriple> out = new ArrayList<>();
+        // 带图名的文件里同一条三元组可能既在默认图又在某张命名图（或在几张命名图里）：只读一次
+        java.util.Set<String> seen = format.quads() ? new java.util.HashSet<>() : null;
         StreamRDF sink = new StreamRDF() {
             @Override
             public void start() {
@@ -205,12 +249,19 @@ public final class OwlProjector {
                 } else if (obj.isBlank()) {
                     objectNode = "_:" + obj.getBlankNodeLabel();
                 }
+                if (seen != null && !seen.add(subject + "|" + predicate + "|" + objectIri + "|"
+                        + (objectLit == null ? "" : objectLit.value() + "@" + objectLit.lang()) + "|"
+                        + objectNode)) {
+                    return;
+                }
                 out.add(new ParsedTriple(subject, predicate, objectIri, objectLit, objectNode));
             }
 
             @Override
             public void quad(org.apache.jena.sparql.core.Quad q) {
-                triple(q.asTriple());
+                if (inNamedGraph(q, namedGraphs)) {
+                    triple(q.asTriple());
+                }
             }
 
             @Override
@@ -227,7 +278,7 @@ public final class OwlProjector {
         };
         RDFParser.create()
                 .source(new ByteArrayInputStream(bytes))
-                .lang(format == RdfFormat.TURTLE ? Lang.TURTLE : Lang.RDFXML)
+                .lang(format.lang())
                 .base(BASE)
                 .parse(sink);
         return out;
@@ -237,7 +288,8 @@ public final class OwlProjector {
      * 解析并投影（project）。语言标记优先 {@code @en}/{@code @zh}，其次无标记，最后随便一个。
      */
     public static OwlProjection project(byte[] bytes, RdfFormat format) {
-        List<ParsedTriple> triples = readTriples(bytes, format);
+        java.util.Set<String> namedGraphs = new java.util.TreeSet<>();
+        List<ParsedTriple> triples = readTriples(bytes, format, namedGraphs);
         Map<String, Integer> unprojected = new TreeMap<>();
         // 为属性形状留下的空节点三元组不算：这个数一直只数主语是 IRI 的那些
         int tripleCount = 0;
@@ -529,7 +581,8 @@ public final class OwlProjector {
             outProps.sort(java.util.Comparator.comparing(
                     p -> !namespaceOf(p.iri()).equals(projHome)));
         }
-        return new OwlProjection(outClasses, outProps, unprojected, tripleCount, vocabDatatypes);
+        return new OwlProjection(outClasses, outProps, unprojected, tripleCount, namedGraphs.size(),
+                vocabDatatypes);
     }
 
     private static String orEmpty(String s) {

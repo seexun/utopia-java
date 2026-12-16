@@ -21,7 +21,8 @@ import { UDialog } from "@/components/knowledge/dialog";
 import { LinkButton, UChip, type ChipTone } from "@/components/knowledge/kit";
 import { ImportProgress, useImportTracking } from "./import-tracking";
 
-const ACCEPT = ".ttl,.turtle,.n3,.nt,.rdf,.owl,.xml";
+/** 带图名的两种（.trig / .nq）只认扩展名：TriG 的开头与 Turtle 一模一样，内容看不出 GRAPH 块 */
+const ACCEPT = ".ttl,.turtle,.n3,.nt,.rdf,.owl,.xml,.trig,.nq";
 
 /** `{no_domain: 3, unknown_domain: 1}` → 4。缺就是 0 */
 function sumCounts(m: Record<string, number> | undefined): number {
@@ -542,8 +543,14 @@ export const RdfImportPanel = defineComponent({
 
         {plan.value && (
           <div class="mt-4 space-y-4">
-            <p class="tabular-nums text-aux text-ink-2">
+            <p class="tabular-nums text-aux text-ink-2" data-testid="rdf-import-parsed">
               {S.rdfImport.parsed(plan.value.format, plan.value.triples)}
+              {plan.value.named_graphs ? (
+                <>
+                  {" · "}
+                  {S.rdfImport.namedGraphsN(plan.value.named_graphs)}
+                </>
+              ) : null}
             </p>
             {empty.value ? (
               <p class="mt-2 text-body text-ink-2">{S.rdfImport.nothing}</p>

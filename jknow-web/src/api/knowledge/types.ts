@@ -1506,6 +1506,8 @@ export interface RdfImportPlan {
   filename: string;
   format: string;
   triples: number;
+  /** 带图名的文件（TriG / N-Quads）里命名图的个数；里面的三元组并入默认图一起导 */
+  named_graphs?: number;
   ontology?: VocabularyPlan;
   entities?: EntityImportPlan;
 }

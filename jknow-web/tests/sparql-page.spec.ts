@@ -1,6 +1,6 @@
 // 图谱查询页（SPARQL）：页面只认两种结果格式（SELECT / ASK 回结果 JSON、CONSTRUCT / DESCRIBE
 // 回 N-Triples），这里钉住——请求形状（直接 POST application/sparql-query、Accept 两格式）、
-// 三种结果形态的渲染、IRI 单元格与派生图 IRI 往编辑器里插、拒绝原因内联、截断标记、
+// 三种结果形态的渲染、IRI 单元格与「图」下拉（派生图 / 来源图 / 导入图）往编辑器里插、拒绝原因内联、截断标记、
 // 内联展示不弹全局提示（inlineFailure）。axios 走自定 adapter 桩，拦截器链真实在跑。
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { AxiosError as AxiosError_ } from "axios";
@@ -30,9 +30,19 @@ vi.mock("@/api/knowledge/workspaces", () => ({
 
 type Answer = { status?: number; contentType: string; body: string; truncated?: boolean };
 
-/** 假 adapter：回指定的结果（拦截器链真实在跑） */
+/** 图列表的空回答（下拉点不动）：只关心查询的用例里，图列表一律回空 */
+const noGraphs = (config: never) => ({
+  data: '{"graphs":[]}',
+  status: 200,
+  statusText: "OK",
+  headers: { "content-type": "application/json" },
+  config
+});
+
+/** 假 adapter：回指定的结果（拦截器链真实在跑）；图列表那个端点不归它答 */
 function stubAdapter(responder: () => Answer) {
   PureHttp.axiosInstance.defaults.adapter = async config => {
+    if (config.url === GRAPHS_URL) return noGraphs(config);
     const res = responder();
     const headers = {
       "content-type": res.contentType,
@@ -60,6 +70,8 @@ function header(headers: unknown, name: string): string {
 
 const KB = "01a27934-f2c9-7000-8074-de350b6c911a";
 const DERIVED = `urn:utopia:kb:${KB}:graph:derived`;
+/** 图列表端点（查询页的「图」下拉）；下拉要不要有内容由各用例自己答 */
+const GRAPHS_URL = `/v1/kbs/${KB}/sparql/graphs`;
 /** 打开页面时编辑器里的默认查询 */
 const DEFAULT_QUERY = "SELECT * WHERE {\n  ?s ?p ?o\n}\nLIMIT 20";
 
@@ -135,6 +147,7 @@ describe("SPARQL 页：请求形状", () => {
   it("查询正文直接 POST（application/sparql-query），Accept 同时要结果 JSON 与 N-Triples", async () => {
     let seen: Record<string, unknown> = {};
     PureHttp.axiosInstance.defaults.adapter = async config => {
+      if (config.url === GRAPHS_URL) return noGraphs(config);
       seen = { ...config };
       return {
         data: '{"head":{"vars":[]},"results":{"bindings":[]}}',
@@ -254,16 +267,70 @@ describe("SPARQL 页：结果形态", () => {
 });
 
 describe("SPARQL 页：往编辑器里插", () => {
-  it("派生图的 IRI：点一下插入 GRAPH 子句，光标落在花括号里", async () => {
+  const SOURCE = `urn:utopia:kb:${KB}:graph:source:01a2aaaa-0000-7000-8000-000000000001`;
+  const IMPORT = `urn:utopia:kb:${KB}:graph:import:01a2aaaa-0000-7000-8000-000000000002`;
+  /** 图列表按地址答（GET …/sparql/graphs）；别的请求（查询）照旧回空结果 */
+  function stubGraphs(responder: () => Answer, onGraphs?: (config: Record<string, unknown>) => void) {
+    PureHttp.axiosInstance.defaults.adapter = async config => {
+      if (config.url !== GRAPHS_URL) return noGraphs(config);
+      onGraphs?.({ ...config });
+      const res = responder();
+      const headers = { "content-type": res.contentType };
+      if ((res.status ?? 200) < 300) {
+        return { data: res.body, status: 200, statusText: "OK", headers, config };
+      }
+      throw new AxiosError_(
+        `Request failed with status code ${res.status}`,
+        "ERR_BAD_REQUEST",
+        config as never,
+        {},
+        { data: res.body, status: res.status, statusText: "Error", headers, config } as never
+      );
+    };
+  }
+  const graphsJson = (graphs: unknown[]) =>
+    JSON.stringify({ graphs });
+
+  it("「图」下拉：派生图、来源图、导入图都在；选一张插入 GRAPH 子句，光标落在花括号里", async () => {
+    let seen: Record<string, unknown> = {};
+    stubGraphs(
+      () => ({
+        contentType: "application/json",
+        body: graphsJson([
+          { kind: "derived", iri: DERIVED, label: null },
+          { kind: "import", iri: IMPORT, label: "kb.ttl" },
+          { kind: "source", iri: SOURCE, label: "2019 年报" }
+        ])
+      }),
+      config => (seen = config)
+    );
     await mountPage();
-    const chip = q<HTMLButtonElement>('[data-testid="sparql-derived-graph"]')!;
-    expect(chip.textContent?.trim()).toBe(DERIVED);
+    // 图列表是另一个端点：GET …/sparql/graphs
+    expect(seen.url).toBe(GRAPHS_URL);
+    expect(seen.method).toBe("get");
+    const select = wrapper!.findComponent({ name: "ElSelect" });
+    expect(select.attributes("data-testid")).toBe("sparql-graphs");
+    expect(select.props("disabled")).toBe(false);
+    expect(
+      select.findAllComponents({ name: "ElOption" }).map(o => o.props("label"))
+    ).toEqual(["派生图", "导入 · kb.ttl", "来源 · 2019 年报"]);
+
     const editor = await typeInEditor(DEFAULT_QUERY, DEFAULT_QUERY.length, DEFAULT_QUERY.length);
-    chip.click();
+    select.vm.$emit("update:modelValue", SOURCE);
     await flushPromises();
-    const open = `GRAPH <${DERIVED}> {\n  `;
+    const open = `GRAPH <${SOURCE}> {\n  `;
     expect(editor.value).toBe(`${DEFAULT_QUERY}${open}\n}`);
     expect(editor.value.slice(editor.selectionStart - open.length, editor.selectionStart)).toBe(open);
+    // 插完不记选中项：回到占位文字，同一张图可以再插
+    expect(select.props("modelValue")).toBe("");
+  });
+
+  it("图列表取不到：下拉点不动，占位文字换成失败", async () => {
+    stubGraphs(() => ({ status: 404, contentType: "application/json", body: '{"error":"Not found"}' }));
+    await mountPage();
+    const select = wrapper!.findComponent({ name: "ElSelect" });
+    expect(select.props("disabled")).toBe(true);
+    expect(select.props("placeholder")).toBe("图列表加载失败");
   });
 
   it("结果里的 IRI：点一下插到光标处，替换选中的那段", async () => {

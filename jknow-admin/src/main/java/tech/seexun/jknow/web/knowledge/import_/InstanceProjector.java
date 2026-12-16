@@ -2,6 +2,7 @@ package tech.seexun.jknow.web.knowledge.import_;
 
 import java.io.ByteArrayInputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -152,8 +153,9 @@ public final class InstanceProjector {
     /** {@code maxTriples} 只是测试用的口子：上限的语义（正好到线不算超）在这里断言。 */
     static Projection project(byte[] bytes, RdfFormat format, int maxTriples) {
         List<Raw> raw = new ArrayList<>();
+        Map<String, Integer> skipped = new TreeMap<>();
         try {
-            read(bytes, format, raw, maxTriples);
+            read(bytes, format, raw, maxTriples, skipped);
         } catch (RuntimeException e) {
             for (Throwable t = e; t != null; t = t.getCause()) {
                 if (t instanceof TooMany) {
@@ -164,10 +166,14 @@ public final class InstanceProjector {
             throw AppException.invalidDetail("bad_rdf_file", "Could not parse this RDF file",
                     e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
-        return classify(raw);
+        return classify(raw, skipped);
     }
 
-    private static void read(byte[] bytes, RdfFormat format, List<Raw> out, int maxTriples) {
+    private static void read(byte[] bytes, RdfFormat format, List<Raw> out, int maxTriples,
+                             Map<String, Integer> skipped) {
+        // 带图名的文件（TriG / N-Quads）里同一条三元组可能在好几张图里：只读一次
+        Set<String> seen = format.quads() ? new HashSet<>() : null;
+        Set<String> namedGraphs = new HashSet<>();
         StreamRDF sink = new StreamRDF() {
             @Override
             public void start() {
@@ -175,9 +181,6 @@ public final class InstanceProjector {
 
             @Override
             public void triple(Triple t) {
-                if (out.size() >= maxTriples) {
-                    throw new TooMany();
-                }
                 Node subj = t.getSubject();
                 String subject = subj.isURI() ? subj.getURI()
                         : "_:" + subj.getBlankNodeLabel();
@@ -197,12 +200,25 @@ public final class InstanceProjector {
                 } else {
                     objectBlank = "_:" + obj.getBlankNodeLabel();
                 }
-                out.add(new Raw(subject, t.getPredicate().getURI(), objectIri, literal,
-                        objectBlank));
+                String key = subject + "|" + t.getPredicate().getURI() + "|" + objectIri + "|"
+                        + (literal == null ? "" : literal.lexical() + "@" + literal.lang() + "^^"
+                        + literal.datatype()) + "|" + objectBlank;
+                if (seen != null && !seen.add(key)) {
+                    return;
+                }
+                if (out.size() >= maxTriples) {
+                    throw new TooMany();
+                }
+                out.add(new Raw(subject, t.getPredicate().getURI(), objectIri, literal, objectBlank));
             }
 
             @Override
             public void quad(org.apache.jena.sparql.core.Quad q) {
+                // 命名图里的三元组并进默认图；本系统的派生图不导（落完重新推导）
+                if (!OwlProjector.inNamedGraph(q, namedGraphs)) {
+                    skipped.merge("derived_graph", 1, Integer::sum);
+                    return;
+                }
                 triple(q.asTriple());
             }
 
@@ -220,7 +236,7 @@ public final class InstanceProjector {
         };
         RDFParser.create()
                 .source(new ByteArrayInputStream(bytes))
-                .lang(format == RdfFormat.TURTLE ? Lang.TURTLE : Lang.RDFXML)
+                .lang(format.lang())
                 .base("urn:utopia:import")
                 .parse(sink);
     }
@@ -242,15 +258,16 @@ public final class InstanceProjector {
     private static final Set<String> NOT_A_TYPE = Set.of(OWL + "NamedIndividual", OWL + "Thing");
 
     /**
-     * 系统导出里的记录：文档、推理活动、规则、事实争议、公理违规。它们是<b>关于这个库的账</b>，
-     * 不是知识库里的实体。导回来时争议与违规由落库后的公理检查重新检出、重新进审核；
-     * 从前只把 AxiomViolation 的类型挡掉，资源本身还是成了一个没类型的实体，文档节点更是
-     * 带着文件名成了一个实体（2026-12-15 导出 → 导回实测）。原系统同样如此，这里一并改掉。
+     * 系统导出里的记录：文档、推理活动、规则、事实争议、公理违规、命名图（TriG 里每张来源图 /
+     * 导入图的图名）。它们是<b>关于这个库的账</b>，不是知识库里的实体。导回来时争议与违规由
+     * 落库后的公理检查重新检出、重新进审核；从前只把 AxiomViolation 的类型挡掉，资源本身还是
+     * 成了一个没类型的实体，文档节点更是带着文件名成了一个实体（2026-12-15 导出 → 导回实测）。
+     * 原系统同样如此，这里一并改掉。
      */
     static final Set<String> RECORD_TYPES = Set.of(
             PROV + "Entity", PROV + "Activity",
             UTOPIA + "AxiomRule", UTOPIA + "BusinessRule",
-            UTOPIA + "FactConflict", UTOPIA + "AxiomViolation");
+            UTOPIA + "FactConflict", UTOPIA + "AxiomViolation", UTOPIA + "NamedGraph");
 
     /** 一个实例资源的积累态。 */
     private static final class Builder {
@@ -364,7 +381,7 @@ public final class InstanceProjector {
         }
     }
 
-    private static Projection classify(List<Raw> raw) {
+    private static Projection classify(List<Raw> raw, Map<String, Integer> skipped) {
         Set<String> vocabulary = new java.util.HashSet<>();
         Set<String> records = new java.util.HashSet<>();
         Set<String> axioms = new java.util.HashSet<>();
@@ -390,7 +407,6 @@ public final class InstanceProjector {
         Map<String, Integer> labelLanguages = new TreeMap<>();
         List<InstanceFact> facts = new ArrayList<>();
         List<SameAs> sameAs = new ArrayList<>();
-        Map<String, Integer> skipped = new TreeMap<>();
         // 实例资源：词表、记录、注释块、语句之外的 IRI
         java.util.function.Predicate<String> instanceResource = iri -> iri != null
                 && !vocabulary.contains(iri) && !records.contains(iri)

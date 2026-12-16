@@ -653,13 +653,16 @@ export const zh: Strings = {
     pick: "选择文件",
     change: "换一个",
     // 空态的两行：收什么文件、里面装什么与上限（用户 2026-12-15 点名要求，说明文字约定的例外）
-    formats: "支持 RDF 文件：Turtle（.ttl）、N-Triples（.nt）、RDF/XML（.rdf / .owl）。",
+    formats:
+      "支持 RDF 文件：Turtle（.ttl）、N-Triples（.nt）、RDF/XML（.rdf / .owl）、TriG（.trig）、N-Quads（.nq）。",
     scope: "本体和实体数据可以放在同一个文件里，单个文件不超过 32 MB、50 万条三元组。",
     reading: "读取中…",
     apply: "导入",
     cancel: "取消",
     parsed: (fmt: string, triples: number) =>
-      `${fmt === "rdfxml" ? "RDF/XML" : "Turtle"} · ${triples.toLocaleString()} 个三元组`,
+      `${fmt === "rdfxml" ? "RDF/XML" : fmt === "trig" ? "TriG" : fmt === "nquads" ? "N-Quads" : "Turtle"} · ${triples.toLocaleString()} 个三元组`,
+    /** 带图名的文件（TriG / N-Quads）：命名图里的三元组并入默认图一起导 */
+    namedGraphsN: (n: number) => `命名图 ${n} 个`,
     nothing: "没有可导入的内容。",
     ontology: "本体",
     entities: "实体数据",
@@ -715,6 +718,7 @@ export const zh: Strings = {
       blank_node: "空白节点",
       reified_statement: "OWL 注释块（owl:Axiom）",
       derived_statement: "派生出来的语句（落完重新推导）",
+      derived_graph: "本系统派生图里的三元组（落完重新推导）",
       incomplete_statement: "语句缺主语、谓词或宾语"
     },
     unprojected: "暂未投影",
@@ -782,7 +786,13 @@ export const zh: Strings = {
   },
   sparql: {
     run: "运行",
-    derivedGraph: "派生图",
+    /** 编辑区上沿的「图」下拉：快照里的命名图，选一张插 GRAPH 子句 */
+    graphs: "图",
+    graphsPick: "选一张图",
+    graphsFailed: "图列表加载失败",
+    graphDerived: "派生图",
+    graphSource: (name: string) => `来源 · ${name}`,
+    graphImport: (name: string) => `导入 · ${name}`,
     rowsN: (n: number) => `${n} 行`,
     triplesN: (n: number) => `${n} 条`,
     tookMs: (ms: number) => `${ms} ms`,

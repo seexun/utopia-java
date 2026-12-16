@@ -86,6 +86,10 @@ public class RdfImportService {
             n.put("filename", filename);
             n.put("format", vocabularyPart.plan().format());
             n.put("triples", vocabularyPart.plan().triples());
+            // 带图名的文件（TriG / N-Quads）：命名图里的三元组并进默认图导，这里只报有几个
+            if (vocabularyPart.proj().namedGraphs() > 0) {
+                n.put("named_graphs", vocabularyPart.proj().namedGraphs());
+            }
             if (hasVocabulary()) {
                 n.set("ontology", vocabularyPart.plan().toJson(JSON));
             }

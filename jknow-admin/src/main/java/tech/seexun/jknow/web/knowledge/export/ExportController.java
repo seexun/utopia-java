@@ -141,7 +141,8 @@ public class ExportController {
     }
 
     /** 流式 emit 顺序固定（export_routes.rs:80-167）：词汇表 → documents → entities → 身份声明
-     *  → facts（整份文件同一个 now）→ derived → fact_conflicts → axiom_violations → finish。 */
+     *  → facts（整份文件同一个 now）→ derived → fact_conflicts → axiom_violations →
+     *  （TriG 才有）来源图 / 导入图 → finish。 */
     private void emitAll(Connection conn, UUID kbId, Names names, ExportFormat fmt, OutputStream out)
             throws Exception {
         RdfEmitter sink = RdfEmitter.start(fmt, out);
@@ -223,6 +224,12 @@ public class ExportController {
             for (ExportStore.ExportAxiomViolation v : violations) {
                 sink.emitAxiomViolation(names, vocab, v);
             }
+            out.flush();
+        }
+
+        // TriG：默认图之后每张来源图 / 导入图一个 GRAPH 块（只放现行三元组）。前两种格式没有这一段
+        if (fmt == ExportFormat.TRIG) {
+            sink.emitSourceGraphs(names, vocab, conn, kbId, now);
             out.flush();
         }
 

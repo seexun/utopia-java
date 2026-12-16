@@ -346,4 +346,55 @@ class InstanceProjectorTests {
         // 不再是一条「谓词不在本体里」的事实；词表资源之间的 sameAs 整句不投影
         assertTrue(p.facts().isEmpty(), p.facts().toString());
     }
+
+    @Test
+    void quad_formats_merge_their_named_graphs_and_skip_the_derived_graph() {
+        String derived = "urn:utopia:kb:00000000-0000-7000-8000-000000000000:graph:derived";
+        String trig = """
+                @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+                @prefix ex: <http://example.org/vocab#> .
+                @prefix d: <http://example.org/data#> .
+
+                ex:Company a <http://www.w3.org/2002/07/owl#Class> ; rdfs:label "公司" .
+                d:acme a ex:Company ; rdfs:label "星辰智造" ; ex:supplies d:bluesea .
+                <http://example.org/graphs/g1> {
+                    d:acme ex:supplies d:bluesea .
+                    d:bluesea rdfs:label "蓝海能源" .
+                }
+                <%s> {
+                    d:bluesea ex:supplies d:acme .
+                }
+                """.formatted(derived);
+        byte[] bytes = trig.getBytes(StandardCharsets.UTF_8);
+        assertEquals(RdfFormat.TRIG, OwlProjector.detect("a.trig", bytes));
+        assertEquals(RdfFormat.TURTLE, OwlProjector.detect("a.ttl", bytes),
+                "TriG 的开头与 Turtle 一模一样：带图名的两种只认扩展名");
+        // N-Quads：同样的内容（图名写在每行末尾，省略即默认图）
+        String nq = "<" + VOCAB + "Company> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> "
+                + "<http://www.w3.org/2002/07/owl#Class> .\n"
+                + "<" + DATA + "acme> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <" + VOCAB + "Company> .\n"
+                + "<" + DATA + "acme> <http://www.w3.org/2000/01/rdf-schema#label> \"星辰智造\" .\n"
+                + "<" + DATA + "acme> <" + VOCAB + "supplies> <" + DATA + "bluesea> .\n"
+                + "<" + DATA + "acme> <" + VOCAB + "supplies> <" + DATA + "bluesea> <http://example.org/graphs/g1> .\n"
+                + "<" + DATA + "bluesea> <http://www.w3.org/2000/01/rdf-schema#label> \"蓝海能源\" <http://example.org/graphs/g1> .\n"
+                + "<" + DATA + "bluesea> <" + VOCAB + "supplies> <" + DATA + "acme> <" + derived + "> .\n";
+        assertEquals(RdfFormat.NQUADS, OwlProjector.detect("a.nq", nq.getBytes(StandardCharsets.UTF_8)));
+
+        for (RdfFormat format : List.of(RdfFormat.TRIG, RdfFormat.NQUADS)) {
+            byte[] file = (format == RdfFormat.TRIG ? trig : nq).getBytes(StandardCharsets.UTF_8);
+            Projection p = InstanceProjector.project(file, format);
+            // 命名图里的与默认图合并、去重；本系统派生图里的那条不导，报数
+            assertEquals(List.of(new InstanceFact(DATA + "acme", VOCAB + "supplies", DATA + "bluesea", null)),
+                    p.facts(), format.toString());
+            assertEquals(1, p.skipped().get("derived_graph"), format.toString());
+            assertEquals(1, p.skipped().size(), format.toString());
+            assertEquals(List.of(DATA + "acme", DATA + "bluesea"),
+                    p.instances().stream().map(Instance::iri).toList(), format.toString());
+            assertEquals(List.of(new InstanceProjector.Label("蓝海能源", null)),
+                    p.instances().get(1).labels(), "命名图里的标签也算 " + format);
+            // 词表那一半读到同一份：类在，命名图个数报出来
+            assertEquals(1, OwlProjector.project(file, format).classes().size(), format.toString());
+            assertEquals(1, OwlProjector.project(file, format).namedGraphs(), format.toString());
+        }
+    }
 }

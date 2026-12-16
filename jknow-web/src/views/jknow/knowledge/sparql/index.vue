@@ -3,13 +3,21 @@
      编辑区是原生 textarea（等宽、Ctrl / Cmd+Enter 运行），不引代码编辑器库。结果三种形态：
      SELECT 变量为列、CONSTRUCT / DESCRIBE 是主谓宾三列、ASK 是一个布尔。
      IRI 单元格可点：点一下把 <IRI> 插到编辑器光标处，照着结果接着写查询；编辑区上沿的
-     派生图 IRI 同理，插的是 GRAPH 子句。查询与结果只活在内存里，换库即清。
+     「图」下拉同理，选一张插的是 GRAPH 子句（派生图、各来源图、各导入图）。
+     查询与结果只活在内存里，换库即清。
      不写副标题与提示文字（全站约定，见 tests/no-intro-copy.spec.ts）。 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
 import CircleAlertIcon from "~icons/lucide/circle-alert";
 import { toApiError } from "@/api/knowledge/client";
-import { runSparql, type SparqlResult, type SparqlTerm } from "@/api/knowledge/sparql";
+import {
+  runSparql,
+  sparqlGraphs,
+  type SparqlGraph,
+  type SparqlResult,
+  type SparqlTerm
+} from "@/api/knowledge/sparql";
 import { S } from "@/i18n";
 /* 库不存在/无权访问的共用状态页 */
 import KbScopeStatus from "@/components/knowledge/kb-scope-status/index.vue";
@@ -25,8 +33,20 @@ const DEFAULT_QUERY = "SELECT * WHERE {\n  ?s ?p ?o\n}\nLIMIT 20";
 const scope = useKbScope();
 const kbId = scope.kbId;
 
-/** 现行派生事实住的命名图（后端 Names.derivedGraph；快照恒按 URN 铸名，没有 base 一说） */
-const derivedGraph = computed(() => `urn:utopia:kb:${kbId.value}:graph:derived`);
+/** 快照里有哪些命名图（派生图、各来源图、各导入图）：只查库，不装快照 */
+const graphs = useQuery({
+  queryKey: computed(() => ["sparql-graphs", kbId.value]),
+  queryFn: () => sparqlGraphs(kbId.value),
+  retry: false
+});
+
+/** 下拉里一行：派生图没有标签；来源图、导入图带上来源名 / 文件名 */
+function graphLabel(graph: SparqlGraph): string {
+  if (graph.kind === "derived") return S.sparql.graphDerived;
+  return graph.kind === "source"
+    ? S.sparql.graphSource(graph.label)
+    : S.sparql.graphImport(graph.label);
+}
 
 const editor = ref<HTMLTextAreaElement | null>(null);
 const query = ref(DEFAULT_QUERY);
@@ -82,9 +102,12 @@ function insertTerm(term: SparqlTerm) {
   if (term.type === "uri") void insert(`<${term.value}>`);
 }
 
-/** GRAPH 子句：光标落在花括号里第一行 */
-function insertDerivedGraph() {
-  const open = `GRAPH <${derivedGraph.value}> {\n  `;
+/**
+ * 选中一张图：往编辑器光标处插 GRAPH 子句，光标落在花括号里第一行。下拉不记选中项——
+ * 插完回到占位文字，同一张图可以再插一次
+ */
+function insertGraph(iri: string) {
+  const open = `GRAPH <${iri}> {\n  `;
   void insert(`${open}\n}`, open.length);
 }
 
@@ -167,16 +190,30 @@ function suffix(term: SparqlTerm): string {
     <div class="flex flex-col gap-4">
       <div class="card sparql-editor-card">
         <div class="editor-bar">
-          <span class="editor-bar-label">{{ S.sparql.derivedGraph }}</span>
-          <button
-            type="button"
-            class="link-inline editor-bar-iri font-mono"
-            data-testid="sparql-derived-graph"
-            :title="derivedGraph"
-            @click="insertDerivedGraph"
+          <span class="editor-bar-label">{{ S.sparql.graphs }}</span>
+          <el-select
+            class="editor-bar-select"
+            :model-value="''"
+            :placeholder="
+              graphs.isError.value ? S.sparql.graphsFailed : S.sparql.graphsPick
+            "
+            :loading="graphs.isLoading.value"
+            :disabled="
+              graphs.isError.value || !graphs.data.value?.graphs.length
+            "
+            data-testid="sparql-graphs"
+            @update:model-value="insertGraph"
           >
-            {{ derivedGraph }}
-          </button>
+            <el-option
+              v-for="graph in graphs.data.value?.graphs ?? []"
+              :key="graph.iri"
+              :value="graph.iri"
+              :label="graphLabel(graph)"
+            >
+              <span class="graph-option">{{ graphLabel(graph) }}</span>
+              <span class="graph-option-iri font-mono" :title="graph.iri">{{ graph.iri }}</span>
+            </el-option>
+          </el-select>
         </div>
         <textarea
           ref="editor"
@@ -270,8 +307,18 @@ function suffix(term: SparqlTerm): string {
   flex-shrink: 0;
 }
 
-.editor-bar-iri {
+.editor-bar-select {
+  width: min(480px, 100%);
+  min-width: 0;
+}
+
+/* 下拉里一行：名字在前，图名在后（超长截断，全文在 title 里） */
+.graph-option-iri {
+  float: right;
+  max-width: 60%;
+  margin-left: 16px;
   overflow: hidden;
+  color: var(--color-ink-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

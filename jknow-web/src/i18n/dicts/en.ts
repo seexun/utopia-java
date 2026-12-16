@@ -720,14 +720,17 @@ export const en = {
     pick: "Choose file",
     change: "Choose another",
     // The two lines in the empty state: which files, then what is inside them and the limits (asked for by the user on 2026-12-15)
-    formats: "RDF files: Turtle (.ttl), N-Triples (.nt) or RDF/XML (.rdf / .owl).",
+    formats:
+      "RDF files: Turtle (.ttl), N-Triples (.nt), RDF/XML (.rdf / .owl), TriG (.trig) or N-Quads (.nq).",
     scope:
       "The ontology and the instance data can share one file; each file is limited to 32 MB and 500,000 triples.",
     reading: "Reading…",
     apply: "Import",
     cancel: "Cancel",
     parsed: (fmt: string, triples: number) =>
-      `${fmt === "rdfxml" ? "RDF/XML" : "Turtle"} · ${triples.toLocaleString()} triples`,
+      `${fmt === "rdfxml" ? "RDF/XML" : fmt === "trig" ? "TriG" : fmt === "nquads" ? "N-Quads" : "Turtle"} · ${triples.toLocaleString()} triples`,
+    /** Files with graph names (TriG / N-Quads): the triples in each named graph are merged into the default graph */
+    namedGraphsN: (n: number) => `${n} named graph${n === 1 ? "" : "s"}`,
     nothing: "Nothing to import.",
     ontology: "Ontology",
     entities: "Instance data",
@@ -788,6 +791,7 @@ export const en = {
       blank_node: "blank node",
       reified_statement: "OWL annotation block (owl:Axiom)",
       derived_statement: "derived statement (derived again after the import)",
+      derived_graph: "triple in this system's derived graph (derived again after the import)",
       incomplete_statement: "statement without a subject, predicate or object"
     },
     unprojected: "Not projected yet",
@@ -857,7 +861,13 @@ export const en = {
   /* SPARQL 查询页（图谱查询）：编辑区与结果区。查询语句与 true / false 是标识符，不进词典 */
   sparql: {
     run: "Run",
-    derivedGraph: "Derived graph",
+    /** The "Graph" dropdown above the editor: the named graphs of the snapshot; picking one inserts a GRAPH clause */
+    graphs: "Graph",
+    graphsPick: "Pick a graph",
+    graphsFailed: "Could not load the graphs",
+    graphDerived: "Derived graph",
+    graphSource: (name: string) => `Source · ${name}`,
+    graphImport: (name: string) => `Import · ${name}`,
     rowsN: (n: number) => `${n} rows`,
     triplesN: (n: number) => `${n} triples`,
     tookMs: (ms: number) => `${ms} ms`,

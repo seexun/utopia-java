@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.StreamSupport;
 import org.apache.jena.rdf.model.Model;
 import org.apache.jena.rdf.model.ModelFactory;
 import org.apache.jena.rdf.model.Resource;
@@ -269,13 +270,16 @@ class SparqlTests extends ApiTestBase {
 
     /** 导出走流式响应：先等它写完再读。 */
     private String exportTurtle(UUID on) throws Exception {
+        return body(exportResult(on, "turtle"));
+    }
+
+    private MvcResult exportResult(UUID on, String format) throws Exception {
         var pending = mockMvc.perform(MockMvcRequestBuilders
-                .get("/api/v1/kbs/" + on + "/export?format=turtle").with(ruoyi(ownerId))).andReturn();
+                .get("/api/v1/kbs/" + on + "/export?format=" + format).with(ruoyi(ownerId))).andReturn();
         pending.getAsyncResult(30_000);
         var done = mockMvc.perform(MockMvcRequestBuilders.asyncDispatch(pending)).andReturn();
-        assertEquals(200, done.getResponse().getStatus(),
-                done.getResponse().getContentAsString(StandardCharsets.UTF_8));
-        return done.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertEquals(200, status(done), clip(body(done)));
+        return done;
     }
 
     /** 导出里「现行」的那部分：语句节点与规则节点上的边不算——它们挂在 rdf:Statement 上，不是图上的边。 */
@@ -316,15 +320,27 @@ class SparqlTests extends ApiTestBase {
                 Long.class, on);
         assertEquals(1, live, "传递闭包只多出 Alpha → Gamma 一条");
         String graph = "urn:utopia:kb:" + on + ":graph:derived";
-        JsonNode bindings = json(on, "SELECT ?g ?s ?p ?o WHERE { GRAPH ?g { ?s ?p ?o } }")
+        JsonNode bindings = json(on, "SELECT ?s ?p ?o WHERE { GRAPH <" + graph + "> { ?s ?p ?o } }")
                 .path("results").path("bindings");
         assertEquals(live, bindings.size());
-        assertEquals(graph, bindings.get(0).path("g").path("value").asText());
         assertTrue(ask(on, "GRAPH <" + graph + "> { <" + D + "Alpha> <" + EX + "parentOf> <" + D + "Gamma> }"),
                 "推出来的那条在命名图里");
         assertFalse(ask(on, "<" + D + "Alpha> <" + EX + "parentOf> <" + D + "Gamma>"),
                 "默认图里没有派生：它是推出来的，不是谁断言的");
         assertTrue(ask(on, "<" + D + "Alpha> <" + EX + "parentOf> <" + D + "Beta>"), "断言过的照旧在");
+        // 推出来的那条只在派生图里：来源图 / 导入图里都没有它
+        assertEquals(List.of(graph), graphsHolding(on,
+                "<" + D + "Alpha> <" + EX + "parentOf> <" + D + "Gamma> "));
+    }
+
+    /** 快照里装着这句三元组的图名，按字典序。 */
+    private List<String> graphsHolding(UUID on, String triple) throws Exception {
+        List<String> out = new ArrayList<>();
+        for (JsonNode b : json(on, "SELECT ?g WHERE { GRAPH ?g { " + triple + "} }")
+                .path("results").path("bindings")) {
+            out.add(b.path("g").path("value").asText());
+        }
+        return out.stream().sorted().toList();
     }
 
     @Test
@@ -346,6 +362,156 @@ class SparqlTests extends ApiTestBase {
         assertEquals(1, json(on, "SELECT ?x WHERE { <" + D + "alias> " + sameAs + " ?x }")
                 .path("results").path("bindings").size());
         // 身份声明导出里也有：两边还是同一张图
+        assertSameGraph(on);
+    }
+
+    // ---- 来源图 / 导入图 ----
+
+    /**
+     * 给库添一个来源、它名下的一份文档与一个分块，Acme 那条「首席执行官」的证据出自这个分块。
+     * 回两张图的图名：来源图、导入图（freshKb 用 kb.ttl 导出来，只有那一次导入）。
+     */
+    private String[] sourceEvidence(UUID on) {
+        UUID source = Uuids.nowV7();
+        UUID document = Uuids.nowV7();
+        UUID chunk = Uuids.nowV7();
+        jdbc.update("INSERT INTO sources (id, kb_id, kind, name) VALUES (?, ?, 'upload', '2019 年报')",
+                source, on);
+        jdbc.update("INSERT INTO documents (id, kb_id, source_id, filename, sha256) "
+                + "VALUES (?, ?, ?, 'report.md', repeat('0', 64))", document, on, source);
+        jdbc.update("INSERT INTO chunks (id, kb_id, document_id, seq, text) "
+                + "VALUES (?, ?, ?, 0, '张伟任 Acme 的首席执行官')", chunk, on, document);
+        UUID ceo = jdbc.queryForObject("SELECT f.id FROM facts f JOIN relation_types r "
+                + "ON r.id = f.predicate_id WHERE f.kb_id = ? AND r.key = 'ceo' "
+                + "AND f.subject_id = (SELECT id FROM entities WHERE kb_id = ? AND iri = ?) "
+                + "AND f.object_id = (SELECT id FROM entities WHERE kb_id = ? AND iri = ?) "
+                + "AND f.invalidated_at IS NULL", UUID.class, on, on, D + "Acme", on, D + "Zhang");
+        jdbc.update("INSERT INTO fact_evidence (fact_id, chunk_id, document_id, doc_version, quote) "
+                + "VALUES (?, ?, ?, 1, '张伟任 Acme 的首席执行官')", ceo, chunk, document);
+        UUID importId = jdbc.queryForObject("SELECT id FROM data_imports WHERE kb_id = ?",
+                UUID.class, on);
+        return new String[] {"urn:utopia:kb:" + on + ":graph:source:" + source,
+                "urn:utopia:kb:" + on + ":graph:import:" + importId};
+    }
+
+    @Test
+    void aFactLivesInItsImportGraphAndInEverySourceGraphThatEvidencesIt() throws Exception {
+        UUID on = freshKb();
+        String[] g = sourceEvidence(on);
+        String sourceGraph = "<" + g[0] + ">";
+        String importGraph = "<" + g[1] + ">";
+        String acme = "<" + D + "Acme> ";
+        String ceo = "<" + EX + "ceo> ";
+        String founded = "<" + EX + "founded> ";
+        String label = "<http://www.w3.org/2000/01/rdf-schema#label> ";
+
+        // 有证据的那条：来源图与导入图里都有（默认图里照旧）
+        assertEquals(List.of(g[1], g[0]), graphsHolding(on, acme + ceo + "<" + D + "Zhang> "));
+        assertTrue(ask(on, acme + ceo + "<" + D + "Zhang> "));
+        // 没有证据的那条（成立年份）：只在导入图里
+        assertEquals(List.of(g[1]), graphsHolding(on, acme + founded + "?x "));
+        // 图里给自己一条标签：来源名、导入的文件名
+        assertTrue(ask(on, "GRAPH " + sourceGraph + " { " + sourceGraph + " " + label + "\"2019 年报\" }"),
+                "来源图的标签是来源名");
+        assertTrue(ask(on, "GRAPH " + importGraph + " { " + importGraph + " " + label + "\"kb.ttl\" }"),
+                "导入图的标签是文件名");
+        // 图名带类型：导回来时是本系统的记录，不成实体
+        assertTrue(ask(on, "GRAPH " + sourceGraph + " { " + sourceGraph
+                + " a <urn:utopia:ns:NamedGraph> }"), "图名是本系统的记录");
+        // 导入图里的内容与库对得上：那次导入写进来的现行事实每条一行，外加图自己的两条
+        long live = jdbc.queryForObject("SELECT count(*) FROM facts f WHERE f.kb_id = ? "
+                + "AND f.invalidated_at IS NULL", Long.class, on);
+        assertEquals(live + 2, json(on, "SELECT (count(*) AS ?n) WHERE { GRAPH " + importGraph
+                + " { ?s ?p ?o } }").path("results").path("bindings").get(0).path("n").path("value").asLong());
+
+        // 撤回有证据的那条：它从各处一起消失，没有事实可放的来源图不再列出
+        jdbc.update("UPDATE facts SET invalidated_at = now() WHERE kb_id = ? AND predicate_id = "
+                + "(SELECT id FROM relation_types WHERE kb_id = ? AND key = 'ceo')", on, on);
+        assertEquals(List.of(), graphsHolding(on, acme + ceo + "?x "));
+        assertTrue(sparql.graphs(on).stream().noneMatch(x -> x.iri().equals(g[0])), "来源图跟着走");
+    }
+
+    private JsonNode graphList(String url, UUID as) throws Exception {
+        MvcResult r = mockMvc.perform(MockMvcRequestBuilders.get(url).with(ruoyi(as))).andReturn();
+        assertEquals(200, status(r), body(r));
+        return mapper.readTree(body(r)).path("graphs");
+    }
+
+    @Test
+    void theGraphsEndpointListsTheDerivedSourceAndImportGraphs() throws Exception {
+        UUID on = freshKb();
+        jdbc.update("INSERT INTO kb_members (kb_id, user_id, role) VALUES (?, ?, 'viewer')", on, viewerId);
+        String url = "/api/v1/kbs/" + on + "/sparql/graphs";
+        // 还没有带来源的证据：派生图与那一次导入的图
+        JsonNode before = graphList(url, ownerId);
+        assertEquals(2, before.size(), before.toString());
+        assertEquals("derived", before.get(0).path("kind").asText());
+        assertEquals("urn:utopia:kb:" + on + ":graph:derived", before.get(0).path("iri").asText());
+        assertTrue(before.get(0).path("label").isNull(), "派生图没有标签");
+        assertEquals("import", before.get(1).path("kind").asText());
+        assertEquals("kb.ttl", before.get(1).path("label").asText());
+
+        String[] g = sourceEvidence(on);
+        MvcResult after = mockMvc.perform(MockMvcRequestBuilders.get(url).with(ruoyi(viewerId))).andReturn();
+        assertEquals(200, status(after), body(after));
+        assertEquals("no-store", header(after, HttpHeaders.CACHE_CONTROL), "不缓存");
+        JsonNode graphs = mapper.readTree(body(after)).path("graphs");
+        assertEquals(List.of("derived", "import", "source"),
+                StreamSupport.stream(graphs.spliterator(), false).map(x -> x.path("kind").asText()).toList(),
+                graphs.toString());
+        assertEquals(g[1], graphs.get(1).path("iri").asText());
+        assertEquals(g[0], graphs.get(2).path("iri").asText());
+        assertEquals("2019 年报", graphs.get(2).path("label").asText());
+
+        // 鉴权与查询是同一个口子
+        assertEquals(404, status(mockMvc.perform(MockMvcRequestBuilders.get(url)
+                .with(ruoyi(outsiderId))).andReturn()), "不是这个库的成员：库都看不见");
+        assertEquals(403, status(mockMvc.perform(MockMvcRequestBuilders.get(url)
+                .with(noPerms(viewerId))).andReturn()), "有库角色、没菜单权限：拒");
+        assertEquals(401, status(mockMvc.perform(MockMvcRequestBuilders.get(url)).andReturn()), "没登录");
+    }
+
+    @Test
+    void trigExportPutsEachGraphInItsOwnBlock() throws Exception {
+        UUID on = freshKb();
+        String[] g = sourceEvidence(on);
+        MvcResult done = exportResult(on, "trig");
+        isType("application/trig", done);
+        org.apache.jena.query.Dataset trig = RDFParser.fromString(body(done), Lang.TRIG).toDataset();
+
+        // 默认图与 Turtle 导出逐条相同
+        String turtleText = exportTurtle(on);
+        Model turtle = RDFParser.fromString(turtleText, Lang.TURTLE).toModel();
+        assertTrue(trig.getDefaultModel().isIsomorphicWith(turtle),
+                "TriG 的默认图应与 Turtle 导出同构：TriG " + trig.getDefaultModel().size() + " 条，Turtle "
+                        + turtle.size() + " 条");
+        assertFalse(turtleText.contains(":graph:"), "Turtle 导出里没有图名，照旧");
+        // 两张命名图各与端点里那张同构；派生图不写进文件（推出来的不是谁断言的）
+        List<String> names = new ArrayList<>();
+        trig.listNames().forEachRemaining(names::add);
+        assertEquals(List.of(g[1], g[0]), names.stream().sorted().toList(), "来源图与导入图各一张，没有别的");
+        for (String name : g) {
+            MvcResult part = run(on, "CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <" + name + "> { ?s ?p ?o } }",
+                    "text/turtle", ownerId);
+            assertEquals(200, status(part), clip(body(part)));
+            assertTrue(trig.getNamedModel(name).isIsomorphicWith(RDFParser.fromString(body(part), Lang.TURTLE).toModel()),
+                    name + " 在文件里与在端点里应是同一张图");
+        }
+        assertFalse(trig.containsNamedModel("urn:utopia:kb:" + on + ":graph:derived"), "派生图不写进文件");
+    }
+
+    @Test
+    void factsWrittenBeforeTheNewestEntityStayInTheDefaultGraph() throws Exception {
+        // 每一段的分页游标是自己的：实体读到头以后事实要从头来。曾经事实那一段接着实体的游标往下读，
+        // 比最新实体先写入的事实（先导数据、后导实体的库都这样）在快照里整个不见，导出却是全的
+        UUID on = freshKb();
+        rdf.importNow(on, ownerId, "late.ttl", ("@prefix ex: <" + EX + "> .\n"
+                + "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n@prefix d: <" + D + "> .\n\n"
+                + "d:Late a ex:Company ; rdfs:label \"Late\"@en .\n").getBytes(StandardCharsets.UTF_8));
+        assertTrue(jdbc.queryForObject("SELECT count(*) FROM facts f JOIN entities e ON e.kb_id = f.kb_id "
+                + "WHERE f.kb_id = ? AND e.iri = ? AND f.id < e.id", Long.class, on, D + "Late") > 0,
+                "夹具要真有比新实体先写入的事实");
+        assertTrue(ask(on, "<" + D + "Acme> <" + EX + "ceo> <" + D + "Zhang> "), "先导入的事实还在");
         assertSameGraph(on);
     }
 

@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.InvalidMediaTypeException;
@@ -101,6 +102,18 @@ public class SparqlController {
     }
 
     private static final MediaType SPARQL_QUERY = MediaType.valueOf("application/sparql-query");
+
+    /**
+     * 快照里有哪些命名图（查询页的「图」下拉）：有派生事实时的派生图，加上有未撤销断言事实的
+     * 来源图 / 导入图。不装快照，只查库；鉴权与查询同一个口子。
+     */
+    @GetMapping("/api/v1/kbs/{id}/sparql/graphs")
+    public ResponseEntity<Map<String, List<SparqlService.GraphInfo>>> graphs(
+            @PathVariable UUID id, HttpServletRequest request) {
+        kbAccess.requireKb(user(request), id, Role.VIEWER);
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(Map.of("graphs", sparql.graphs(id)));
+    }
 
     /** 解析不了的内容类型回 null。 */
     private static MediaType parseType(String contentType) {
