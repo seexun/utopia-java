@@ -81,6 +81,11 @@ public class RdfImportService {
             return entityPart != null;
         }
 
+        /** 文件里带的 SHACL 形状数：带形状的文件就是这个库的形状文档（{@link #work}）。 */
+        public int shapes() {
+            return vocabularyPart.proj().shapes();
+        }
+
         public ObjectNode toJson() {
             ObjectNode n = JSON.createObjectNode();
             n.put("filename", filename);
@@ -89,6 +94,9 @@ public class RdfImportService {
             // 带图名的文件（TriG / N-Quads）：命名图里的三元组并进默认图导，这里只报有几个
             if (vocabularyPart.proj().namedGraphs() > 0) {
                 n.put("named_graphs", vocabularyPart.proj().namedGraphs());
+            }
+            if (shapes() > 0) {
+                n.put("shapes", shapes());
             }
             if (hasVocabulary()) {
                 n.set("ontology", vocabularyPart.plan().toJson(JSON));
@@ -169,7 +177,11 @@ public class RdfImportService {
         runner.run(importId, this::work);
     }
 
-    /** 落库那一段：先落本体、再落实例数据，回报两部分的计数。 */
+    /**
+     * 落库那一段：先落本体、再落实例数据，回报两部分的计数。文件里带 SHACL 形状的记在这次导入上
+     * （约束校验按记录取原文）；只带形状（或只带本体与形状）的文件没走实例那一段，导入收尾
+     * （推导、公理检查、约束校验）在这里补上。
+     */
     private ObjectNode work(UUID kbId, UUID importId, ImportRow row, byte[] bytes) {
         FilePlan planned = plan(kbId, row.filename(), bytes, row.nameLang());
         ObjectNode summary = JSON.createObjectNode();
@@ -177,9 +189,24 @@ public class RdfImportService {
             summary = applyVocabulary(kbId, row.importedBy(), planned, bytes);
         }
         if (planned.hasEntities()) {
-            summary.set("entities", importEntities(kbId, importId, row.importedBy(), bytes, planned));
+            summary.set("entities", importEntities(kbId, importId, row.importedBy(), bytes, planned,
+                    summary));
+        }
+        if (planned.shapes() > 0) {
+            runner.setShapeCount(kbId, importId, planned.shapes());
+            summary.put("shapes", planned.shapes());
+            if (!planned.hasEntities()) {
+                putShacl(summary, runner.afterData(kbId));
+            }
         }
         return summary;
+    }
+
+    /** 约束校验的账放进摘要；库里没有形状（没跑）不放。 */
+    private static void putShacl(ObjectNode summary, ObjectNode outcome) {
+        if (outcome != null) {
+            summary.set("shacl", outcome);
+        }
     }
 
     /**
@@ -205,8 +232,9 @@ public class RdfImportService {
         }
     }
 
+    /** {@code summary} 是这次导入的摘要：约束校验的账记在它的顶层——说的是整个库，不是实例这一半。 */
     private ObjectNode importEntities(UUID kbId, UUID importId, UUID actor, byte[] bytes,
-                                      FilePlan planned) {
+                                      FilePlan planned, ObjectNode summary) {
         // 本体已落：实例计划对着库里的现状重算一遍（文件里新建的类、属性这时都有了 id）
         Projection proj = InstanceProjector.project(bytes, planned.vocabularyPart().format());
         EntityImportPlanner.Plan plan = entities.plan(kbId, proj, null, planned.nameLang());
@@ -228,7 +256,7 @@ public class RdfImportService {
         ObjectNode json = out.toJson();
         json.put("merged_pairs", plan.merges().size());
         // 落完实例数据才有东西可推导、可检查；只落本体的导入不发这后面的事
-        runner.afterData(kbId);
+        putShacl(summary, runner.afterData(kbId));
         return json;
     }
 

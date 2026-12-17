@@ -461,19 +461,25 @@ public final class RdfEmitter {
                 && (holdsTo == null || holdsTo.isAfter(now));
     }
 
-    private void currentTriple(String subject, String predicate, Node object,
-                               OffsetDateTime holdsFrom, OffsetDateTime holdsTo, OffsetDateTime now) {
-        if (predicate != null && object != null && holdsNow(holdsFrom, holdsTo, now)) {
-            emit(Triple.create(node(subject), node(predicate), object));
+    private boolean currentTriple(String subject, String predicate, Node object,
+                                  OffsetDateTime holdsFrom, OffsetDateTime holdsTo,
+                                  OffsetDateTime now) {
+        if (predicate == null || object == null || !holdsNow(holdsFrom, holdsTo, now)) {
+            return false;
         }
+        emit(Triple.create(node(subject), node(predicate), object));
+        return true;
     }
 
     /**
-     * 只写现行三元组那一条边，不带具体化语句：SPARQL 快照的默认图走这里（SparqlService）。
-     * 判据与铸法同 {@link #emitFact} 末尾那一条——查询看到的图和导出文件里的边是同一张。
+     * 只写现行三元组那一条边，不带具体化语句：SPARQL 快照的默认图与 SHACL 校验的对象走这里
+     * （GraphSnapshotLoader）。判据与铸法同 {@link #emitFact} 末尾那一条——查询看到的图、
+     * 校验对着的那张图和导出文件里的边是同一张。
+     *
+     * @return 写没写：没到生效时刻的、已经失效的不写
      */
-    public void emitCurrentTriple(Names names, Vocabulary vocab, Edge e, OffsetDateTime now) {
-        currentTriple(names.entity(e.subjectId()), vocab.relation(e.predicateId()),
+    public boolean emitCurrentTriple(Names names, Vocabulary vocab, Edge e, OffsetDateTime now) {
+        return currentTriple(names.entity(e.subjectId()), vocab.relation(e.predicateId()),
                 objectOf(names, vocab, e.predicateId(), e.objectId(), e.objectValue()),
                 e.holdsFrom(), e.holdsTo(), now);
     }

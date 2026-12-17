@@ -194,9 +194,9 @@ public class DataImportController {
         }
     }
 
-    /** RDF 文件里有的那一层，得有对应的编辑权。 */
+    /** RDF 文件里有的那一层，得有对应的编辑权。SHACL 形状是本体的约束，跟本体一层走。 */
     private void requireParts(RdfImportService.FilePlan planned) {
-        if (planned.hasVocabulary() && !perms.hasPermi(ONTOLOGY_EDIT)) {
+        if ((planned.hasVocabulary() || planned.shapes() > 0) && !perms.hasPermi(ONTOLOGY_EDIT)) {
             throw AppException.FORBIDDEN;
         }
         if (planned.hasEntities() && !perms.hasPermi(GRAPH_EDIT)) {

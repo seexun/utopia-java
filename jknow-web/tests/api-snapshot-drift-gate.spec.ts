@@ -160,8 +160,10 @@ describe("API 快照漂移闸：domain/api.ts ⊆ src/api", () => {
     expect(actual.size).toBeGreaterThan(120);
     // 已知的新世界演进面（仅记录，不设闸）：SSE 流端点的两种 host 形态、
     // 上传 multipart 直连——快照不必追新，但变化要留痕。
+    // 上限只是提取器的绊线：图算法 / 身份别名 / 来源分图 / SHACL / SKOS / 本体版本
+    // 六项补齐各添了几个端点（2026-12-17 时 13 个），涨到几十个都是正常演进。
     const extras = [...actual].filter(e => !snapshot.has(e)).sort();
-    expect(extras.length).toBeLessThan(10);
+    expect(extras.length).toBeLessThan(40);
     expect(extras).toMatchSnapshot();
   });
 });

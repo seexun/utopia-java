@@ -342,6 +342,53 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     expect(elButtons(S.rdfImport.apply)).toHaveLength(0);
   });
 
+  it("带约束形状（SHACL）的文件：形状数报在预览上，只有形状的文件也导得了；记录那一格带上形状数与收尾校验新检出的违规数", async () => {
+    // 只带形状：本体与实例两块都没有，但不是「没有可导入的内容」——形状是这个库的约束文档
+    m.preview.mockResolvedValue({
+      filename: "shapes.ttl",
+      format: "turtle",
+      triples: 9,
+      shapes: 5
+    });
+    mountDialog();
+    await flushPromises();
+    await pick(new File(["x"], "shapes.ttl"));
+    expect(labelOf(byId("rdf-import-parsed")!)).toBe(
+      `${S.rdfImport.parsed("turtle", 9)} · ${S.rdfImport.shapesN(5)}`
+    );
+    expect(text()).not.toContain(S.rdfImport.nothing);
+    expect(byId("rdf-import-ontology")).toBeNull();
+    expect(byId("rdf-import-entities")).toBeNull();
+    expect(elButtons(S.rdfImport.apply)).toHaveLength(1);
+
+    // 没带形状的文件这一截不出现
+    m.preview.mockResolvedValue(PLAN);
+    await pick(new File(["x"], "kb.ttl"));
+    expect(labelOf(byId("rdf-import-parsed")!)).toBe(S.rdfImport.parsed("turtle", 42));
+
+    const { importVocabularyCell } = await import(
+      "@/views/jknow/knowledge/kb-settings/rdf-import-panel"
+    );
+    // 记录表：没动本体的导入那一格本来是「—」；带形状的写形状数，收尾校验有新检出的再接上
+    expect(importVocabularyCell(row({ summary: {} }))).toBe("—");
+    expect(importVocabularyCell(row({ summary: {}, shapes: 5 }))).toBe(S.rdfImport.shapesN(5));
+    const ran = {
+      ran: true,
+      conforms: false,
+      new: 2,
+      resolved: 1,
+      open: { violation: 2 },
+      took_ms: 12
+    };
+    expect(
+      importVocabularyCell(row({ summary: { shacl: ran }, shapes: 5 }))
+    ).toBe(`${S.rdfImport.shapesN(5)} · ${S.rdfImport.violationsN(2)}`);
+    // 动了本体的：形状接在原有的三段之后
+    expect(
+      importVocabularyCell(row({ summary: { classes_created: 1, shacl: ran }, shapes: 5 }))
+    ).toBe(`+1 · — · — · ${S.rdfImport.shapesN(5)} · ${S.rdfImport.violationsN(2)}`);
+  });
+
   it("多语言文件：出现名字语言，默认中文并按它再预览一遍；语句那块报数；导入带上选定的语言", async () => {
     const multi: RdfImportPlan = {
       ...PLAN,

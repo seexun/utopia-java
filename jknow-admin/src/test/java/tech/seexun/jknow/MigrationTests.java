@@ -59,16 +59,17 @@ class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
      *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
-     *  + V0120 + V0121 + V0122 */
-    private static final int MIGRATION_COUNT = 123;
+     *  + V0120 + V0121 + V0122 + V0123 */
+    private static final int MIGRATION_COUNT = 124;
 
     /** V0105 后 2100-2299 区间 27 行（3 M + 8 C + 16 F，见下）+ V0121 的 2 行（C 2204 图谱查询
      *  + F 2191 权限位载体）= 29 */
     private static final int KNOWLEDGE_MENU_COUNT = 29;
 
     /** 31（V0000：20 sys/gen + 11 qrtz）+ 80（V0001-V0099 业务表）+ 1 视图 derivation_premises
-     *  - 1（V0101 DROP users）+ 1（V0122 entity_iri_aliases）；information_schema.tables 含普通视图 */
-    private static final int TABLE_COUNT = 112;
+     *  - 1（V0101 DROP users）+ 1（V0122 entity_iri_aliases）+ 2（V0123 shacl_violations、kb_shacl_state）；
+     *  information_schema.tables 含普通视图 */
+    private static final int TABLE_COUNT = 114;
 
     /** V0000 种子 85 行 + V0100 新增 25 行 + V0103 净变动 -1（删 11：官网 1 + 旧目录/C 8 + 工作空间 F 2；
      *  增 10：新 M 3 + 新 C 7——2120 图谱为保留 UPDATE 不计新增）+ V0105 补回 2（工作空间
@@ -116,11 +117,12 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0122 共 123 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0123 共 124 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
-                "public schema 应有 112 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名，不含 flyway_schema_history）");
+                "public schema 应有 114 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名"
+                        + " + 2 SHACL，不含 flyway_schema_history）");
         assertEquals("admin", queryInt2Str("select user_name from sys_user where user_id=1"));
         assertEquals(MENU_COUNT, queryInt("select count(*) from sys_menu"),
                 "sys_menu 应为 118 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
@@ -186,6 +188,37 @@ class MigrationTests {
                         + "AND conname = 'entity_iri_aliases_entity_same_kb' "
                         + "AND condeferrable = false AND array_length(conkey, 1) = 2"),
                 "V0122：别名 → 实体是 (kb_id, entity_id) → (kb_id, id) 的复合外键（同库）");
+        // —— V0123 断言：SHACL 约束校验——两张表、data_imports.shape_count、违规与实体 / 导入同库（复合外键） ——
+        assertEquals(2, queryInt(
+                "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' "
+                        + "AND table_name IN ('shacl_violations', 'kb_shacl_state')"),
+                "V0123：shacl_violations 与 kb_shacl_state 应存在");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                        + "AND table_name='data_imports' AND column_name='shape_count' "
+                        + "AND column_default = '0' AND is_nullable = 'NO'"),
+                "V0123：data_imports.shape_count 缺省 0、不许空");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                        + "JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public' "
+                        + "WHERE c.relname = 'shacl_violations' AND NOT t.tgisinternal "
+                        + "AND t.tgname = 'shacl_violations_keep_their_kb'"),
+                "V0123：违规表上有「库归属不可过户」触发器");
+        assertEquals(2, queryInt(
+                "SELECT count(*) FROM pg_constraint WHERE contype = 'f' "
+                        + "AND conname IN ('shacl_violations_entity_same_kb', "
+                        + "'shacl_violations_shape_import_same_kb') AND array_length(conkey, 1) = 2"),
+                "V0123：违规 → 实体、违规 → 形状文档都是 (kb_id, x) 的复合外键（同库）");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_constraint WHERE contype='f' "
+                        + "AND conname = 'shacl_violations_entity_same_kb' "
+                        + "AND pg_get_constraintdef(oid) LIKE '%ON DELETE SET NULL (entity_id)%'"),
+                "V0123：实体删了违规留着——只置 entity_id（复合键整行置空会把 kb_id 也置空）");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_constraint WHERE contype='f' "
+                        + "AND conname = 'shacl_violations_shape_import_same_kb' "
+                        + "AND pg_get_constraintdef(oid) LIKE '%ON DELETE CASCADE%'"),
+                "V0123：形状文档的记录删了，它检出的违规跟着删");
         // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 9 C（2120 保留+新 7+V0121 的 2204）+ 17 F = 29 ——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299"),

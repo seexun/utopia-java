@@ -1508,6 +1508,8 @@ export interface RdfImportPlan {
   triples: number;
   /** 带图名的文件（TriG / N-Quads）里命名图的个数；里面的三元组并入默认图一起导 */
   named_graphs?: number;
+  /** 文件里带的 SHACL 形状数：带形状的文件就是这个库的约束文档，导入收尾跑一遍校验 */
+  shapes?: number;
   ontology?: VocabularyPlan;
   entities?: EntityImportPlan;
 }
@@ -1548,6 +1550,10 @@ export interface OntologyImportSummary {
   /** 没投影下来的 IRI 与出现次数（服务端最多记 30 条） */
   unprojected?: [string, number][];
   triples?: number;
+  /** 这次导入带进来的 SHACL 形状数（没有形状没有这一项） */
+  shapes?: number;
+  /** 导入收尾那遍约束校验的账（库里没有形状文档就没有） */
+  shacl?: ShaclOutcome;
 }
 
 /** 表格导入：一列落到哪个属性 / 关系（按 key 指本体里的那一条） */
@@ -1633,6 +1639,77 @@ export interface RdfImportView {
   name_lang?: string;
   /** 表格导入当时用的映射（重新导入照它重跑） */
   mapping?: TableImportMapping;
+  /** 这条导入带进来的 SHACL 形状数（形状文档随导入记录走，记录清除即失效） */
+  shapes?: number;
+}
+
+/* ---- 约束校验（SHACL）---- */
+
+/** 跑了一遍约束校验的账。`ran` 为 false 是库里没有形状文档，这一遍没跑 */
+export interface ShaclOutcome {
+  ran: boolean;
+  /** 开着的违规一条都没有才是 true；没跑成为 null */
+  conforms?: boolean | null;
+  new: number;
+  resolved: number;
+  /** 开着的按严重度计数：violation / warning / info */
+  open: Record<string, number>;
+  took_ms: number;
+  /** 没跑成的原因（形状文档解析不了之类） */
+  error?: string | null;
+}
+
+export type ShaclSeverity = "violation" | "warning" | "info";
+/** open 待处理 / accepted 人接受过 / resolved 这一轮没再检出 */
+export type ShaclStatus = "open" | "accepted" | "resolved";
+
+/** 最近一遍的状态；一遍都没跑过、或形状文档清掉以后没有 */
+export interface ShaclState {
+  attempted_at: string | null;
+  validated_at: string | null;
+  conforms: boolean | null;
+  took_ms: number | null;
+  new_detected: number | null;
+  resolved: number | null;
+  error: string | null;
+}
+
+export interface ShaclSummary {
+  state: ShaclState | null;
+  /** 形状文档：哪次导入的哪个文件、几个形状 */
+  shapes: { import_id: string; filename: string; count: number }[];
+  open: Record<ShaclSeverity, number>;
+}
+
+export interface ShaclValidateResponse extends ShaclOutcome {
+  summary: ShaclSummary;
+}
+
+export interface ShaclResult {
+  id: string;
+  severity: ShaclSeverity;
+  /** 违规落在哪个节点上（IRI） */
+  focus: string;
+  /** 出问题的属性路径；不是单条属性的是路径的写法 */
+  path: string | null;
+  source_shape: string;
+  value: string | null;
+  value_kind: "iri" | "literal" | "bnode" | null;
+  message: string | null;
+  component: string | null;
+  /** 焦点节点是库里的实体时它的 id；不是实体（字面量、库外的 IRI）为 null */
+  entity_id: string | null;
+  entity_name: string | null;
+  shape_import_id: string;
+  status: ShaclStatus;
+  first_detected_at: string;
+  last_detected_at: string;
+  resolved_at: string | null;
+}
+
+export interface ShaclResults {
+  total: number;
+  items: ShaclResult[];
 }
 
 export interface Source {

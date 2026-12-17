@@ -8,7 +8,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -55,10 +54,6 @@ import org.apache.jena.util.iterator.ExtendedIterator;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import tech.seexun.jknow.common.AppException;
-import tech.seexun.jknow.store.ExportStore;
-import tech.seexun.jknow.store.ExportStore.ExportClass;
-import tech.seexun.jknow.store.ExportStore.ExportEntity;
-import tech.seexun.jknow.store.ExportStore.ExportRelation;
 import tech.seexun.jknow.store.GraphSnapshotStore;
 import tech.seexun.jknow.store.GraphSnapshotStore.Edge;
 import tech.seexun.jknow.store.GraphSnapshotStore.GraphRef;
@@ -424,60 +419,32 @@ public class SparqlService {
         }
     }
 
-    /** 顺序同导出：词汇表 → 实体 → 身份声明 → 现行断言事实 → 现行派生（命名图）。整个图用同一个 now。 */
+    /**
+     * 顺序同导出：词汇表 → 实体 → 身份声明 → 现行断言事实 → 现行派生（命名图）。整个图用同一个 now。
+     * 默认图那一段在 {@link GraphSnapshotLoader}（SHACL 校验对着同一份装载）；这里多出来的是
+     * 命名图：来源图 / 导入图（现行断言事实按出处分，一条事实进几张图就存几份，与 TriG 导出
+     * 同一份）与派生图。
+     */
     private Dataset load(Connection conn, UUID kbId) throws SQLException {
-        Names names = Names.of(kbId, null).entityIris(ExportStore.entityIris(conn, kbId));
-        List<ExportClass> classes = ExportStore.classes(conn, kbId);
-        List<ExportRelation> relations = ExportStore.relations(conn, kbId);
-        RdfEmitter.Vocabulary vocab = RdfEmitter.vocabulary(names, classes, relations);
         // 数读量的内存数据集：装的时候不记，装完 seal() 之后每读出一条都过预算
         CountingDataset counted = new CountingDataset(new ScanBudget(maxScans));
         Dataset snapshot = DatasetImpl.wrap(counted);
         RdfEmitter plain = RdfEmitter.into(new IntoGraph(snapshot.getDefaultModel().getGraph()));
-        for (ExportClass c : classes) {
-            plain.emitClass(vocab, c);
-        }
-        for (ExportRelation r : relations) {
-            plain.emitRelation(vocab, r);
-        }
+        GraphSnapshotLoader.Head head = GraphSnapshotLoader.emitHead(conn, kbId, plain);
 
-        UUID after = null;
-        List<ExportEntity> entities;
-        while (!(entities = ExportStore.entitiesPage(conn, kbId, after)).isEmpty()) {
-            after = entities.get(entities.size() - 1).id();
-            for (ExportEntity e : entities) {
-                plain.emitEntity(names, vocab, e);
-            }
-        }
-        // 身份声明（别名、未撤销的合并）与导出同一份 owl:sameAs；别名上不复制事实，查别名的东西自己走
-        RdfEmitter.emitIdentities(plain, conn, kbId, names);
-
-        // 「现在」取数据库时钟，不取应用时钟：attested_from 是数据库的 now() 写的，两个钟差几百毫秒
-        // 是常事，拿应用时钟去比，刚落库的事实会有一瞬间「还没开始成立」。只读事务里 now() 是事务
-        // 开始那一刻，看得见的事务都提交在它之前
-        OffsetDateTime now = GraphSnapshotStore.now(conn);
-        // 来源图 / 导入图：现行断言事实按出处分（一条事实进几张图就存几份），与 TriG 导出同一份。
-        // 手工写入的、上传文档抽出来的事实没有这两样出处，只在默认图里。
-        // 游标每段是自己的：实体那一段读到头了，事实要从头来（接着实体的游标读，比最新实体先写入的
-        // 事实——先导数据、后导实体的库都这样——在快照里整个不见，导出却是全的）
-        after = null;
+        // 来源图 / 导入图。手工写入的、上传文档抽出来的事实没有这两样出处，只在默认图里
         Map<String, NamedPart> parts = new LinkedHashMap<>();
-        List<Edge> page;
-        while (!(page = GraphSnapshotStore.factsPage(conn, kbId, after)).isEmpty()) {
-            after = page.get(page.size() - 1).id();
-            for (Edge e : page) {
-                plain.emitCurrentTriple(names, vocab, e, now);
-                for (GraphRef s : e.sources()) {
-                    parts.computeIfAbsent(names.sourceGraph(s.id()), n -> new NamedPart(n, s.name()))
-                            .emitter.emitCurrentTriple(names, vocab, e, now);
-                }
-                if (e.imported() != null) {
-                    parts.computeIfAbsent(names.importGraph(e.imported().id()),
-                            n -> new NamedPart(n, e.imported().name()))
-                            .emitter.emitCurrentTriple(names, vocab, e, now);
-                }
+        GraphSnapshotLoader.emitFacts(conn, kbId, plain, head, e -> {
+            for (GraphRef s : e.sources()) {
+                parts.computeIfAbsent(head.names().sourceGraph(s.id()), n -> new NamedPart(n, s.name()))
+                        .emitter.emitCurrentTriple(head.names(), head.vocab(), e, head.now());
             }
-        }
+            if (e.imported() != null) {
+                parts.computeIfAbsent(head.names().importGraph(e.imported().id()),
+                        n -> new NamedPart(n, e.imported().name()))
+                        .emitter.emitCurrentTriple(head.names(), head.vocab(), e, head.now());
+            }
+        });
         for (NamedPart part : parts.values()) {
             // 图里给自己一条标签：读的人不查库也知道这张图是什么
             part.emitter.emitGraphLabel(part.name, part.label);
@@ -486,17 +453,18 @@ public class SparqlService {
 
         // 派生住命名图。数据集登记的是加进去那一刻的内容——之后再往原图对象里写它看不见——
         // 所以先攒完再登记；没有派生的库图里不多一个空图
-        after = null;
+        UUID after = null;
         Model derived = ModelFactory.createDefaultModel();
         RdfEmitter sink = RdfEmitter.into(new IntoGraph(derived.getGraph()));
+        List<Edge> page;
         while (!(page = GraphSnapshotStore.derivedPage(conn, kbId, after)).isEmpty()) {
             after = page.get(page.size() - 1).id();
             for (Edge e : page) {
-                sink.emitDerivedTriple(names, vocab, e);
+                sink.emitDerivedTriple(head.names(), head.vocab(), e);
             }
         }
         if (!derived.isEmpty()) {
-            counted.addGraph(NodeFactory.createURI(names.derivedGraph()), derived.getGraph());
+            counted.addGraph(NodeFactory.createURI(head.names().derivedGraph()), derived.getGraph());
         }
         counted.seal();
         return snapshot;

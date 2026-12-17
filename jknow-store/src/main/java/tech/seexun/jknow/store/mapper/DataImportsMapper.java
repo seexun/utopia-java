@@ -13,11 +13,15 @@ import com.fasterxml.jackson.databind.JsonNode;
  */
 public interface DataImportsMapper {
 
-    /** 一条记录（imported_by_name 删号后为 null；name_lang 没选时为 null；mapping 只有表格导入有）。 */
+    /**
+     * 一条记录（imported_by_name 删号后为 null；name_lang 没选时为 null；mapping 只有表格导入有；
+     * shapeCount 是那次导入的文件里带的 SHACL 形状数）。
+     */
     record ImportRow(UUID id, String sha256, String filename, String format, long byteSize,
                      String status, int progressDone, int progressTotal, String error,
                      JsonNode summary, UUID importedBy, String importedByName,
-                     OffsetDateTime importedAt, String nameLang, String kind, JsonNode mapping) {
+                     OffsetDateTime importedAt, String nameLang, String kind, JsonNode mapping,
+                     int shapeCount) {
     }
 
     /** 排任务时建行：原文已按内容寻址存进 blob，这里记指纹。{@code nameLang} / {@code mapping} 可空。 */
@@ -49,6 +53,11 @@ public interface DataImportsMapper {
     int fail(@Param("kbId") UUID kbId, @Param("id") UUID id,
              @Param("error") String error);
 
-    /** 图谱重建清掉了导进来的数据：落完的记录改记 cleared（记录与原文留着，可重新导入）。 */
+    /** 图谱重建清掉了导进来的数据：落完的记录改记 cleared（记录与原文留着，可重新导入）。
+     *  文件里的 SHACL 形状随数据一起清：形状文档跟记录走，记录清了形状不再生效。 */
     int markCleared(@Param("kbId") UUID kbId);
+
+    /** RDF 导入落完时记下文件里带了多少个 SHACL 形状（0 = 不是形状文档）。 */
+    int setShapeCount(@Param("kbId") UUID kbId, @Param("id") UUID id,
+                      @Param("count") int count);
 }

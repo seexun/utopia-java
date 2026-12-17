@@ -194,6 +194,12 @@
                 <artifactId>jena-arq</artifactId>
                 <version>${jena.version}</version>
             </dependency>
+            <!-- SHACL 约束校验：只依赖 jena-arq，同版本 -->
+            <dependency>
+                <groupId>org.apache.jena</groupId>
+                <artifactId>jena-shacl</artifactId>
+                <version>${jena.version}</version>
+            </dependency>
 
             <!-- SQL 解析器 -->
             <dependency>

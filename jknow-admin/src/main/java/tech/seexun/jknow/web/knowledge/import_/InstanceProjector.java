@@ -14,8 +14,10 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.system.StreamRDF;
+import org.apache.jena.sparql.core.Quad;
 import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.RdfFormat;
+import tech.seexun.jknow.web.knowledge.shacl.Shacl;
 
 /**
  * RDF 文件里的实例数据：解析，认出哪些资源是实例，把它们的 triple 归成「实体 + 事实」。
@@ -213,7 +215,7 @@ public final class InstanceProjector {
             }
 
             @Override
-            public void quad(org.apache.jena.sparql.core.Quad q) {
+            public void quad(Quad q) {
                 // 命名图里的三元组并进默认图；本系统的派生图不导（落完重新推导）
                 if (!OwlProjector.inNamedGraph(q, namedGraphs)) {
                     skipped.merge("derived_graph", 1, Integer::sum);
@@ -401,6 +403,25 @@ public final class InstanceProjector {
                 axioms.add(t.subject());
             }
         }
+        // SHACL 形状（类型写着形状的上面已进词表；不写类型的按形状谓词认）与挂在它们下面的空白节点
+        // （属性形状、sh:or 的列表）：它们是这个库的约束，不是实例数据——导入收尾拿它们做校验
+        // （ShaclService）。认法与预览数形状、校验取形状文档同一份规矩
+        Set<String> shapeNodes = new java.util.HashSet<>();
+        for (Raw t : raw) {
+            if (Shacl.SHAPE_PREDICATES.contains(t.predicate())) {
+                shapeNodes.add(t.subject());
+            }
+        }
+        for (boolean grew = true; grew; ) {
+            grew = false;
+            for (Raw t : raw) {
+                if (t.objectBlank() != null && shapeNodes.contains(t.subject())
+                        && shapeNodes.add(t.objectBlank())) {
+                    grew = true;
+                }
+            }
+        }
+        vocabulary.addAll(shapeNodes);
 
         Map<String, Builder> instances = new LinkedHashMap<>();
         Map<String, StatementBuilder> statements = new LinkedHashMap<>();

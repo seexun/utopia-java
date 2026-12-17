@@ -38,6 +38,7 @@ import {
   InstancesCard
 } from "./class-panel";
 import { RulesPanel } from "./rules-panel";
+import { ShaclPanel } from "./shacl-panel";
 import {
   UniquenessPanel,
   OntologyRegressionsPanel,
@@ -73,6 +74,7 @@ type Sel =
   | { kind: "regressions" }
   | { kind: "uniqueness" }
   | { kind: "rules"; focusId?: string }
+  | { kind: "shacl" }
   | { kind: "refine" }
   | { kind: "schema" }
   | null;
@@ -122,12 +124,13 @@ function switchView(v: "table" | "diagram") {
   }
   if (!onPanel(sel.value)) sel.value = { kind: "schema" };
 }
-/** Rules / Refine / Overlaps / Unmatched 那几页把主区整个接管了 */
+/** Rules / Refine / Overlaps / Unmatched / 约束校验 那几页把主区整个接管了 */
 const inWorkflow = computed(
   () =>
     sel.value?.kind === "refine" ||
     sel.value?.kind === "uniqueness" ||
     sel.value?.kind === "rules" ||
+    sel.value?.kind === "shacl" ||
     sel.value?.kind === "misses" ||
     sel.value?.kind === "regressions"
 );
@@ -476,6 +479,12 @@ function afterOntologyChange(created?: {
           </template>
           {{ S.ontology.rulesShort }}
         </RailItem>
+        <RailItem :active="sel?.kind === 'shacl'" @click="sel = { kind: 'shacl' }">
+          <template #icon>
+            <Icon icon="lucide:shield-check" width="14" height="14" />
+          </template>
+          {{ S.ontology.shaclShort }}
+        </RailItem>
         <RailItem :active="sel?.kind === 'refine'" @click="sel = { kind: 'refine' }">
           <template #icon>
             <Icon icon="lucide:wand-2" width="14" height="14" />
@@ -532,6 +541,11 @@ function afterOntologyChange(created?: {
             :classes="entity_types"
             :attributes="relation_types.filter(r => r.kind === 'attribute')"
             :relations="relation_types.filter(r => r.kind === 'relation')"
+          />
+          <ShaclPanel
+            v-else-if="sel?.kind === 'shacl'"
+            :kb-id="kbId"
+            :can-edit="canEdit"
           />
           <!-- 未匹配 + 能力问题叠在同一页（旧仓同）：代理提的类与属性要服务已接受的能力问题 -->
           <template v-else>

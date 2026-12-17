@@ -121,6 +121,14 @@ public final class Names {
     }
 
     /**
+     * 本体的约束写成 SHACL 时的形状 IRI（{@code OntologyShapes}）：{@code …:shape:class:{类 id}}、
+     * {@code …:shape:property:{关系 id}}。按库铸、不用类与关系的 key——key 可以改，形状 IRI 不该跟着变。
+     */
+    public String shape(String kind, UUID id) {
+        return mint("shape", kind + ":" + id);
+    }
+
+    /**
      * 本体自己长出来的类/关系用 <b>key</b> 而不是 uuid：key 是这个库内部就在用的标识
      * （UNIQUE (kb_id, key)，抽取提示词和 API 用的都是它），文件因此读得懂。
      * 导入来的一律用原 IRI；原 IRI 非法时回落 mint。

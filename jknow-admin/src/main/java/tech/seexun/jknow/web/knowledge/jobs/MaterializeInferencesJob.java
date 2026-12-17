@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import tech.seexun.jknow.web.knowledge.auth.AuditService;
 import tech.seexun.jknow.store.ReasoningService;
 import tech.seexun.jknow.store.ReasoningSolver.DeriveReport;
+import tech.seexun.jknow.web.knowledge.shacl.ShaclService;
 
 /**
  * 定时重推任务（main.rs:417-448 materialize_inferences 的 match 臂）。
@@ -24,10 +25,13 @@ public class MaterializeInferencesJob {
 
     private final ReasoningService reasoning;
     private final AuditService audit;
+    private final ShaclService shacl;
 
-    public MaterializeInferencesJob(ReasoningService reasoning, AuditService audit) {
+    public MaterializeInferencesJob(ReasoningService reasoning, AuditService audit,
+                                    ShaclService shacl) {
         this.reasoning = reasoning;
         this.audit = audit;
+        this.shacl = shacl;
     }
 
     public void handle(tech.seexun.jknow.store.entity.Job job) {
@@ -48,6 +52,13 @@ public class MaterializeInferencesJob {
                     "inference.materialized", "knowledge_base", kbId, detail);
             log.info("推理物化完成 kb={} inserted={} invalidated={}", kbId, report.inserted(),
                     report.invalidated());
+        }
+        // 约束校验顺带跑一遍：抽取、手工写入、来源同步改的是图，不走导入收尾。库里导过形状才跑
+        // （没形状一步就返回）；校验自己没跑成记在状态行里
+        try {
+            shacl.validate(kbId);
+        } catch (RuntimeException e) {
+            log.warn("kb={} 定时重推后的约束校验没跑成: {}", kbId, e.toString());
         }
     }
 }

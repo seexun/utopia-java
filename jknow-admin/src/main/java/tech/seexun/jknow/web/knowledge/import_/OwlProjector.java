@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,9 @@ import org.apache.jena.graph.Triple;
 import org.apache.jena.riot.Lang;
 import org.apache.jena.riot.RDFParser;
 import org.apache.jena.riot.system.StreamRDF;
+import org.apache.jena.sparql.core.Quad;
+import tech.seexun.jknow.web.knowledge.export.Names;
+import tech.seexun.jknow.web.knowledge.shacl.Shacl;
 
 /**
  * OWL / RDFS 文件的解析与<b>投影</b>（ingest/ontology_rdf.rs 1867 行逐语义，0001 的三层：
@@ -57,10 +61,12 @@ public final class OwlProjector {
      * 一次解析的结果。{@code unprojected} 是<b>报告</b>不是错误——词表资源身上出现过、
      * 但我们今天不消费的谓词 → 次数，给预览页「暂未投影」那一栏。只数词表资源（类 /
      * 属性 / 形状 / 本体声明）身上的：主语是实例的那些是实例数据，由实例那一半按原因报。
+     * {@code shapes}：文件里带了多少个 SHACL 形状（带形状的文件就是这个库的形状文档，
+     * 导入收尾跑约束校验，见 ShaclService）。
      */
     public record OwlProjection(List<OwlClass> classes, List<OwlProperty> properties,
                                 Map<String, Integer> unprojected, int triples, int namedGraphs,
-                                Map<String, String> vocabDatatypes) {
+                                Map<String, String> vocabDatatypes, int shapes) {
 
         public OwlProjection {
             // 预览/落库两端读它——不可变视图防中途被改
@@ -199,12 +205,12 @@ public final class OwlProjector {
      *
      * @return 那条三元组要不要读
      */
-    static boolean inNamedGraph(org.apache.jena.sparql.core.Quad q, java.util.Set<String> namedGraphs) {
+    static boolean inNamedGraph(Quad q, Set<String> namedGraphs) {
         Node g = q.getGraph();
-        if (g == null || org.apache.jena.sparql.core.Quad.isDefaultGraph(g) || !g.isURI()) {
+        if (g == null || Quad.isDefaultGraph(g) || !g.isURI()) {
             return true;
         }
-        if (tech.seexun.jknow.web.knowledge.export.Names.isDerivedGraph(g.getURI())) {
+        if (Names.isDerivedGraph(g.getURI())) {
             return false;
         }
         namedGraphs.add(g.getURI());
@@ -212,10 +218,10 @@ public final class OwlProjector {
     }
 
     private static List<ParsedTriple> readTriples(byte[] bytes, RdfFormat format,
-                                                  java.util.Set<String> namedGraphs) {
+                                                  Set<String> namedGraphs) {
         List<ParsedTriple> out = new ArrayList<>();
         // 带图名的文件里同一条三元组可能既在默认图又在某张命名图（或在几张命名图里）：只读一次
-        java.util.Set<String> seen = format.quads() ? new java.util.HashSet<>() : null;
+        Set<String> seen = format.quads() ? new HashSet<>() : null;
         StreamRDF sink = new StreamRDF() {
             @Override
             public void start() {
@@ -227,8 +233,10 @@ public final class OwlProjector {
                 String subject;
                 if (subj.isURI()) {
                     subject = subj.getURI();
-                } else if (subj.isBlank() && isShapeDetail(t.getPredicate().getURI())) {
-                    // 属性形状多是空节点：它的路径、类、数据类型留给 SHACL 那一遍
+                } else if (subj.isBlank() && (isShapeDetail(t.getPredicate().getURI())
+                        || (RDF_TYPE.equals(t.getPredicate().getURI())
+                        && t.getObject().isURI() && (SH + "PropertyShape").equals(t.getObject().getURI())))) {
+                    // 属性形状多是空节点：它的路径、类、数据类型、类型声明留给 SHACL 那一遍
                     subject = "_:" + subj.getBlankNodeLabel();
                 } else {
                     // 空节点是匿名类表达式（owl:Restriction 之类）——投影不碰它们，
@@ -258,7 +266,7 @@ public final class OwlProjector {
             }
 
             @Override
-            public void quad(org.apache.jena.sparql.core.Quad q) {
+            public void quad(Quad q) {
                 if (inNamedGraph(q, namedGraphs)) {
                     triple(q.asTriple());
                 }
@@ -288,7 +296,7 @@ public final class OwlProjector {
      * 解析并投影（project）。语言标记优先 {@code @en}/{@code @zh}，其次无标记，最后随便一个。
      */
     public static OwlProjection project(byte[] bytes, RdfFormat format) {
-        java.util.Set<String> namedGraphs = new java.util.TreeSet<>();
+        Set<String> namedGraphs = new TreeSet<>();
         List<ParsedTriple> triples = readTriples(bytes, format, namedGraphs);
         Map<String, Integer> unprojected = new TreeMap<>();
         // 为属性形状留下的空节点三元组不算：这个数一直只数主语是 IRI 的那些
@@ -581,8 +589,17 @@ public final class OwlProjector {
             outProps.sort(java.util.Comparator.comparing(
                     p -> !namespaceOf(p.iri()).equals(projHome)));
         }
+        // SHACL 形状：文件里带形状的，这次导入就是这个库的形状文档（ShaclService 校验时按记录取原文）。
+        // 认法与校验时同一份规矩（Shacl.SHAPE_PREDICATES）：类型写着形状的、主语带形状谓词的都算
+        Set<String> shapes = new TreeSet<>(nodeShapes);
+        for (ParsedTriple t : triples) {
+            if (Shacl.SHAPE_PREDICATES.contains(t.predicate())
+                    || (RDF_TYPE.equals(t.predicate()) && (SH + "PropertyShape").equals(t.objectIri()))) {
+                shapes.add(t.subject());
+            }
+        }
         return new OwlProjection(outClasses, outProps, unprojected, tripleCount, namedGraphs.size(),
-                vocabDatatypes);
+                vocabDatatypes, shapes.size());
     }
 
     private static String orEmpty(String s) {

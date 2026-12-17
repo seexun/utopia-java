@@ -28,6 +28,7 @@ import tech.seexun.jknow.web.knowledge.auth.AuditService;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
 import tech.seexun.jknow.web.knowledge.ingest.BlobStore;
 import tech.seexun.jknow.web.knowledge.llm.LlmSupport;
+import tech.seexun.jknow.web.knowledge.shacl.ShaclService;
 
 /**
  * 一次数据导入的<b>生命周期</b>，两类导入（RDF、表格）共用：原文进 blob、建记录、排任务、
@@ -57,6 +58,7 @@ public class ImportRunner {
     private final BlobStore blob;
     private final JobsService jobs;
     private final ReasoningService reasoning;
+    private final ShaclService shacl;
     private final AppEventBus events;
     private final AuditService audit;
     private final NameVectorsService nameVectors;
@@ -64,13 +66,16 @@ public class ImportRunner {
     private final JdbcTemplate jdbc;
 
     public ImportRunner(DataImportsMapper imports, BlobStore blob, JobsService jobs,
-                        ReasoningService reasoning, AppEventBus events, AuditService audit,
+                        ReasoningService reasoning,
+                        ShaclService shacl,
+                        AppEventBus events, AuditService audit,
                         NameVectorsService nameVectors, SettingsService settings,
                         JdbcTemplate jdbc) {
         this.imports = imports;
         this.blob = blob;
         this.jobs = jobs;
         this.reasoning = reasoning;
+        this.shacl = shacl;
         this.events = events;
         this.audit = audit;
         this.nameVectors = nameVectors;
@@ -208,11 +213,13 @@ public class ImportRunner {
     }
 
     /**
-     * 落完数据的两件后续：跑一遍规则与公理检查（定义域/值域、唯一性那些违规这时才进
-     * 审核），补新实体的名字向量（召回的第二条通道）。两件都不该把导入标成失败——数据
-     * 已经落了；失败只记日志，定时重推会补上。
+     * 落完数据的三件后续：跑一遍规则与公理检查（定义域/值域、唯一性那些违规这时才进
+     * 审核），补新实体的名字向量（召回的第二条通道），跑一遍 SHACL 约束校验（库里导过形状
+     * 才跑）。三件都不该把导入标成失败——数据已经落了；失败只记日志，定时重推会补上。
+     *
+     * @return 这一轮约束校验的账（放进导入记录的摘要）；库里没有形状是 null
      */
-    public void afterData(UUID kbId) {
+    public ObjectNode afterData(UUID kbId) {
         try {
             reasoning.materialize(kbId);
         } catch (RuntimeException e) {
@@ -224,6 +231,16 @@ public class ImportRunner {
         } catch (RuntimeException e) {
             log.warn("kb={} 导入后的公理检查没跑成: {}", kbId, e.toString());
         }
+        ObjectNode shaclReport = null;
+        try {
+            // 约束校验：导入的形状 × 默认图快照。校验自己没跑成记在状态行里，不算失败
+            ShaclService.Outcome outcome = shacl.validate(kbId);
+            if (outcome.ran()) {
+                shaclReport = outcome.toJson();
+            }
+        } catch (RuntimeException e) {
+            log.warn("kb={} 导入后的约束校验没跑成: {}", kbId, e.toString());
+        }
         try {
             LlmSettingsRow row = settings.get(workspaceOf(kbId));
             EmbedClient embed = LlmSupport.embedClient(row);
@@ -233,6 +250,7 @@ public class ImportRunner {
         } catch (Exception e) {
             log.warn("kb={} 导入后的名字向量没补上（抽取任务会补）: {}", kbId, e.toString());
         }
+        return shaclReport;
     }
 
     public ImportRow get(UUID kbId, UUID importId) {
@@ -250,6 +268,11 @@ public class ImportRunner {
     /** 落库过程中按批推进度。 */
     public void updateProgress(UUID kbId, UUID importId, int done, int total) {
         imports.updateProgress(kbId, importId, done, total);
+    }
+
+    /** RDF 导入落完时记下文件里带了多少个 SHACL 形状（0 = 不是形状文档）。 */
+    public void setShapeCount(UUID kbId, UUID importId, int count) {
+        imports.setShapeCount(kbId, importId, count);
     }
 
     /** 图谱重建确认框要的数：这个库里现在有多少实体、事实是导进来的。 */
@@ -277,6 +300,9 @@ public class ImportRunner {
             n.put("error", row.error());
         }
         n.set("summary", row.summary());
+        if (row.shapeCount() > 0) {
+            n.put("shapes", row.shapeCount());
+        }
         if (row.nameLang() != null) {
             n.put("name_lang", row.nameLang());
         }

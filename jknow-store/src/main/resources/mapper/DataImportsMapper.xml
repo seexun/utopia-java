@@ -26,13 +26,14 @@
       <arg column="kind" javaType="java.lang.String"/>
       <arg column="mapping" javaType="com.fasterxml.jackson.databind.JsonNode"
            typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
+      <arg column="shape_count" javaType="_int"/>
     </constructor>
   </resultMap>
 
   <sql id="columns">
     i.id, i.sha256, i.filename, i.format, i.byte_size, i.status, i.progress_done,
     i.progress_total, i.error, i.summary, i.imported_by, u.nick_name AS imported_by_name,
-    i.imported_at, i.name_lang, i.kind, i.mapping
+    i.imported_at, i.name_lang, i.kind, i.mapping, i.shape_count
   </sql>
 
   <insert id="insertQueued">
@@ -80,9 +81,14 @@
   </update>
 
   <!-- 排着或跑着的记录不动：重建之后它们照旧会跑（或由启动时的孤儿回收重排），
-       那次跑的是「当前本体 × 原文件」，与重建的语义一致 -->
+       那次跑的是「当前本体 × 原文件」，与重建的语义一致。文件里的 SHACL 形状随数据一起清 -->
   <update id="markCleared">
-    UPDATE data_imports SET status = 'cleared'
+    UPDATE data_imports SET status = 'cleared', shape_count = 0
     WHERE kb_id = #{kbId} AND status IN ('done', 'failed')
+  </update>
+
+  <update id="setShapeCount">
+    UPDATE data_imports SET shape_count = #{count}
+    WHERE kb_id = #{kbId} AND id = #{id}
   </update>
 </mapper>

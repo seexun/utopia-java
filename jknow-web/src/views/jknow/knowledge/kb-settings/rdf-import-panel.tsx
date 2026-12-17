@@ -45,7 +45,9 @@ function countCell(created?: number, updated?: number, skipped?: number): string
   return parts.join(" / ") || "—";
 }
 
-/** 记录表「类 / 关系 / 属性」一格：三段各一段计数。这次没动本体是「—」 */
+/** 记录表「类 / 关系 / 属性」一格：三段各一段计数。这次没动本体是「—」；带约束形状的
+ *  文件在后面多两段——形状数，与导入收尾那遍校验新检出的违规数（形状是本体的约束，
+ *  跟这一列走） */
 export function importVocabularyCell(im: RdfImportView): string {
   const s = im.summary;
   const any =
@@ -53,11 +55,16 @@ export function importVocabularyCell(im: RdfImportView): string {
     (s.classes_updated ?? 0) +
     (s.relations_created ?? 0) +
     (s.attributes_created ?? 0);
-  if (!any) return "—";
+  const tail: string[] = [];
+  if ((im.shapes ?? 0) > 0) tail.push(S.rdfImport.shapesN(im.shapes ?? 0));
+  const found = s.shacl?.new ?? 0;
+  if (found > 0) tail.push(S.rdfImport.violationsN(found));
+  if (!any) return tail.join(" · ") || "—";
   return [
     countCell(s.classes_created, s.classes_updated, s.classes_key_taken),
     countCell(s.relations_created, s.relations_updated),
-    countCell(s.attributes_created, undefined, sumCounts(s.attributes_skipped))
+    countCell(s.attributes_created, undefined, sumCounts(s.attributes_skipped)),
+    ...tail
   ].join(" · ");
 }
 
@@ -476,8 +483,13 @@ export const RdfImportPanel = defineComponent({
       () => emit("changed")
     );
 
+    /** 只带约束形状的文件也导得了：形状随记录进库，是这个库的约束文档 */
     const empty = computed(
-      () => plan.value && !plan.value.ontology && !plan.value.entities
+      () =>
+        plan.value &&
+        !plan.value.ontology &&
+        !plan.value.entities &&
+        !(plan.value.shapes && plan.value.shapes > 0)
     );
 
     return () => (
@@ -549,6 +561,12 @@ export const RdfImportPanel = defineComponent({
                 <>
                   {" · "}
                   {S.rdfImport.namedGraphsN(plan.value.named_graphs)}
+                </>
+              ) : null}
+              {plan.value.shapes ? (
+                <>
+                  {" · "}
+                  {S.rdfImport.shapesN(plan.value.shapes)}
                 </>
               ) : null}
             </p>
@@ -666,6 +684,22 @@ const DetailDialog = defineComponent({
             value: S.rdfImport.supersedesUnresolved(e.supersedes_unresolved ?? 0)
           });
         }
+      }
+      // 约束形状与导入收尾那遍校验：新检出几条、结案几条
+      if ((props.row.shapes ?? 0) > 0) {
+        out.push({ label: S.rdfImport.shapes, value: String(props.row.shapes) });
+      }
+      const c = s.shacl;
+      if (c?.ran && !c.error) {
+        out.push({
+          label: S.rdfImport.shaclRun,
+          value: [
+            S.rdfImport.violationsN(c.new),
+            c.resolved > 0 ? S.rdfImport.closedN(c.resolved) : ""
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        });
       }
       return out;
     });
