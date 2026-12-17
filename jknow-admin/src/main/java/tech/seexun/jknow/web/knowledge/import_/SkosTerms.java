@@ -3,6 +3,7 @@ package tech.seexun.jknow.web.knowledge.import_;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.OwlClass;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.OwlProperty;
 
@@ -139,9 +140,10 @@ public final class SkosTerms {
      *
      * @param usedTypes       实例身上写过的 SKOS 类型
      * @param usedPredicates  实例身上用过的 SKOS 谓词
+     * @return 补进去的术语的 IRI（类与属性）——它们带的公理是补出来的默认值，不是文件的声明
      */
-    static void supplement(List<OwlClass> classes, List<OwlProperty> properties,
-                           Set<String> usedTypes, Set<String> usedPredicates) {
+    static Set<String> supplement(List<OwlClass> classes, List<OwlProperty> properties,
+                                  Set<String> usedTypes, Set<String> usedPredicates) {
         Set<String> haveClasses = new HashSet<>();
         for (OwlClass c : classes) {
             haveClasses.add(c.iri());
@@ -170,32 +172,39 @@ public final class SkosTerms {
                     && TEXTS.stream().anyMatch(t -> t.iri().equals(p.iri()))) {
                 properties.set(i, new OwlProperty(p.iri(), p.key(), p.label(), p.description(), true,
                         p.functional(), p.inverseFunctional(), false, false, false, false,
-                        null, null, null, List.of(CONCEPT), p.ranges(), p.rangesUnion()));
+                        null, null, null, List.of(CONCEPT), p.ranges(), p.rangesUnion(),
+                        p.temporal(), p.unit(), p.datatype()));
                 concept = true;
             }
         }
         boolean scheme = usedTypes.contains(SCHEME) || relations.stream().anyMatch(
                 r -> r.domain().equals(SCHEME) || r.range().equals(SCHEME));
         // 类先于属性：属性的定义域要解析到类
+        Set<String> added = new TreeSet<>();
         if (concept && !haveClasses.contains(CONCEPT)) {
             classes.add(new OwlClass(CONCEPT, OwlProjector.keyFromIriOrLabel(CONCEPT, null),
                     "Concept", CONCEPT_DESCRIPTION, List.of(), List.of(SCHEME)));
+            added.add(CONCEPT);
         }
         if (scheme && !haveClasses.contains(SCHEME)) {
             classes.add(new OwlClass(SCHEME, OwlProjector.keyFromIriOrLabel(SCHEME, null),
                     "Concept scheme", SCHEME_DESCRIPTION, List.of(), List.of(CONCEPT)));
+            added.add(SCHEME);
         }
         for (Relation r : relations) {
             properties.add(new OwlProperty(r.iri(), OwlProjector.keyFromIriOrLabel(r.iri(), null),
                     r.label(), r.description(), false, false, false, r.transitive(),
                     r.symmetric(), false, false, r.inverseOf(), null, null,
-                    List.of(r.domain()), List.of(r.range()), false));
+                    List.of(r.domain()), List.of(r.range()), false, null, null, null));
+            added.add(r.iri());
         }
         for (Text t : texts) {
             properties.add(new OwlProperty(t.iri(), OwlProjector.keyFromIriOrLabel(t.iri(), null),
                     t.label(), t.description(), true, false, false, false, false, false, false,
-                    null, null, null, List.of(CONCEPT), List.of(), false));
+                    null, null, null, List.of(CONCEPT), List.of(), false, null, null, null));
+            added.add(t.iri());
         }
+        return added;
     }
 
     /** 一个类是不是 SKOS 的概念或概念方案（导出时给这两类的实体多写一条 prefLabel）。 */

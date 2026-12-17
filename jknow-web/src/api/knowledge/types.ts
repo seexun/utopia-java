@@ -71,6 +71,10 @@ export interface Kb {
   /** 内置本体按哪种语言播种、新描述写哪种语言。**跟语料走，不跟界面走**
       （界面语言在客户端，见 docs/decisions/0004） */
   ontology_lang: "en" | "zh";
+  /** 命名空间：导出、SPARQL、本体版本快照里给本库自己铸的 IRI 用的地址前缀；空 = URN */
+  base_iri: string;
+  /** 命名空间：前缀 → IRI。导出的 Turtle 头多写这些前缀；SPARQL 查询里没声明的自动补 */
+  prefixes: Record<string, string>;
   /** 调用者在本库的角色（仅详情接口返回）：前端据此门控破坏性入口 */
   my_role?: "viewer" | "editor" | "admin" | "owner" | null;
 }
@@ -1710,6 +1714,55 @@ export interface ShaclResult {
 export interface ShaclResults {
   total: number;
   items: ShaclResult[];
+}
+
+/** 一个本体版本：发布那一刻本体的 Turtle 在内容寻址的文件库里，这里只有元数据 */
+export interface OntologyVersion {
+  id: string;
+  seq: number;
+  /** 给人看的序号（v3） */
+  ref: string;
+  note: string;
+  sha256: string;
+  created_by?: string;
+  created_by_name?: string | null;
+  created_at: string;
+  counts: { classes: number; relations: number; attributes: number };
+}
+
+export type OntologyTermKind = "class" | "relation" | "attribute";
+
+/** 对比里的一项：身份按 IRI（本系统铸的按 key），字段变化逐条列出 */
+export interface OntologyTermDiff {
+  id: string;
+  iri: string;
+  key: string;
+  kind: OntologyTermKind;
+  label: string;
+  changes?: { field: string; from: string; to: string }[];
+}
+
+/** 两版对比：added = b 有 a 没有，removed = a 有 b 没有 */
+export interface OntologyCompare {
+  a: { ref: string; seq?: number; created_at?: string };
+  b: { ref: string; seq?: number; created_at?: string };
+  added: OntologyTermDiff[];
+  removed: OntologyTermDiff[];
+  changed: OntologyTermDiff[];
+  counts: { added: number; removed: number; changed: number };
+}
+
+/** 恢复预览：那一版走本体导入的计划（与导入对话框的预览同一个形状） */
+export interface OntologyRestorePreview extends VocabularyPlan {
+  version: OntologyVersion;
+}
+
+/** 恢复的结果：记成了一条导入记录 */
+export interface OntologyRestoreResult {
+  import_id: string;
+  version: OntologyVersion;
+  status: string;
+  summary: Record<string, unknown>;
 }
 
 export interface Source {

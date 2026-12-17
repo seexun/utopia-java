@@ -52,13 +52,18 @@ public final class OwlProjector {
      * 投影出来的一个属性（OwlProperty）。对象属性 → 关系，数据属性 → 属性。
      * {@code rangesUnion}：多条 range 是并集还是交集——{@code rdfs:range} 写多条是交集
      * （「必须同时是两者」），{@code schema:rangeIncludes} 写多条是并集（「哪个都行」）。
+     *
+     * <p>{@code temporal} / {@code unit} / {@code datatype} 是本系统导出时写回的三样
+     * （{@code utopia:temporal}、{@code utopia:unit}、{@code utopia:datatype}）：导回自己的
+     * 导出、恢复本体版本时照写；别的词表没有这三条，都是 null（落库走默认：state、无单位、
+     * 数据类型看 range）。
      */
     public record OwlProperty(String iri, String key, String label, String description,
                               boolean isDatatype, boolean functional, boolean inverseFunctional,
                               boolean transitive, boolean symmetric, boolean asymmetric,
                               boolean irreflexive, String inverseOf, String subPropertyOf,
                               String supersededBy, List<String> domains, List<String> ranges,
-                              boolean rangesUnion) {
+                              boolean rangesUnion, String temporal, String unit, String datatype) {
     }
 
     /**
@@ -66,11 +71,13 @@ public final class OwlProjector {
      * 但我们今天不消费的谓词 → 次数，给预览页「暂未投影」那一栏。只数词表资源（类 /
      * 属性 / 形状 / 本体声明）身上的：主语是实例的那些是实例数据，由实例那一半按原因报。
      * {@code shapes}：文件里带了多少个 SHACL 形状（带形状的文件就是这个库的形状文档，
-     * 导入收尾跑约束校验，见 ShaclService）。
+     * 导入收尾跑约束校验，见 ShaclService）。{@code supplemented}：按需补建的 SKOS 术语
+     * （{@link SkosTerms#supplement}）——它们带的公理是补出来的默认值，不是文件的声明。
      */
     public record OwlProjection(List<OwlClass> classes, List<OwlProperty> properties,
                                 Map<String, Integer> unprojected, int triples, int namedGraphs,
-                                Map<String, String> vocabDatatypes, int shapes) {
+                                Map<String, String> vocabDatatypes, int shapes,
+                                Set<String> supplemented) {
 
         public OwlProjection {
             // 预览/落库两端读它——不可变视图防中途被改
@@ -80,6 +87,7 @@ public final class OwlProjector {
                     new TreeMap<>(unprojected));
             vocabDatatypes = java.util.Collections.unmodifiableMap(
                     new TreeMap<>(vocabDatatypes));
+            supplemented = Set.copyOf(supplemented);
         }
     }
 
@@ -92,6 +100,12 @@ public final class OwlProjector {
     private static final String OWL = "http://www.w3.org/2002/07/owl#";
     private static final String XSD = "http://www.w3.org/2001/XMLSchema#";
     private static final String SH = "http://www.w3.org/ns/shacl#";
+    /** 本系统自己的词（utopia:temporal / unit / datatype、utopia:confidence 那些）。 */
+    private static final String UTOPIA = "urn:utopia:ns:";
+    /** 时间语义的三种（relation_types.temporal 的 CHECK）。 */
+    private static final Set<String> TEMPORALS = Set.of("state", "event", "eternal");
+    /** 数据类型的四种（relation_types.datatype 的 CHECK）。 */
+    private static final Set<String> DATATYPES = Set.of("text", "number", "date", "bool");
 
     /**
      * schema.org 自己那套 domain/range。不是标准词汇，所以写死在这里，但值得认：
@@ -407,6 +421,10 @@ public final class OwlProjector {
         Map<String, List<String>> ranges = new TreeMap<>();
         // rangeIncludes 用过的属性，它的 range 按并集读
         Set<String> unionRanged = new TreeSet<>();
+        // 本系统导出时写回的三样（见 OwlProperty）
+        Map<String, String> temporal = new TreeMap<>();
+        Map<String, String> unit = new TreeMap<>();
+        Map<String, String> datatype = new TreeMap<>();
         for (ParsedTriple t : triples) {
             String p = t.predicate();
             String subj = t.subject();
@@ -464,6 +482,23 @@ public final class OwlProjector {
                 if (t.objectIri() != null) {
                     ranges.computeIfAbsent(subj, k -> new ArrayList<>()).add(t.objectIri());
                     unionRanged.add(subj);
+                }
+            } else if (p.equals(UTOPIA + "temporal")) {
+                // 本系统导出写回的时间语义：值不在三种里的报出来，不猜
+                if (t.objectLit() != null) {
+                    if (TEMPORALS.contains(t.objectLit().value())) {
+                        temporal.putIfAbsent(subj, t.objectLit().value());
+                    } else {
+                        unprojected.merge(p + " (not state, event or eternal)", 1, Integer::sum);
+                    }
+                }
+            } else if (p.equals(UTOPIA + "unit")) {
+                if (t.objectLit() != null && !t.objectLit().value().isBlank()) {
+                    unit.putIfAbsent(subj, t.objectLit().value().strip());
+                }
+            } else if (p.equals(UTOPIA + "datatype")) {
+                if (t.objectLit() != null && DATATYPES.contains(t.objectLit().value())) {
+                    datatype.putIfAbsent(subj, t.objectLit().value());
                 }
             } else if (!known(p) && declared.contains(subj)) {
                 // 报告而不是丢弃：预览页要能说清「这个文件里还有什么我们没消费」
@@ -596,7 +631,10 @@ public final class OwlProjector {
                     supersededBy.get(iri),
                     new ArrayList<>(domains.getOrDefault(iri, List.of())),
                     new ArrayList<>(rs),
-                    unionRanged.contains(iri)));
+                    unionRanged.contains(iri),
+                    temporal.get(iri),
+                    unit.get(iri),
+                    datatype.get(iri)));
         }
 
         // order_by_home_namespace：把这份文件自己的词汇表排到前面（撞 key 时调用方
@@ -622,9 +660,9 @@ public final class OwlProjector {
             }
         }
         // SKOS 用到而没声明的术语补在最后：文件自己的词表排在前面，撞 key 时先到先得
-        SkosTerms.supplement(outClasses, outProps, skosTypes, skosPredicates);
+        Set<String> supplemented = SkosTerms.supplement(outClasses, outProps, skosTypes, skosPredicates);
         return new OwlProjection(outClasses, outProps, unprojected, tripleCount, namedGraphs.size(),
-                vocabDatatypes, shapes.size());
+                vocabDatatypes, shapes.size(), supplemented);
     }
 
     private static String orEmpty(String s) {
@@ -655,6 +693,10 @@ public final class OwlProjector {
                 || p.equals(OWL + "disjointWith")
                 || p.equals(OWL + "inverseOf")
                 || isSchema(p, "supersededBy")
+                // 本系统导出写回的三样（OwlProperty 的 temporal / unit / datatype）
+                || p.equals(UTOPIA + "temporal")
+                || p.equals(UTOPIA + "unit")
+                || p.equals(UTOPIA + "datatype")
                 // 形状那一遍读的五条（shape_signatures）
                 || (p.startsWith(SH) && Arrays.asList(
                         "targetClass", "property", "path", "class", "datatype")

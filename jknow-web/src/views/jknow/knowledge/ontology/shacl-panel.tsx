@@ -186,7 +186,7 @@ export const ShaclPanel = defineComponent({
               <el-select
                 model-value={format.value}
                 size="small"
-                class="w-32"
+                class="w-32!"
                 data-testid="shacl-format"
                 onChange={(v: string) => (format.value = v as RdfDocFormat)}
               >
@@ -255,7 +255,7 @@ export const ShaclPanel = defineComponent({
             <el-select
               model-value={severity.value ?? ""}
               size="small"
-              class="w-36"
+              class="w-36!"
               data-testid="shacl-severity"
               onChange={(v: string) => filter(status.value, v ? (v as ShaclSeverity) : null)}
             >

@@ -52,6 +52,7 @@ import {
   importVocabularyCell
 } from "./rdf-import-panel";
 import { importStatusTone } from "./import-tracking";
+import { namespaceChanged, prefixesPayload, rowsOf } from "./namespace-form";
 import { TableImportDialog } from "./table-import-dialog";
 
 type Section = "general" | "members" | "imports" | "activity" | "danger";
@@ -87,7 +88,7 @@ const requeue = useMutation({
 
 const section = ref<Section>("general");
 
-/* ---------- 四张卡，四个保存（九字段各归各卡） ---------- */
+/* ---------- 常规的五张卡，五个保存（各卡只送自己那几项） ---------- */
 const name = ref("");
 const desc = ref("");
 const visibility = ref<"open" | "restricted">("open");
@@ -99,6 +100,10 @@ const autoResolve = ref(false);
 const governance = ref(false);
 const inferMins = ref(60);
 const ontoLang = ref<"en" | "zh">("en");
+/* 命名空间：导出、SPARQL、本体版本快照里给自己铸的 IRI 用的地址，与 Turtle 头 / SPARQL 里的前缀。
+   前缀表按行编辑，保存时并成对象 */
+const baseIri = ref("");
+const prefixRows = ref<{ prefix: string; iri: string }[]>([]);
 const confirmDelete = ref(false);
 const error = ref<string | null>(null);
 
@@ -114,6 +119,8 @@ watch(
     governance.value = k.governance;
     inferMins.value = k.inference_interval_minutes;
     ontoLang.value = k.ontology_lang;
+    baseIri.value = k.base_iri ?? "";
+    prefixRows.value = rowsOf(k.prefixes);
   },
   { immediate: true }
 );
@@ -154,6 +161,10 @@ const automationDirty = computed(
 );
 const langDirty = computed(
   () => !!kb.data.value && ontoLang.value !== kb.data.value.ontology_lang
+);
+/** 地址或前缀表有一样与库里存的不一样，就是改过（比较形状见 namespace-form） */
+const namespaceDirty = computed(() =>
+  namespaceChanged(baseIri.value, prefixRows.value, kb.data.value ?? {})
 );
 const justSaved = ref("");
 async function save(card: string, fields: Record<string, unknown>) {
@@ -695,6 +706,81 @@ async function retryImport(im: RdfImportView) {
                       {{ LANG_NAMES[l] }}
                     </button>
                   </div>
+                </div>
+              </div>
+
+              <!-- 命名空间：导出、SPARQL、本体版本快照里给自己铸的 IRI 用的地址，与带出去的前缀 -->
+              <div
+                class="rounded-card border border-line bg-card"
+                data-testid="kb-namespace-card"
+              >
+                <div class="flex-bc gap-3 border-b border-line px-5 py-4">
+                  <div class="min-w-0 text-card-title font-semibold text-ink">
+                    {{ S.kbset.cardNamespace }}
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <span
+                      v-if="justSaved === 'namespace' && !namespaceDirty"
+                      class="text-sub text-ink-2"
+                      >{{ S.kbset.saved }}</span
+                    >
+                    <el-button
+                      type="primary"
+                      :disabled="!namespaceDirty || saving"
+                      data-testid="kb-namespace-save"
+                      @click="
+                        save('namespace', {
+                          base_iri: baseIri.trim(),
+                          prefixes: prefixesPayload(prefixRows)
+                        })
+                      "
+                    >
+                      {{ S.kbset.save }}
+                    </el-button>
+                  </div>
+                </div>
+                <div class="space-y-3 px-5 py-4">
+                  <div class="form-row max-w-xl">
+                    <label class="text-body font-bold text-ink">{{ S.kbset.nsBaseLabel }}</label>
+                    <el-input v-model="baseIri" class="w-full" data-testid="kb-base-iri" />
+                  </div>
+                  <div class="form-row max-w-xl">
+                    <label class="text-body font-bold text-ink">{{
+                      S.kbset.nsPrefixesLabel
+                    }}</label>
+                    <div class="w-full space-y-2" data-testid="kb-prefixes">
+                      <div
+                        v-for="(row, i) in prefixRows"
+                        :key="i"
+                        class="flex gap-2"
+                        data-testid="kb-prefix-row"
+                      >
+                        <!-- 宽度类带 !：el-input 根上的 width 走未分层的 --el-input-width，恒压过普通的宽度类 -->
+                        <el-input
+                          v-model="row.prefix"
+                          class="w-32! shrink-0"
+                          data-testid="kb-prefix-name"
+                        />
+                        <el-input v-model="row.iri" class="flex-1" data-testid="kb-prefix-iri" />
+                        <el-button
+                          link
+                          type="danger"
+                          data-testid="kb-prefix-remove"
+                          @click="prefixRows.splice(i, 1)"
+                        >
+                          {{ S.kbset.remove }}
+                        </el-button>
+                      </div>
+                    </div>
+                  </div>
+                  <el-button
+                    link
+                    type="primary"
+                    data-testid="kb-prefix-add"
+                    @click="prefixRows.push({ prefix: '', iri: '' })"
+                  >
+                    {{ S.kbset.nsAddPrefix }}
+                  </el-button>
                 </div>
               </div>
 

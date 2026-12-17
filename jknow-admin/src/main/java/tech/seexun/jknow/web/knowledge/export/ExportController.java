@@ -8,6 +8,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
@@ -59,11 +60,14 @@ public class ExportController {
     private final KbAccess kbAccess;
     private final AuditService audit;
     private final DataSource dataSource;
+    private final KbNames kbNames;
 
-    public ExportController(KbAccess kbAccess, AuditService audit, DataSource dataSource) {
+    public ExportController(KbAccess kbAccess, AuditService audit, DataSource dataSource,
+                            KbNames kbNames) {
         this.kbAccess = kbAccess;
         this.audit = audit;
         this.dataSource = dataSource;
+        this.kbNames = kbNames;
     }
 
     // ---- GET /api/v1/kbs/{id}/export?format=&base=（export_routes.rs:39-190） ----
@@ -80,7 +84,9 @@ public class ExportController {
         if (fmt == null) {
             throw AppException.validation("Unknown `format` (expected turtle or jsonld)");
         }
-        Names names = Names.of(id, base);
+        // 请求里的 ?base= 说了算；没说用库配置的命名空间；也没配就铸 URN
+        Names names = Names.of(id, base != null && !base.isBlank() ? base : kb.baseIri());
+        Map<String, String> prefixes = KbNames.prefixesOf(kb);
 
         // 导出是一次「整个库离开这台机器」的动作，台账要记下（0014 的同一条理由）。
         // 必须在快照事务之前写完并放掉连接：下面那条事务一占就是整个流的时长，
@@ -127,7 +133,7 @@ public class ExportController {
             // 连接由流负责收尾：正常走完回滚（只读）+ 关闭；中途出错只能截断
             //（头已发出，改不了状态码），错误进日志
             try (Connection c = conn) {
-                emitAll(c, id, names, fmt, out);
+                emitAll(c, id, names, prefixes, fmt, out);
                 c.rollback();
             } catch (Exception e) {
                 // 库里出的错在流中间只能变成 io 错误——响应头已经发出去了
@@ -143,9 +149,9 @@ public class ExportController {
     /** 流式 emit 顺序固定（export_routes.rs:80-167）：词汇表 → documents → entities → 身份声明
      *  → facts（整份文件同一个 now）→ derived → fact_conflicts → axiom_violations →
      *  （TriG 才有）来源图 / 导入图 → finish。 */
-    private void emitAll(Connection conn, UUID kbId, Names names, ExportFormat fmt, OutputStream out)
-            throws Exception {
-        RdfEmitter sink = RdfEmitter.start(fmt, out);
+    private void emitAll(Connection conn, UUID kbId, Names names, Map<String, String> prefixes,
+                         ExportFormat fmt, OutputStream out) throws Exception {
+        RdfEmitter sink = RdfEmitter.start(fmt, out, prefixes);
         List<ExportClass> classes = ExportStore.classes(conn, kbId);
         List<ExportRelation> relations = ExportStore.relations(conn, kbId);
         RdfEmitter.Vocabulary vocab = RdfEmitter.vocabulary(names, classes, relations);

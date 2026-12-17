@@ -25,7 +25,7 @@ import tech.seexun.jknow.web.knowledge.ingest.BlobStore;
 /**
  * 任务表只增不删的收口（M18）与文件内容回收（13）：随真删文档 / 删来源 / 删库级联清
  * 任务行（payload 只有文本引用，外键级联够不着）；保留期清扫 done 1 天 / failed 7 天
- * （queued 永不清，机制照 AlertRetentionSweep）；BlobGc 按三张引用表（documents 未 purge、
+ * （queued 永不清，机制照 AlertRetentionSweep）；BlobGc 按四张引用表（documents 未 purge、
  * document_versions、data_imports）判回收，只收「无引用且 mtime 早于 24h」的文件
  * ——墓碑文档的行仍算引用（还能恢复），刚落盘还没提交文档行的上传不动。
  */

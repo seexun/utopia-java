@@ -226,6 +226,9 @@ public class WorkspaceKbWriteController {
         String visibility = optText(body, "visibility");
         String dataConventions = optText(body, "data_conventions");
         Boolean governance = optBoolean(body, "governance");
+        // 命名空间（V0124）：base_iri 清空送空串；prefixes 送整个对象（空对象 = 清空）；null / 缺键 = 不改
+        String baseIri = optText(body, "base_iri");
+        JsonNode prefixes = body.get("prefixes");
         KbRow kb = store.updateKb(id,
                 name == null ? null : name.trim(),
                 optText(body, "description"),
@@ -236,7 +239,9 @@ public class WorkspaceKbWriteController {
                 optInt(body, "inference_interval_minutes"),
                 optBoolean(body, "auto_type_resolution"),
                 governance,
-                dataConventions == null ? null : dataConventions.trim());
+                dataConventions == null ? null : dataConventions.trim(),
+                baseIri,
+                prefixes == null || prefixes.isNull() ? null : prefixes);
         // 打开开关就自动开始处理：排一轮，同库已排着的不重复（kbs.rs:202-206）
         if (Boolean.TRUE.equals(governance)) {
             jobs.enqueueUnlessQueued("govern",
@@ -252,6 +257,8 @@ public class WorkspaceKbWriteController {
             detail.put("governance", governance);
         }
         detail.put("data_conventions", dataConventions != null);
+        detail.put("base_iri", baseIri != null);
+        detail.put("prefixes", prefixes != null);
         audit.record(client(request), id, user.id(), "kb.updated", "kb", id,
                 detail.toString());
         return kb;

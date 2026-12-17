@@ -339,13 +339,16 @@
   </select>
 
   <!-- 文件库（{data_dir}/files/{sha256}）当前的引用全集（13）：BlobGc 逐文件对这张表——
-       谁都不在表里的文件才可能被回收。与 selectExclusiveBlobs 同一套三表口径。 -->
+       谁都不在表里的文件才可能被回收。与 selectExclusiveBlobs 同一套三表口径；
+       ontology_versions.sha256（V0124 本体版本的 Turtle）也算引用。 -->
   <select id="selectReferencedBlobShas" resultType="java.lang.String">
     SELECT sha256 FROM documents WHERE purged_at IS NULL
     UNION
     SELECT sha256 FROM document_versions
     UNION
     SELECT sha256 FROM data_imports
+    UNION
+    SELECT sha256 FROM ontology_versions
   </select>
 
   <!-- ============ 状态推进（documents.rs:774-813/886-898/1605-1616/1814-1824） ============ -->

@@ -59,17 +59,17 @@ class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
      *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
-     *  + V0120 + V0121 + V0122 + V0123 */
-    private static final int MIGRATION_COUNT = 124;
+     *  + V0120 + V0121 + V0122 + V0123 + V0124 */
+    private static final int MIGRATION_COUNT = 125;
 
     /** V0105 后 2100-2299 区间 27 行（3 M + 8 C + 16 F，见下）+ V0121 的 2 行（C 2204 图谱查询
      *  + F 2191 权限位载体）= 29 */
     private static final int KNOWLEDGE_MENU_COUNT = 29;
 
     /** 31（V0000：20 sys/gen + 11 qrtz）+ 80（V0001-V0099 业务表）+ 1 视图 derivation_premises
-     *  - 1（V0101 DROP users）+ 1（V0122 entity_iri_aliases）+ 2（V0123 shacl_violations、kb_shacl_state）；
-     *  information_schema.tables 含普通视图 */
-    private static final int TABLE_COUNT = 114;
+     *  - 1（V0101 DROP users）+ 1（V0122 entity_iri_aliases）+ 2（V0123 shacl_violations、kb_shacl_state）
+     *  + 1（V0124 ontology_versions）；information_schema.tables 含普通视图 */
+    private static final int TABLE_COUNT = 115;
 
     /** V0000 种子 85 行 + V0100 新增 25 行 + V0103 净变动 -1（删 11：官网 1 + 旧目录/C 8 + 工作空间 F 2；
      *  增 10：新 M 3 + 新 C 7——2120 图谱为保留 UPDATE 不计新增）+ V0105 补回 2（工作空间
@@ -117,12 +117,12 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0123 共 124 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0124 共 125 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
-                "public schema 应有 114 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名"
-                        + " + 2 SHACL，不含 flyway_schema_history）");
+                "public schema 应有 115 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名"
+                        + " + 2 SHACL + 1 本体版本，不含 flyway_schema_history）");
         assertEquals("admin", queryInt2Str("select user_name from sys_user where user_id=1"));
         assertEquals(MENU_COUNT, queryInt("select count(*) from sys_menu"),
                 "sys_menu 应为 118 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
@@ -216,9 +216,40 @@ class MigrationTests {
                 "V0123：实体删了违规留着——只置 entity_id（复合键整行置空会把 kb_id 也置空）");
         assertEquals(1, queryInt(
                 "SELECT count(*) FROM pg_constraint WHERE contype='f' "
-                        + "AND conname = 'shacl_violations_shape_import_same_kb' "
-                        + "AND pg_get_constraintdef(oid) LIKE '%ON DELETE CASCADE%'"),
+                + "AND conname = 'shacl_violations_shape_import_same_kb' "
+                + "AND pg_get_constraintdef(oid) LIKE '%ON DELETE CASCADE%'"),
                 "V0123：形状文档的记录删了，它检出的违规跟着删");
+        // —— V0124 断言：本体版本与命名空间——版本表（库内序号唯一、「库归属不可过户」触发器）、
+        //    knowledge_bases 的命名空间两列（base_iri 缺省空串、prefixes 缺省空对象且必须是对象） ——
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM information_schema.tables "
+                        + "WHERE table_schema='public' AND table_name='ontology_versions'"),
+                "V0124：版本表 ontology_versions 应存在");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_constraint WHERE contype = 'u' "
+                + "AND conname = 'ontology_versions_kb_seq' AND array_length(conkey, 1) = 2"),
+                "V0124：(kb_id, seq) 唯一——一个库的序号不重复");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_constraint WHERE contype='f' "
+                + "AND conname = 'ontology_versions_kb_id_fkey' "
+                + "AND pg_get_constraintdef(oid) LIKE '%ON DELETE CASCADE%'"),
+                "V0124：库删了它的版本跟着删");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+                        + "JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public' "
+                        + "WHERE c.relname = 'ontology_versions' AND NOT t.tgisinternal "
+                        + "AND t.tgname = 'ontology_versions_keep_their_kb'"),
+                "V0124：版本表上有「库归属不可过户」触发器");
+        assertEquals(2, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                        + "AND table_name='knowledge_bases' AND column_name IN ('base_iri', 'prefixes') "
+                        + "AND is_nullable = 'NO'"),
+                "V0124：knowledge_bases 应有 base_iri 与 prefixes 两列，都不许空");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                        + "AND table_name='knowledge_bases' AND column_name='prefixes' "
+                        + "AND data_type='jsonb' AND column_default LIKE '%jsonb%'"),
+                "V0124：prefixes 是 jsonb，缺省空对象");
         // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 9 C（2120 保留+新 7+V0121 的 2204）+ 17 F = 29 ——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299"),

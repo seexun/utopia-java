@@ -30,6 +30,9 @@
       <arg column="data_questions" javaType="com.fasterxml.jackson.databind.JsonNode"
            typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
       <arg column="data_conventions" javaType="java.lang.String"/>
+      <arg column="base_iri" javaType="java.lang.String"/>
+      <arg column="prefixes" javaType="com.fasterxml.jackson.databind.JsonNode"
+           typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
     </constructor>
   </resultMap>
 

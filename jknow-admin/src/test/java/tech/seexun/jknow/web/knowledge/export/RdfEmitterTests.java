@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -128,7 +129,7 @@ class RdfEmitterTests {
         RdfEmitter.Vocabulary vocab = RdfEmitter.vocabulary(names, classes, relations);
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         try {
-            RdfEmitter sink = RdfEmitter.start(format, buf);
+            RdfEmitter sink = RdfEmitter.start(format, buf, Map.of());
             for (ExportClass c : classes) {
                 sink.emitClass(vocab, c);
             }

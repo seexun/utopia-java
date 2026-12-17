@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -397,22 +398,29 @@ class OwlImportDbTests extends StoreTestBase {
                         c.key() + " 是本库手建的类，导回来该认出它");
                 assertEquals("urn:utopia:kb:" + kb + ":class:" + c.key(), c.iri());
             }
-            // 属性：同 key 已在库里——不重复建
+            // 关系与属性：同 key 已在本库里手建（没有 IRI），导回来凭本系统铸的 IRI 认出它——
+            // 认领，不是「key 被占」；恢复本体版本时界面上建的关系才动得了（原系统报 key 被占）
             for (PlannedItem p : planned.plan().relations()) {
-                assertEquals(Disposition.KEY_TAKEN, p.disposition(), p.key());
+                assertEquals(Disposition.UPDATE, p.disposition(), p.key() + " 是本库手建的关系，导回来该认出它");
+                assertEquals("urn:utopia:kb:" + kb + ":relation:" + p.key(), p.iri());
             }
             for (PlannedItem p : planned.plan().attributes()) {
-                assertEquals(Disposition.KEY_TAKEN, p.disposition(), p.key());
+                assertEquals(Disposition.UPDATE, p.disposition(), p.key() + " 是本库手建的属性，导回来该认出它");
+                assertEquals("urn:utopia:kb:" + kb + ":relation:" + p.key(), p.iri());
             }
 
-            // 落库：类的数目不变，每个类记下导出时铸的那个 IRI
+            // 落库：类的数目不变，每个类记下导出时铸的那个 IRI；关系与属性同理
             rdfImports.importNow(kb, actor, "kb.ttl", exported);
             var after = ontology.entityTypesWithIri(kb);
             assertEquals(2, after.size(), "一个重复的类都不多");
             for (var t : after) {
                 assertEquals("urn:utopia:kb:" + kb + ":class:" + t.key(), t.iri(), t.key());
             }
-            assertEquals(2, ontology.relationTypesWithIri(kb).size(), "属性也没有重复");
+            var relationsAfter = ontology.relationTypesWithIri(kb);
+            assertEquals(2, relationsAfter.size(), "属性也没有重复");
+            for (var t : relationsAfter) {
+                assertEquals("urn:utopia:kb:" + kb + ":relation:" + t.key(), t.iri(), t.key());
+            }
 
             // 再导回一次：这一回按 IRI 认出
             Planned again = importer.plan(kb, "kb.ttl", exported);
@@ -430,7 +438,7 @@ class OwlImportDbTests extends StoreTestBase {
             List<ExportClass> classes = ExportStore.classes(conn, kb);
             List<ExportRelation> relations = ExportStore.relations(conn, kb);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
-            RdfEmitter sink = RdfEmitter.start(ExportFormat.TURTLE, out);
+            RdfEmitter sink = RdfEmitter.start(ExportFormat.TURTLE, out, Map.of());
             RdfEmitter.Vocabulary vocab =
                     RdfEmitter.vocabulary(Names.of(kb, null), classes, relations);
             for (ExportClass c : classes) {

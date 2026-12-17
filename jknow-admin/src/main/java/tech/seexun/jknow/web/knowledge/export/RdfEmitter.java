@@ -104,14 +104,21 @@ public final class RdfEmitter {
         this.sink = sink;
     }
 
-    /** 开写：声明前缀表（常量，不会解析失败）。TriG 与 Turtle 是同一种落笔，多出命名图。 */
-    public static RdfEmitter start(ExportFormat format, OutputStream out) throws IOException {
+    /**
+     * 开写：声明前缀表——常量那几条，加上库自己配的命名空间前缀（{@code prefixes}，键 → IRI）。
+     * TriG 与 Turtle 是同一种落笔，多出命名图。
+     */
+    public static RdfEmitter start(ExportFormat format, OutputStream out,
+                                   Map<String, String> prefixes) throws IOException {
         StreamRDF stream = format == ExportFormat.JSONLD
                 ? new JsonLdGroupedWriter(out)
                 : StreamRDFWriter.getWriterStream(out, format == ExportFormat.TRIG ? Lang.TRIG : Lang.TURTLE);
         stream.start();
         for (String[] p : PREFIXES) {
             stream.prefix(p[0], p[1]);
+        }
+        for (Map.Entry<String, String> e : prefixes.entrySet()) {
+            stream.prefix(e.getKey(), e.getValue());
         }
         return new RdfEmitter(stream);
     }
@@ -265,6 +272,11 @@ public final class RdfEmitter {
         if (!rel.description().isEmpty()) {
             l(iri, RDFS_COMMENT, RdfLiterals.text(rel.description()));
         }
+        // 属性的数据类型（text / number / date / bool 是本系统的四种，没有标准词对应）：不写的话
+        // 导回来按「没写 range」建成文本，日期与数字属性全成了字串
+        if ("attribute".equals(rel.kind()) && rel.datatype() != null && !rel.datatype().isEmpty()) {
+            l(iri, utopia("datatype"), RdfLiterals.text(rel.datatype()));
+        }
         // 公理照抄，一条不落：一致性检查就是按它们跑的，读的人要能自己复算
         if (rel.functional()) {
             r(iri, RDF_TYPE, owl("FunctionalProperty"));
@@ -316,6 +328,16 @@ public final class RdfEmitter {
         }
         if (rel.unit() != null) {
             l(iri, utopia("unit"), RdfLiterals.text(rel.unit()));
+        }
+    }
+
+    /**
+     * 本体版本快照用：状态型（state）关系的时间语义也写出来。导出里 state 是默认、不写；快照是拿来
+     * 恢复的，导入那头「没写」是不改——不写回去，恢复之后 event 还是 event。
+     */
+    public void emitStateTemporal(Vocabulary vocab, ExportRelation rel) {
+        if ("relation".equals(rel.kind()) && "state".equals(rel.temporal())) {
+            l(vocab.relation(rel.id()), utopia("temporal"), RdfLiterals.text(rel.temporal()));
         }
     }
 

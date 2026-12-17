@@ -291,8 +291,8 @@ public interface OntologyMapper {
     // 第二遍连边/记账）与本体代理的提案写面（ontology.rs:1778-1931 + agent_reviews.rs）。
     // ====================================================================
 
-    /** 现有类/关系的 (id, key, iri)——iri 可空（本地起的名字没有 IRI）。 */
-    record IdKeyIri(UUID id, String key, String iri) {
+    /** 现有类/关系的 (id, key, iri, builtin)——iri 可空（本地起的名字没有 IRI）。 */
+    record IdKeyIri(UUID id, String key, String iri, boolean builtin) {
     }
 
     /** owl_import.rs:188-199 现有本体索引（entity_types，plan 只取这三列）。 */
@@ -330,6 +330,26 @@ public interface OntologyMapper {
     UUID updateRelationFromImport(@Param("kbId") UUID kbId, @Param("iri") String iri,
                                   @Param("label") String label,
                                   @Param("description") String description);
+
+    /** 导入写了时间语义 / 单位的照写；传 null 的那一项不动（导出一直写着这两样，导入从前不认）。 */
+    int setTemporalUnit(@Param("kbId") UUID kbId, @Param("id") UUID id,
+                        @Param("temporal") String temporal, @Param("unit") String unit);
+
+    /** 重导入时已认下的关系 / 属性的公理位照文件重写。 */
+    int setAxioms(@Param("kbId") UUID kbId, @Param("id") UUID id,
+                  @Param("functional") boolean functional,
+                  @Param("inverseFunctional") boolean inverseFunctional,
+                  @Param("transitive") boolean transitive,
+                  @Param("symmetric") boolean symmetric,
+                  @Param("asymmetric") boolean asymmetric,
+                  @Param("irreflexive") boolean irreflexive);
+
+    /** 属性的数据类型照文件。 */
+    int setDatatype(@Param("kbId") UUID kbId, @Param("id") UUID id, @Param("datatype") String datatype);
+
+    /** 认领同名的本地关系 / 属性（没有 IRI 的）；builtin 的不认领。 */
+    UUID adoptIriOntoRelationKey(@Param("kbId") UUID kbId, @Param("key") String key,
+                                 @Param("iri") String iri);
 
     /** owl_import 逐条 Update 的 domain/range 整体重写：先清两张关联表（domain 侧）。 */
     int deleteDomainsOf(@Param("id") UUID id);

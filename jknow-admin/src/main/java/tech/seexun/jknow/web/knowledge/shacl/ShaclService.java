@@ -50,6 +50,7 @@ import tech.seexun.jknow.store.ExportStore;
 import tech.seexun.jknow.store.ExportStore.ExportClass;
 import tech.seexun.jknow.store.GraphSnapshotStore;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
+import tech.seexun.jknow.web.knowledge.export.KbNames;
 import tech.seexun.jknow.web.knowledge.export.Names;
 import tech.seexun.jknow.web.knowledge.export.RdfEmitter;
 import tech.seexun.jknow.web.knowledge.import_.ImportPlanner;
@@ -129,16 +130,18 @@ public class ShaclService {
     private final BlobStore blob;
     private final TransactionTemplate tx;
     private final AppEventBus events;
+    private final KbNames kbNames;
     /** 一个库同时只跑一轮：两轮交错的「这轮没再检出」会把另一轮刚检出的结案。 */
     private final ConcurrentMap<UUID, Object> running = new ConcurrentHashMap<>();
 
     public ShaclService(JdbcTemplate jdbc, DataSource dataSource, BlobStore blob,
-                        PlatformTransactionManager txManager, AppEventBus events) {
+                        PlatformTransactionManager txManager, AppEventBus events, KbNames kbNames) {
         this.jdbc = jdbc;
         this.dataSource = dataSource;
         this.blob = blob;
         this.tx = new TransactionTemplate(txManager);
         this.events = events;
+        this.kbNames = kbNames;
     }
 
     // =====================================================================
@@ -258,7 +261,8 @@ public class ShaclService {
                 public void finish() {
                 }
             });
-            GraphSnapshotLoader.Head head = GraphSnapshotLoader.emitHead(conn, kbId, sink);
+            Names names = kbNames.of(kbId).names().entityIris(ExportStore.entityIris(conn, kbId));
+            GraphSnapshotLoader.Head head = GraphSnapshotLoader.emitHead(conn, kbId, names, sink);
             GraphSnapshotLoader.emitFacts(conn, kbId, sink, head, null);
             conn.rollback();
             return data;
@@ -514,7 +518,7 @@ public class ShaclService {
             imported.close();
         }
         try (Connection conn = dataSource.getConnection()) {
-            Names names = Names.of(kbId, null).entityIris(ExportStore.entityIris(conn, kbId));
+            Names names = kbNames.of(kbId).names().entityIris(ExportStore.entityIris(conn, kbId));
             m.add(OntologyShapes.build(names, ExportStore.classes(conn, kbId),
                     ExportStore.relations(conn, kbId)));
         }
@@ -566,7 +570,7 @@ public class ShaclService {
         }, kbId);
         // 原生公理违规：焦点是左边那条事实的主语，路径是它的谓词，来源形状是那条关系的属性形状
         try (Connection conn = dataSource.getConnection()) {
-            Names names = Names.of(kbId, null).entityIris(ExportStore.entityIris(conn, kbId));
+            Names names = kbNames.of(kbId).names().entityIris(ExportStore.entityIris(conn, kbId));
             List<ExportClass> classes = ExportStore.classes(conn, kbId);
             RdfEmitter.Vocabulary vocab = RdfEmitter.vocabulary(names, classes,
                     ExportStore.relations(conn, kbId));

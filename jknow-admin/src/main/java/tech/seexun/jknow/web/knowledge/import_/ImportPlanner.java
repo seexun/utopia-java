@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.web.knowledge.auth.AuditService;
+import tech.seexun.jknow.web.knowledge.export.Names;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.OwlClass;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.OwlProjection;
 import tech.seexun.jknow.web.knowledge.import_.OwlProjector.OwlProperty;
@@ -70,7 +71,9 @@ public class ImportPlanner {
         KEY_TAKEN("key_taken"),
         /**
          * key 被另一个 IRI 占着，但对齐表说那两个是<b>同一个东西</b> → 跳过且不算冲突
-         * （不需要人裁：少建一个重复的类正是想要的结果）。
+         * （不需要人裁：少建一个重复的类正是想要的结果）。关系 / 属性上只有一种情形：
+         * 文件声明的是本系统的内建属性（known_as），IRI 正是本系统给它铸的——说的就是库里
+         * 那一条，内建的不动。
          */
         ALIGNED("aligned"),
         /**
@@ -189,6 +192,10 @@ public class ImportPlanner {
                     out.merge("superseded", 1L, Long::sum);
                     continue;
                 }
+                if (a.disposition() == Disposition.ALIGNED) {
+                    // 内建的那一条：不建不更新，也不算「建不出来」
+                    continue;
+                }
                 if (a.attr() == null) {
                     continue;
                 }
@@ -210,8 +217,12 @@ public class ImportPlanner {
             return out;
         }
 
-        /** serde 字段序逐字（format/triples/…/functional_relations）。 */
-        ObjectNode toJson(ObjectMapper m) {
+        /**
+         * serde 字段序逐字（format/triples/…/functional_relations）。词表计划对外的形状：
+         * 本体导入的预览嵌在 {@code ontology} 下，本体版本的恢复预览（{@code OntologyVersionsService}）
+         * 顶层就是它。
+         */
+        public ObjectNode toJson(ObjectMapper m) {
             ObjectNode n = m.createObjectNode();
             n.put("format", format);
             n.put("triples", triples);
@@ -341,7 +352,19 @@ public class ImportPlanner {
             } else if (claimedProp.containsKey(p.key())) {
                 disposition = Disposition.KEY_TAKEN;
                 conflictWith = claimedProp.get(p.key());
+            } else if (rByKey.containsKey(p.key()) && rByKey.get(p.key()).builtin()
+                    && Names.ownTerm(p.iri()) != null) {
+                // **内建属性（known_as）。** 文件里的 IRI 正是本系统给这个 key 铸的（导出文件、
+                // 本体版本快照都带着它）——说的就是库里这一条。内建的不动：不认领、不改名字描述，
+                // 也不报「key 被占」
+                disposition = Disposition.ALIGNED;
             } else if (rByIri.containsKey(p.iri())) {
+                disposition = Disposition.UPDATE;
+            } else if (rByKey.containsKey(p.key()) && rByKey.get(p.key()).iri() == null
+                    && Names.ownTerm(p.iri()) != null) {
+                // **认领同名的本地关系 / 属性。** 库里这个 key 是本地起的名字（手工建的，没有 IRI），
+                // 文件里的 IRI 正是本系统给这个 key 铸的形状（导出文件、本体版本快照）——就是这个
+                // 关系。不认领的话恢复一个版本，界面上建的关系全报「key 被占」
                 disposition = Disposition.UPDATE;
             } else if (rByKey.containsKey(p.key())) {
                 disposition = Disposition.KEY_TAKEN;
@@ -410,6 +433,10 @@ public class ImportPlanner {
             String first = p.domains().get(0);
             return inFile.contains(first) ? AttrNote.domainSkipped(first)
                     : AttrNote.unknownDomain(first);
+        }
+        // 导出写回了本系统的数据类型（utopia:datatype）：以它为准，不看 range
+        if (p.datatype() != null) {
+            return AttrNote.datatype(p.datatype());
         }
         RangeMapping m = OwlProjector.mapRangeOf(p, vocab);
         if (m instanceof RangeMapping.Datatype dt) {
@@ -592,9 +619,12 @@ public class ImportPlanner {
         record PendingLink(String key, List<UUID> domains, List<UUID> ranges) {
         }
         List<PendingLink> pendingLinks = new ArrayList<>();
+        // 文件写了时间语义 / 单位的新建关系：key → 投影（批量插完拿到 id 才写得上去）
+        Map<String, OwlProperty> temporalUnits = new LinkedHashMap<>();
         for (PlannedItem item : plan.relations()) {
             if (item.disposition() == Disposition.KEY_TAKEN
-                    || item.disposition() == Disposition.SUPERSEDED) {
+                    || item.disposition() == Disposition.SUPERSEDED
+                    || item.disposition() == Disposition.ALIGNED) {
                 continue;
             }
             OwlProperty p = byPropIri.get(item.iri());
@@ -607,8 +637,16 @@ public class ImportPlanner {
             List<UUID> domains = resolve(p.domains(), idOf, existingByIri);
             List<UUID> ranges = resolve(p.ranges(), idOf, existingByIri);
             if (item.disposition() == Disposition.UPDATE) {
-                if (ontology.updateRelationFromImport(kbId, p.iri(), p.label(), p.description(),
-                        domains, ranges)) {
+                UUID id = ontology.updateRelationFromImport(kbId, p.key(), p.iri(), p.label(),
+                        p.description(), domains, ranges, p.temporal(), p.unit());
+                if (id != null) {
+                    // 公理位照文件重写：与 domain/range 同一个道理——上游声明的结构，不是人调过的措辞。
+                    // 按需补建的 SKOS 术语（SkosTerms）不算文件声明：它们带的公理是补出来的默认值，
+                    // 库里装过的词表自己怎么声明以它为准
+                    if (!proj.supplemented().contains(p.iri())) {
+                        ontology.setAxioms(kbId, id, p.functional(), p.inverseFunctional(),
+                                p.transitive(), p.symmetric(), p.asymmetric(), p.irreflexive(), null);
+                    }
                     updatedRels++;
                 }
                 continue;
@@ -617,9 +655,19 @@ public class ImportPlanner {
                     "relation", null, p.functional(), p.inverseFunctional(), p.transitive(),
                     p.symmetric(), p.asymmetric(), p.irreflexive()));
             pendingLinks.add(new PendingLink(p.key(), domains, ranges));
+            if (p.temporal() != null || p.unit() != null) {
+                temporalUnits.put(p.key(), p);
+            }
         }
         Map<String, UUID> relIds = ontology.createRelationTypesBulk(kbId, newRels);
         createdRels += relIds.size();
+        // 文件写了时间语义 / 单位的（本系统导出写回的），建完照写：批量插入那一条固定写 state
+        for (Map.Entry<String, OwlProperty> e : temporalUnits.entrySet()) {
+            UUID id = relIds.get(e.getKey());
+            if (id != null) {
+                ontology.setTemporalUnit(kbId, id, e.getValue().temporal(), e.getValue().unit());
+            }
+        }
 
         // 逆与父属性指的是**另一个关系类型**，id 要等全部插完才有——所以是第二遍。
         // 新建的与已存在的都收：一份本体重导时，这两条声明可能是这次才加上的
@@ -659,9 +707,11 @@ public class ImportPlanner {
         int createdAttrs = 0;
         List<BulkRelation> newAttrs = new ArrayList<>();
         List<PendingLink> pendingAttrDomains = new ArrayList<>();
+        int updatedAttrs = 0;
         for (PlannedItem item : plan.attributes()) {
             if (item.disposition() == Disposition.KEY_TAKEN
-                    || item.disposition() == Disposition.SUPERSEDED) {
+                    || item.disposition() == Disposition.SUPERSEDED
+                    || item.disposition() == Disposition.ALIGNED) {
                 continue;
             }
             if (item.attr() == null) {
@@ -685,6 +735,17 @@ public class ImportPlanner {
                 }
             }
             if (domainIds.isEmpty()) {
+                continue;
+            }
+            if (item.disposition() == Disposition.UPDATE) {
+                // 已按 IRI 认下的属性：与关系同一个规矩——名字、描述、定义域整体重写，数据类型照文件。
+                // 从前只试着新建，撞了 key 什么都不做，预览说的「更新」落了空
+                UUID id = ontology.updateRelationFromImport(kbId, p.key(), p.iri(), p.label(),
+                        p.description(), domainIds, List.of(), null, p.unit());
+                if (id != null) {
+                    ontology.setAxioms(kbId, id, false, false, false, false, false, false, dt);
+                    updatedAttrs++;
+                }
                 continue;
             }
             // 属性不参与时态闭合，也不参与一致性检查：那几类判定都是关于实体之间的边，
@@ -724,6 +785,7 @@ public class ImportPlanner {
         summary.put("relations_updated", updatedRels);
         summary.put("attributes_seen", plan.attributes().size());
         summary.put("attributes_created", createdAttrs);
+        summary.put("attributes_updated", updatedAttrs);
         ObjectNode skips = summary.putObject("attributes_skipped");
         plan.attrSkips().forEach(skips::put);
         summary.put("classes_without_description", plan.classesWithoutDescription());

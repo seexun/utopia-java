@@ -10,14 +10,18 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.apache.jena.graph.Graph;
 import org.apache.jena.graph.Node;
@@ -54,9 +58,11 @@ import org.apache.jena.util.iterator.ExtendedIterator;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import tech.seexun.jknow.common.AppException;
+import tech.seexun.jknow.store.ExportStore;
 import tech.seexun.jknow.store.GraphSnapshotStore;
 import tech.seexun.jknow.store.GraphSnapshotStore.Edge;
 import tech.seexun.jknow.store.GraphSnapshotStore.GraphRef;
+import tech.seexun.jknow.web.knowledge.export.KbNames;
 import tech.seexun.jknow.web.knowledge.export.Names;
 import tech.seexun.jknow.web.knowledge.export.RdfEmitter;
 
@@ -77,6 +83,9 @@ import tech.seexun.jknow.web.knowledge.export.RdfEmitter;
  *       按出处分（证据出自哪个来源、哪次导入写的；一条事实进几张图就存几份），每张图里给自己一条
  *       rdfs:label。与 TriG 导出里的 GRAPH 块同一份内容。</li>
  * </ul>
+ *
+ * <p><b>命名空间</b>（库设置里配的，{@link KbNames}）：IRI 按库的 base 铸（没配铸 URN）；查询里用到
+ * 而没声明 PREFIX 的库前缀，自动补一行——查询照着导出文件的写法抄过来就能跑。
  *
  * <p><b>护栏</b>：只收 SELECT / ASK / CONSTRUCT / DESCRIBE；禁 SERVICE（连子查询里的也算，防外联）
  * 与 FROM / FROM NAMED；超时 {@value #TIMEOUT_MS} 毫秒；读取预算 {@value #MAX_SCANS} 条匹配（防
@@ -200,10 +209,12 @@ public class SparqlService {
 
     private final DataSource dataSource;
     private final ObjectMapper mapper;
+    private final KbNames kbNames;
 
-    public SparqlService(DataSource dataSource, ObjectMapper mapper) {
+    public SparqlService(DataSource dataSource, ObjectMapper mapper, KbNames kbNames) {
         this.dataSource = dataSource;
         this.mapper = mapper;
+        this.kbNames = kbNames;
     }
 
     public Answer query(UUID kbId, String text, List<MediaType> accept) {
@@ -217,10 +228,11 @@ public class SparqlService {
         }
         long started = System.nanoTime();
         try {
-            Query query = parse(text);
+            KbNames.Ns ns = kbNames.of(kbId);
+            Query query = parse(prepare(text, ns.prefixes()));
             Kind kind = kindOf(query);
             Format format = negotiate(kind, accept);
-            Dataset snapshot = snapshot(kbId);
+            Dataset snapshot = snapshot(kbId, ns.names());
             Answer answer = execute(query, kind, format, snapshot, timeoutMs);
             return new Answer(kind, format, answer.body(), answer.truncated(), answer.count(),
                     (System.nanoTime() - started) / 1_000_000);
@@ -238,7 +250,7 @@ public class SparqlService {
      * 断言事实的来源图 / 导入图。「现在成立」要等装进快照才知道，这里只保证图里有东西可放。
      */
     public List<GraphInfo> graphs(UUID kbId) {
-        Names names = Names.of(kbId, null);
+        Names names = kbNames.of(kbId).names();
         List<GraphInfo> out = new ArrayList<>();
         try (Connection conn = dataSource.getConnection()) {
             try (java.sql.PreparedStatement ps = conn.prepareStatement(
@@ -266,6 +278,30 @@ public class SparqlService {
     // =====================================================================
     // 解析与语法层的闸
     // =====================================================================
+
+    private static final Pattern DECLARED = Pattern.compile("(?i)\\bPREFIX\\s+([^\\s:]+)\\s*:");
+
+    /**
+     * 库的命名空间前缀里，查询没有自己声明 PREFIX 的，补一行在查询前面（库不能占用保留名，
+     * 所以不会盖掉系统与标准词表的）。查询声明过的以查询为准。
+     */
+    static String prepare(String text, Map<String, String> prefixes) {
+        if (prefixes.isEmpty()) {
+            return text;
+        }
+        Set<String> declared = new HashSet<>();
+        Matcher m = DECLARED.matcher(text);
+        while (m.find()) {
+            declared.add(m.group(1));
+        }
+        StringBuilder out = new StringBuilder();
+        for (Map.Entry<String, String> e : prefixes.entrySet()) {
+            if (!declared.contains(e.getKey())) {
+                out.append("PREFIX ").append(e.getKey()).append(": <").append(e.getValue()).append(">\n");
+            }
+        }
+        return out.append(text).toString();
+    }
 
     /** 解析 + 三道语法层的闸：FROM 子句与 GRAPH 模板、SERVICE（连子查询里的也算）。查询种类不用另设闸：
      *  Jena 的查询解析器只认 SELECT / ASK / CONSTRUCT / DESCRIBE，更新语句在语法层就被拒。 */
@@ -402,7 +438,7 @@ public class SparqlService {
     // =====================================================================
 
     /** 一条只读 REPEATABLE READ 连接上装完整个图；装完就还连接，查询在内存里跑。 */
-    private Dataset snapshot(UUID kbId) {
+    private Dataset snapshot(UUID kbId, Names names) {
         try (Connection conn = dataSource.getConnection()) {
             conn.setAutoCommit(false);
             try (Statement st = conn.createStatement()) {
@@ -411,7 +447,7 @@ public class SparqlService {
             if (GraphSnapshotStore.estimate(conn, kbId) > maxSnapshot) {
                 throw new Refused(Refusal.TOO_LARGE, null);
             }
-            Dataset snapshot = load(conn, kbId);
+            Dataset snapshot = load(conn, kbId, names);
             conn.rollback();
             return snapshot;
         } catch (SQLException e) {
@@ -425,12 +461,13 @@ public class SparqlService {
      * 命名图：来源图 / 导入图（现行断言事实按出处分，一条事实进几张图就存几份，与 TriG 导出
      * 同一份）与派生图。
      */
-    private Dataset load(Connection conn, UUID kbId) throws SQLException {
+    private Dataset load(Connection conn, UUID kbId, Names names) throws SQLException {
         // 数读量的内存数据集：装的时候不记，装完 seal() 之后每读出一条都过预算
         CountingDataset counted = new CountingDataset(new ScanBudget(maxScans));
         Dataset snapshot = DatasetImpl.wrap(counted);
         RdfEmitter plain = RdfEmitter.into(new IntoGraph(snapshot.getDefaultModel().getGraph()));
-        GraphSnapshotLoader.Head head = GraphSnapshotLoader.emitHead(conn, kbId, plain);
+        GraphSnapshotLoader.Head head = GraphSnapshotLoader.emitHead(conn, kbId,
+                names.entityIris(ExportStore.entityIris(conn, kbId)), plain);
 
         // 来源图 / 导入图。手工写入的、上传文档抽出来的事实没有这两样出处，只在默认图里
         Map<String, NamedPart> parts = new LinkedHashMap<>();

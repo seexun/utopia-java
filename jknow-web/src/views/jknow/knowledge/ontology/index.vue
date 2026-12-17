@@ -39,6 +39,7 @@ import {
 } from "./class-panel";
 import { RulesPanel } from "./rules-panel";
 import { ShaclPanel } from "./shacl-panel";
+import { VersionsPanel } from "./versions-panel";
 import {
   UniquenessPanel,
   OntologyRegressionsPanel,
@@ -75,6 +76,7 @@ type Sel =
   | { kind: "uniqueness" }
   | { kind: "rules"; focusId?: string }
   | { kind: "shacl" }
+  | { kind: "versions" }
   | { kind: "refine" }
   | { kind: "schema" }
   | null;
@@ -124,13 +126,14 @@ function switchView(v: "table" | "diagram") {
   }
   if (!onPanel(sel.value)) sel.value = { kind: "schema" };
 }
-/** Rules / Refine / Overlaps / Unmatched / 约束校验 那几页把主区整个接管了 */
+/** Rules / Refine / Overlaps / Unmatched / 约束校验 / 本体版本 那几页把主区整个接管了 */
 const inWorkflow = computed(
   () =>
     sel.value?.kind === "refine" ||
     sel.value?.kind === "uniqueness" ||
     sel.value?.kind === "rules" ||
     sel.value?.kind === "shacl" ||
+    sel.value?.kind === "versions" ||
     sel.value?.kind === "misses" ||
     sel.value?.kind === "regressions"
 );
@@ -485,6 +488,12 @@ function afterOntologyChange(created?: {
           </template>
           {{ S.ontology.shaclShort }}
         </RailItem>
+        <RailItem :active="sel?.kind === 'versions'" @click="sel = { kind: 'versions' }">
+          <template #icon>
+            <Icon icon="lucide:history" width="14" height="14" />
+          </template>
+          {{ S.ontology.versionsShort }}
+        </RailItem>
         <RailItem :active="sel?.kind === 'refine'" @click="sel = { kind: 'refine' }">
           <template #icon>
             <Icon icon="lucide:wand-2" width="14" height="14" />
@@ -544,6 +553,11 @@ function afterOntologyChange(created?: {
           />
           <ShaclPanel
             v-else-if="sel?.kind === 'shacl'"
+            :kb-id="kbId"
+            :can-edit="canEdit"
+          />
+          <VersionsPanel
+            v-else-if="sel?.kind === 'versions'"
             :kb-id="kbId"
             :can-edit="canEdit"
           />

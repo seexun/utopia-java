@@ -1,5 +1,6 @@
 package tech.seexun.jknow.store;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -90,7 +91,7 @@ public class WorkspaceKbWriteService {
             KbRow kb = kbFamily.insertKb(Uuids.nowV7(), workspaceId, name, kind, description);
             if (visibility != null) {
                 updateKb(kb.id(), null, null, visibility, null, null, null, null, null,
-                        null, null);
+                        null, null, null, null);
             }
             setKbMember(kb.id(), creatorId, "admin", creatorId);
             return kb.id();
@@ -120,12 +121,15 @@ public class WorkspaceKbWriteService {
      * 推断间隔合法域 / bad_lang / visibility 枚举 / 默认库永远 open，各道校验都在
      * UPDATE 之前——越界值在应用层 422，不落到数据库 CHECK 炸成 500；governance 从关到开
      * 的 governance_since 由 SQL 的 CASE 记。无行=NotFound。
+     *
+     * <p>命名空间两列（V0124，原系统没有）：{@code baseIri} 空串 = 回到 URN；{@code prefixes}
+     * 是整个对象（空对象 = 清空）；null = 不改。规则在 {@link Namespace}。
      */
     public KbRow updateKb(UUID id, String name, String description, String visibility,
                           Boolean autoExtendOntology, String ontologyLang,
                           Boolean materializeInferences, Integer inferenceIntervalMinutes,
                           Boolean autoTypeResolution, Boolean governance,
-                          String dataConventions) {
+                          String dataConventions, String baseIri, JsonNode prefixes) {
         // 名字与建库（validate_name）同一规则：去首尾空白后 1-64 字符，按码点数
         if (name != null && (name.isEmpty() || name.codePoints().count() > 64)) {
             throw AppException.invalid("bad_name", "Name must be 1-64 characters");
@@ -162,9 +166,11 @@ public class WorkspaceKbWriteService {
                 }
             }
         }
+        String base = baseIri == null ? null : Namespace.checkBase(baseIri);
+        JsonNode prefs = prefixes == null ? null : Namespace.checkPrefixes(prefixes);
         KbRow updated = kbFamily.updateKb(id, name, description, visibility, autoExtendOntology,
                 ontologyLang, materializeInferences, inferenceIntervalMinutes,
-                autoTypeResolution, governance, dataConventions);
+                autoTypeResolution, governance, dataConventions, base, prefs);
         if (updated == null) {
             throw AppException.NOT_FOUND;
         }

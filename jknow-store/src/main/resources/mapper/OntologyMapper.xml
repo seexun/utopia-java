@@ -605,13 +605,13 @@
   <!-- owl_import.rs:188-199 现有本体索引（类）。 -->
   <select id="selectEntityTypesWithIri"
           resultType="tech.seexun.jknow.store.mapper.OntologyMapper$IdKeyIri">
-    SELECT id, key, iri FROM entity_types WHERE kb_id = #{kbId} ORDER BY key
+    SELECT id, key, iri, builtin FROM entity_types WHERE kb_id = #{kbId} ORDER BY key
   </select>
 
   <!-- owl_import.rs:188-199 现有本体索引（关系/属性）。 -->
   <select id="selectRelationTypesWithIri"
           resultType="tech.seexun.jknow.store.mapper.OntologyMapper$IdKeyIri">
-    SELECT id, key, iri FROM relation_types WHERE kb_id = #{kbId} ORDER BY key
+    SELECT id, key, iri, builtin FROM relation_types WHERE kb_id = #{kbId} ORDER BY key
   </select>
 
   <!-- ontology.rs:1487-1558 create_entity_types_bulk 逐字。ON CONFLICT DO NOTHING：
@@ -670,6 +670,43 @@
        SET label = #{label},
            description = CASE WHEN #{description} = '' THEN description ELSE #{description} END
      WHERE kb_id = #{kbId} AND iri = #{iri}
+    RETURNING id
+  </select>
+
+  <!-- 导入写了时间语义 / 单位的（本系统导出写回的 utopia:temporal、utopia:unit；原系统没有）：
+       落库后照写。没写的 NULL = 不动。 -->
+  <update id="setTemporalUnit">
+    UPDATE relation_types
+       SET temporal = COALESCE(#{temporal}, temporal),
+           unit = COALESCE(#{unit}, unit)
+     WHERE kb_id = #{kbId} AND id = #{id}
+  </update>
+
+  <!-- 重导入时已认下的关系 / 属性的公理位照文件重写（与 domain/range 整体重写同一个道理：
+       上游声明的结构，不是人调过的措辞）。原系统只在新建时写公理位，重导不刷新。 -->
+  <update id="setAxioms">
+    UPDATE relation_types
+       SET functional = #{functional},
+           inverse_functional = #{inverseFunctional},
+           is_transitive = #{transitive},
+           is_symmetric = #{symmetric},
+           is_asymmetric = #{asymmetric},
+           is_irreflexive = #{irreflexive}
+     WHERE kb_id = #{kbId} AND id = #{id}
+  </update>
+
+  <!-- 属性的数据类型照文件（utopia:datatype，或 range 认出来的那一种）。 -->
+  <update id="setDatatype">
+    UPDATE relation_types SET datatype = #{datatype}
+     WHERE kb_id = #{kbId} AND id = #{id}
+  </update>
+
+  <!-- 认领同名的本地关系 / 属性（手工建的，没有 IRI）：文件里的 IRI 正是本系统给这个 key 铸的
+       形状（导出文件、本体版本快照），就是这个关系。只在 iri IS NULL 时写——重复导入幂等；
+       内建的不认领。 -->
+  <select id="adoptIriOntoRelationKey" resultType="java.util.UUID">
+    UPDATE relation_types SET iri = #{iri}
+     WHERE kb_id = #{kbId} AND key = #{key} AND iri IS NULL AND NOT builtin
     RETURNING id
   </select>
 

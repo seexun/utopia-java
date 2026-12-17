@@ -32,9 +32,12 @@ public final class GraphSnapshotLoader {
     public record Head(Names names, RdfEmitter.Vocabulary vocab, OffsetDateTime now) {
     }
 
-    /** 词表、实体、身份声明写进 {@code sink}。 */
-    public static Head emitHead(Connection conn, UUID kbId, RdfEmitter sink) throws SQLException {
-        Names names = Names.of(kbId, null).entityIris(ExportStore.entityIris(conn, kbId));
+    /**
+     * 词表、实体、身份声明写进 {@code sink}。{@code names} 是调用方按库的命名空间铸好的
+     * （{@code KbNames}），带着导入实体的外部 IRI。
+     */
+    public static Head emitHead(Connection conn, UUID kbId, Names names, RdfEmitter sink)
+            throws SQLException {
         List<ExportClass> classes = ExportStore.classes(conn, kbId);
         List<ExportRelation> relations = ExportStore.relations(conn, kbId);
         RdfEmitter.Vocabulary vocab = RdfEmitter.vocabulary(names, classes, relations);

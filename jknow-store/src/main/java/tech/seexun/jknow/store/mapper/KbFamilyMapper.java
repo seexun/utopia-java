@@ -1,5 +1,6 @@
 package tech.seexun.jknow.store.mapper;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.UUID;
 import org.apache.ibatis.annotations.Param;
@@ -53,6 +54,7 @@ public interface KbFamilyMapper {
      * kbs.rs:138-155 UPDATE：11 个可选字段的 COALESCE 形态；governance 从关到开的那一刻
      * 记 governance_since（SET 右边读的是旧值）。visibility 传参（建库路径的可选第二步）
      * 之外的参数由调用方按 Rust 形态给 null。RETURNING *（无行=NotFound）。
+     * baseIri / prefixes 是命名空间两列（V0124，原系统没有）：null = 不改。
      */
     KbRow updateKb(@Param("id") UUID id,
                    @Param("name") String name,
@@ -64,7 +66,9 @@ public interface KbFamilyMapper {
                    @Param("inferenceIntervalMinutes") Integer inferenceIntervalMinutes,
                    @Param("autoTypeResolution") Boolean autoTypeResolution,
                    @Param("governance") Boolean governance,
-                   @Param("dataConventions") String dataConventions);
+                   @Param("dataConventions") String dataConventions,
+                   @Param("baseIri") String baseIri,
+                   @Param("prefixes") JsonNode prefixes);
 
     /** kbs.rs:209-212 DELETE（返回行数；0=NotFound；is_default 拦在服务层）。 */
     int deleteKb(@Param("id") UUID id);

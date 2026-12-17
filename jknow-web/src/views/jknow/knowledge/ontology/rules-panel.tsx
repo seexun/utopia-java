@@ -248,7 +248,7 @@ export const RulesPanel = defineComponent({
         <div class="flex flex-wrap items-center gap-2">
           <el-input
             v-model={filter.value}
-            class="w-64"
+            class="w-64!"
             placeholder={S.ontology.ruleSearch}
           />
           <div class="ml-auto flex items-center gap-2 text-ink-2">

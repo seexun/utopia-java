@@ -529,7 +529,7 @@ export const RdfImportPanel = defineComponent({
             <el-select
               modelValue={nameLang.value}
               size="small"
-              class="w-36"
+              class="w-36!"
               disabled={previewing.value || applying.value}
               data-testid="rdf-import-name-lang"
               onChange={(v: string) => changeLang(v)}

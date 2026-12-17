@@ -783,19 +783,55 @@ public class OntologyService {
     }
 
     /**
-     * ontology.rs:1002-1031 {@code update_relation_from_import}：重导入时更新已按
-     * IRI 认下的关系。key 不动、空描述不覆盖、domain/range 整体重写（上游声明的结构，
-     * 不是人调过的措辞）。返回 false 表示这个 IRI 不在库里。
+     * ontology.rs:1002-1031 {@code update_relation_from_import}：重导入时更新已认下的关系
+     * （属性同一个规矩）。key 不动、空描述不覆盖、domain/range 整体重写（上游声明的结构，
+     * 不是人调过的措辞）；{@code temporal} / {@code unit} 是文件写了才改（{@link #setTemporalUnit}）。
+     *
+     * <p>两种 Update：这个 IRI 上次导过（按 IRI 找得到），或者它要认领一个同名的本地关系
+     * （{@code key} 找得到、那一行还没有 IRI）——文件里的 IRI 是本系统给这个 key 铸的形状
+     * （导出文件、本体版本快照），就是这个关系；类的认领（{@code adoptIriOntoKey}）同一个道理。
+     * 返回 null 表示都不是。
      */
-    public boolean updateRelationFromImport(UUID kbId, String iri, String label,
-                                            String description, List<UUID> domains,
-                                            List<UUID> ranges) {
+    public UUID updateRelationFromImport(UUID kbId, String key, String iri, String label,
+                                         String description, List<UUID> domains,
+                                         List<UUID> ranges, String temporal, String unit) {
         UUID id = ontology.updateRelationFromImport(kbId, iri, label, description);
+        if (id == null && ontology.adoptIriOntoRelationKey(kbId, key, iri) != null) {
+            // 认领到了：名字与描述也按文件改
+            id = ontology.updateRelationFromImport(kbId, iri, label, description);
+        }
         if (id == null) {
-            return false;
+            return null;
         }
         setDomainsRanges(id, domains, ranges);
-        return true;
+        setTemporalUnit(kbId, id, temporal, unit);
+        return id;
+    }
+
+    /**
+     * 重导入时已认下的关系 / 属性的公理位照文件重写；{@code datatype} 非空时（属性）数据类型
+     * 也照文件。原系统只在新建时写公理位，重导不刷新；属性重导时更是撞了 key 什么都不做。
+     */
+    public void setAxioms(UUID kbId, UUID relationId, boolean functional, boolean inverseFunctional,
+                          boolean transitive, boolean symmetric, boolean asymmetric,
+                          boolean irreflexive, String datatype) {
+        ontology.setAxioms(kbId, relationId, functional, inverseFunctional, transitive, symmetric,
+                asymmetric, irreflexive);
+        if (datatype != null) {
+            ontology.setDatatype(kbId, relationId, datatype);
+        }
+    }
+
+    /**
+     * 导入写了关系的时间语义 / 单位（本系统导出写回的 {@code utopia:temporal}、
+     * {@code utopia:unit}）：照写。没写的（null）不动——与「空描述不覆盖」同一个约定。
+     * 导出一直写着这两样，导入从前不认（原系统同样如此），导回自己的导出会把 event 读成 state；
+     * 这里补上。
+     */
+    public void setTemporalUnit(UUID kbId, UUID relationId, String temporal, String unit) {
+        if (temporal != null || unit != null) {
+            ontology.setTemporalUnit(kbId, relationId, temporal, unit);
+        }
     }
 
     /**

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!--
+  本体版本（ontology_versions，V0124）：一次发布一条；那一版的 Turtle 在内容寻址的文件库里，
+  这里只记元数据。
+-->
+<mapper namespace="tech.seexun.jknow.store.mapper.OntologyVersionsMapper">
+
+  <resultMap id="versionRow" type="tech.seexun.jknow.store.mapper.OntologyVersionsMapper$VersionRow">
+    <constructor>
+      <idArg column="id" javaType="java.util.UUID"/>
+      <arg column="kb_id" javaType="java.util.UUID"/>
+      <arg column="seq" javaType="_int"/>
+      <arg column="note" javaType="java.lang.String"/>
+      <arg column="sha256" javaType="java.lang.String"/>
+      <arg column="created_by" javaType="java.util.UUID"/>
+      <arg column="created_by_name" javaType="java.lang.String"/>
+      <arg column="created_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="counts" javaType="com.fasterxml.jackson.databind.JsonNode"
+           typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
+    </constructor>
+  </resultMap>
+
+  <sql id="columns">
+    v.id, v.kb_id, v.seq, v.note, v.sha256, v.created_by, u.nick_name AS created_by_name,
+    v.created_at, v.counts
+  </sql>
+
+  <insert id="insert">
+    INSERT INTO ontology_versions (id, kb_id, seq, note, sha256, created_by, counts)
+    VALUES (#{id}, #{kbId}, #{seq}, #{note}, #{sha256}, #{actor},
+            #{counts, typeHandler=tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler}::jsonb)
+  </insert>
+
+  <select id="selectMaxSeq" resultType="java.lang.Integer">
+    SELECT max(seq) FROM ontology_versions WHERE kb_id = #{kbId}
+  </select>
+
+  <select id="selectByKb" resultMap="versionRow">
+    SELECT <include refid="columns"/>
+    FROM ontology_versions v LEFT JOIN sys_user u ON u.utopia_uuid = v.created_by
+    WHERE v.kb_id = #{kbId}
+    ORDER BY v.seq DESC
+  </select>
+
+  <select id="selectById" resultMap="versionRow">
+    SELECT <include refid="columns"/>
+    FROM ontology_versions v LEFT JOIN sys_user u ON u.utopia_uuid = v.created_by
+    WHERE v.kb_id = #{kbId} AND v.id = #{id}
+  </select>
+</mapper>
