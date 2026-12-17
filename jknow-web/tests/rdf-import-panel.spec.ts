@@ -306,6 +306,59 @@ describe("RDF 导入对话框：预览两块、导入、进度", () => {
     expect(labelOf(byId("rdf-import-parsed")!)).toBe(S.rdfImport.parsed("turtle", 42));
   });
 
+  it("SKOS 词表：预览的「本体」块列出按需补的术语；导不进的原因认隐藏标签与集合", async () => {
+    const skos = "http://www.w3.org/2004/02/skos/core#";
+    m.preview.mockResolvedValue({
+      filename: "thesaurus.ttl",
+      format: "turtle",
+      triples: 30,
+      ontology: {
+        format: "turtle",
+        triples: 30,
+        classes: [
+          {
+            iri: skos + "Concept",
+            key: "concept",
+            label: "Concept",
+            has_description: true,
+            disposition: "create"
+          },
+          {
+            iri: skos + "ConceptScheme",
+            key: "concept_scheme",
+            label: "Concept scheme",
+            has_description: true,
+            disposition: "update"
+          }
+        ],
+        relations: [
+          {
+            iri: skos + "broader",
+            key: "broader",
+            label: "Broader concept",
+            has_description: true,
+            disposition: "create"
+          }
+        ],
+        attributes: [],
+        unprojected: [],
+        classes_without_description: 0,
+        functional_relations: 0
+      },
+      entities: { ...PLAN.entities!, skipped: { hidden_label: 1, skos_collection: 3 } }
+    });
+    mountDialog();
+    await flushPromises();
+    await pick(new File(["x"], "thesaurus.ttl"));
+    // 用到而没声明的 SKOS 术语补成类 / 关系，与文件自带的词表同一个块、同一个写法
+    expect(text()).toContain("concept_scheme");
+    expect(text()).toContain("Concept scheme");
+    expect(text()).toContain("Broader concept");
+    expect(text()).toContain(S.rdfImport.disp.update);
+    expect(text()).toContain(S.rdfImport.reasons.hidden_label);
+    expect(text()).toContain(S.rdfImport.reasons.skos_collection);
+  });
+
   it("记录表的「实体 / 事实」一格：这次导入合并过的带上对数", async () => {
     const { importEntitiesCell } = await import("@/views/jknow/knowledge/kb-settings/rdf-import-panel");
     const base = { entities_created: 4, entities_updated: 2, facts_new: 8, facts_existing: 1 };

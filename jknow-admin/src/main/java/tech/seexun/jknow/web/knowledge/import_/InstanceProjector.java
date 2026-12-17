@@ -37,6 +37,12 @@ import tech.seexun.jknow.web.knowledge.shacl.Shacl;
  * 记录与撤销时间、订正链、限定词都挂在它上面（RdfEmitter.emitFact）；从前这里整体跳过，
  * 导回来的只剩此刻的边，账全丢了。这里只把各字段原样收进 {@link Statement}，读不读、
  * 怎么落账是计划的事。原系统同样是跳过（utopia-0.1.0-rc9）——这是有意的偏离。
+ *
+ * <p><b>SKOS 的三种标签不当属性</b>（{@link SkosTerms}）：{@code skos:prefLabel} 与
+ * {@code rdfs:label} 同等，进 {@link Instance#labels}；{@code skos:altLabel} 只进
+ * {@link Instance#altLabels}（计划把它记成名字事实，不当主名字）；{@code skos:hiddenLabel}
+ * 只计数（{@code hidden_label}）。概念方案上的 {@code dcterms:title} 是方案的名字。
+ * {@code skos:Collection} 不做：它身上与指着它的三元组计 {@code skos_collection}。
  */
 public final class InstanceProjector {
 
@@ -75,9 +81,11 @@ public final class InstanceProjector {
 
     /**
      * 文件里的一个实例资源：名字与类型都按出现顺序。只被引用、自己没有任何 triple 的资源
-     * 也在这里（两份名单都空）。
+     * 也在这里（两份名单都空）。{@code altLabels} 是 SKOS 的 {@code skos:altLabel}：别名，
+     * 不是主名字的候选。
      */
-    public record Instance(String iri, List<Label> labels, List<String> types) {
+    public record Instance(String iri, List<Label> labels, List<String> types,
+                           List<Label> altLabels) {
     }
 
     /** 一句身份声明：{@code 主语 owl:sameAs 宾语}，两头都是实例资源的 IRI。 */
@@ -274,6 +282,7 @@ public final class InstanceProjector {
     /** 一个实例资源的积累态。 */
     private static final class Builder {
         private final List<Label> labels = new ArrayList<>();
+        private final List<Label> altLabels = new ArrayList<>();
         private final Set<String> types = new LinkedHashSet<>();
     }
 
@@ -388,6 +397,8 @@ public final class InstanceProjector {
         Set<String> records = new java.util.HashSet<>();
         Set<String> axioms = new java.util.HashSet<>();
         Set<String> statementIris = new LinkedHashSet<>();
+        Set<String> collections = new java.util.HashSet<>();
+        Set<String> schemes = new java.util.HashSet<>();
         for (Raw t : raw) {
             if (!RDF_TYPE.equals(t.predicate()) || t.objectIri() == null) {
                 continue;
@@ -396,6 +407,12 @@ public final class InstanceProjector {
                 vocabulary.add(t.subject());
             } else if (RECORD_TYPES.contains(t.objectIri())) {
                 records.add(t.subject());
+            } else if (SkosTerms.COLLECTIONS.contains(t.objectIri())) {
+                // SKOS 的集合不做：成员列表是空白节点的 rdf:List
+                collections.add(t.subject());
+            } else if (SkosTerms.SCHEME.equals(t.objectIri())) {
+                // 方案上的 dcterms:title 是它的名字
+                schemes.add(t.subject());
             } else if (RDF_STATEMENT.equals(t.objectIri())) {
                 statementIris.add(t.subject());
             } else if ((OWL + "Axiom").equals(t.objectIri())) {
@@ -428,13 +445,18 @@ public final class InstanceProjector {
         Map<String, Integer> labelLanguages = new TreeMap<>();
         List<InstanceFact> facts = new ArrayList<>();
         List<SameAs> sameAs = new ArrayList<>();
-        // 实例资源：词表、记录、注释块、语句之外的 IRI
+        // 实例资源：词表、记录、注释块、语句、SKOS 集合之外的 IRI
         java.util.function.Predicate<String> instanceResource = iri -> iri != null
                 && !vocabulary.contains(iri) && !records.contains(iri)
-                && !axioms.contains(iri) && !statementIris.contains(iri);
+                && !axioms.contains(iri) && !statementIris.contains(iri)
+                && !collections.contains(iri);
         for (Raw t : raw) {
             String s = t.subject();
             if (vocabulary.contains(s) || records.contains(s)) {
+                continue;
+            }
+            if (collections.contains(s)) {
+                skipped.merge("skos_collection", 1, Integer::sum);
                 continue;
             }
             if (statementIris.contains(s)) {
@@ -460,14 +482,24 @@ public final class InstanceProjector {
                 } else if (t.objectBlank() != null) {
                     skipped.merge("blank_node", 1, Integer::sum);
                 }
-            } else if (RDFS_LABEL.equals(t.predicate())) {
+            } else if (SkosTerms.ALT_LABEL.equals(t.predicate())) {
+                // 别名：只进名字事实，不当主名字的候选
                 if (t.literal() != null) {
-                    Label label = new Label(t.literal().lexical(), t.literal().lang());
-                    b.labels.add(label);
-                    if (label.lang() != null) {
-                        // 主标签：zh-hant / zh-cn 都算中文
-                        labelLanguages.merge(label.lang().split("-", 2)[0], 1, Integer::sum);
-                    }
+                    b.altLabels.add(new Label(t.literal().lexical(), t.literal().lang()));
+                } else {
+                    skipped.merge("object_shape", 1, Integer::sum);
+                }
+            } else if (SkosTerms.HIDDEN_LABEL.equals(t.predicate())) {
+                // 隐藏标签是给检索用的拼写变体，不是名字：只计数
+                skipped.merge("hidden_label", 1, Integer::sum);
+            } else if ((RDFS_LABEL.equals(t.predicate()) || SkosTerms.PREF_LABEL.equals(t.predicate())
+                    || (SkosTerms.TITLE.equals(t.predicate()) && schemes.contains(s)))
+                    && t.literal() != null) {
+                Label label = new Label(t.literal().lexical(), t.literal().lang());
+                b.labels.add(label);
+                if (label.lang() != null) {
+                    // 主标签：zh-hant / zh-cn 都算中文
+                    labelLanguages.merge(label.lang().split("-", 2)[0], 1, Integer::sum);
                 }
             } else if (t.objectBlank() != null) {
                 skipped.merge("blank_node", 1, Integer::sum);
@@ -484,6 +516,9 @@ public final class InstanceProjector {
                     sameAs.add(new SameAs(s, t.objectIri()));
                     instances.computeIfAbsent(t.objectIri(), k -> new Builder());
                 }
+            } else if (collections.contains(t.objectIri())) {
+                // 指着集合的（概念 → 集合）：集合不做，这条也接不上
+                skipped.merge("skos_collection", 1, Integer::sum);
             } else {
                 facts.add(new InstanceFact(s, t.predicate(), t.objectIri(), t.literal()));
                 if (instanceResource.test(t.objectIri())) {
@@ -511,7 +546,7 @@ public final class InstanceProjector {
         List<Instance> ents = new ArrayList<>(instances.size());
         for (Map.Entry<String, Builder> e : instances.entrySet()) {
             ents.add(new Instance(e.getKey(), List.copyOf(e.getValue().labels),
-                    List.copyOf(e.getValue().types)));
+                    List.copyOf(e.getValue().types), List.copyOf(e.getValue().altLabels)));
         }
         return new Projection(ents, facts, out, vocabulary, labelLanguages, records.size(),
                 skipped, sameAs, raw.size());

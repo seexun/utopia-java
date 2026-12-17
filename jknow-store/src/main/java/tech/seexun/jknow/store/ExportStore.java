@@ -423,14 +423,18 @@ public final class ExportStore {
     // 八族分页取数
     // =====================================================================
 
-    /** ① classes（全量，export.rs:301-332）。parents/disjoint 不在本库词汇表 → 拒导。 */
+    /**
+     * ① classes（全量，export.rs:301-332）。parents/disjoint 不在本库词汇表 → 拒导。
+     * 互斥在库里两个方向各存一行，这里两头都取，所以要 DISTINCT——不然每个互斥对象取到两遍，
+     * 导出里同一条 {@code owl:disjointWith} 写两次（原系统同样如此，这里修掉）。
+     */
     public static List<ExportClass> classes(Connection conn, UUID kbId) {
         List<ExportClass> classes = new ArrayList<>();
         String sql = """
                 SELECT t.id, t.key, t.label, t.description, t.iri,
                        COALESCE(ARRAY(SELECT p.parent_id FROM entity_type_parents p
                                        WHERE p.child_id = t.id ORDER BY p.parent_id), '{}') AS parents,
-                       COALESCE(ARRAY(SELECT CASE WHEN d.a_id = t.id THEN d.b_id ELSE d.a_id END
+                       COALESCE(ARRAY(SELECT DISTINCT CASE WHEN d.a_id = t.id THEN d.b_id ELSE d.a_id END
                                         FROM entity_type_disjoint d
                                         WHERE d.kb_id = ? AND (d.a_id = t.id OR d.b_id = t.id)
                                         ORDER BY 1), '{}') AS disjoint

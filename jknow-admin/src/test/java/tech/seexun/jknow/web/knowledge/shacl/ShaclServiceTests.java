@@ -255,8 +255,9 @@ class ShaclServiceTests extends ApiTestBase {
                 "原生违规的来源形状是那条关系的属性形状: " + report);
         assertTrue(report.contains(null, report.createProperty(Shacl.NS + "sourceConstraintComponent"),
                 report.createResource(Shacl.NS + "ClassConstraintComponent")), report.toString());
-        assertTrue(report.containsLiteral(null, report.createProperty(Shacl.NS + "resultMessage"),
-                "Statement falls outside the declared domain or range."),
+        // 显式字面量：containsLiteral(…, String) 让 Jena 按值猜类型，别的测试类先注册过类型映射就猜错
+        assertTrue(report.contains(null, report.createProperty(Shacl.NS + "resultMessage"),
+                report.createLiteral("Statement falls outside the declared domain or range.")),
                 "原生违规在报告里说的是一句人话，不是 kind: " + report);
 
         // 形状文档：导入的形状原样 + 本体的约束写成的 SHACL

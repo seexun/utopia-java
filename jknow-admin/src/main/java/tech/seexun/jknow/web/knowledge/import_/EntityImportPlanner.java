@@ -444,6 +444,13 @@ public class EntityImportPlanner {
                     all.add(t);
                 }
             }
+            // SKOS 的 altLabel：别名，只当其余名字（名字事实），主名字仍从标签里取
+            for (InstanceProjector.Label l : in.altLabels()) {
+                String t = l.text().strip();
+                if (!t.isEmpty()) {
+                    all.add(t);
+                }
+            }
             namesByIri.put(in.iri(), all);
         }
         Set<String> takenNames = new HashSet<>();
@@ -770,12 +777,15 @@ public class EntityImportPlanner {
     /** 一个身份当成的那个实例：组里成员的名字与类型按文件里的顺序并在一起（类型去重）。 */
     private static Instance merged(List<Instance> members) {
         List<InstanceProjector.Label> labels = new ArrayList<>();
+        List<InstanceProjector.Label> altLabels = new ArrayList<>();
         Set<String> types = new LinkedHashSet<>();
         for (Instance m : members) {
             labels.addAll(m.labels());
+            altLabels.addAll(m.altLabels());
             types.addAll(m.types());
         }
-        return new Instance(members.get(0).iri(), List.copyOf(labels), List.copyOf(types));
+        return new Instance(members.get(0).iri(), List.copyOf(labels), List.copyOf(types),
+                List.copyOf(altLabels));
     }
 
     /**

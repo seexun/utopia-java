@@ -32,6 +32,7 @@ import tech.seexun.jknow.store.ExportStore.ExportRelation;
 import tech.seexun.jknow.store.GraphSnapshotStore.Edge;
 import tech.seexun.jknow.store.GraphSnapshotStore;
 import tech.seexun.jknow.store.GraphWriteService.FactQualifier;
+import tech.seexun.jknow.web.knowledge.import_.SkosTerms;
 
 /**
  * 账本 → RDF 的序列化器（rdf.rs 主体逐字移植；Jena StreamRDF 对等 oxrdfio Writer）。
@@ -80,6 +81,10 @@ public final class RdfEmitter {
     private static final String RDFS_RANGE = "http://www.w3.org/2000/01/rdf-schema#range";
 
     /** 前缀表（rdf.rs:164-171 常量 7 条）。Turtle 里它决定文件读起来是 schema:Organization 还是一长串尖括号。 */
+    /**
+     * 前缀表（原系统 rdf.rs:164-171 的常量 7 条；skos 是随 SKOS 导入补的）。Turtle 里它决定文件读起来是
+     * schema:Organization 还是一长串尖括号。
+     */
     private static final String[][] PREFIXES = {
             {"rdf", "http://www.w3.org/1999/02/22-rdf-syntax-ns#"},
             {"rdfs", "http://www.w3.org/2000/01/rdf-schema#"},
@@ -88,6 +93,7 @@ public final class RdfEmitter {
             {"prov", PROV},
             {"schema", SCHEMA},
             {"utopia", UTOPIA},
+            {"skos", SkosTerms.NS},
     };
 
     private final StreamRDF sink;
@@ -321,6 +327,11 @@ public final class RdfEmitter {
             String t = vocab.cls(e.typeId());
             if (t != null) {
                 r(iri, RDF_TYPE, t);
+                // SKOS 的概念与概念方案多写一条 skos:prefLabel：SKOS 的工具只认它（它是 rdfs:label
+                // 的子属性，倒回去两样都认成一个名字）
+                if (SkosTerms.isSkosClass(t)) {
+                    l(iri, SkosTerms.PREF_LABEL, RdfLiterals.text(e.canonicalName()));
+                }
             }
         }
     }

@@ -33,6 +33,10 @@ import tech.seexun.jknow.web.knowledge.shacl.Shacl;
  * 统一 {@code with_base_iri("urn:utopia:import")}；blank node 只为 SHACL 三谓词
  * （sh:path/sh:class/sh:datatype）保留——属性形状多是空节点，其余空节点是匿名类表达式
  * （owl:Restriction 之类），投影不碰。
+ *
+ * <p><b>SKOS 当数据看</b>：词表文件多半只写实例、一条声明都没有，实例身上用到而文件没声明的
+ * SKOS 术语（概念、方案两个类，语义 / 映射关系，记号与注释）在投影收尾时补成类 / 属性
+ * （{@link SkosTerms#supplement}），后面的预览、落库、对齐都走原来那一条路。
  */
 public final class OwlProjector {
 
@@ -378,6 +382,22 @@ public final class OwlProjector {
             declared.addAll(group);
         }
 
+        // SKOS：实例身上用到的术语（词表资源身上写的不算——那是 SKOS 词表自己的声明）。
+        // 用到而没声明的，投影收尾时补成类 / 属性（SkosTerms.supplement）
+        Set<String> skosTypes = new TreeSet<>();
+        Set<String> skosPredicates = new TreeSet<>();
+        for (ParsedTriple t : triples) {
+            if (declared.contains(t.subject())) {
+                continue;
+            }
+            if (RDF_TYPE.equals(t.predicate()) && t.objectIri() != null
+                    && SkosTerms.isSkosClass(t.objectIri())) {
+                skosTypes.add(t.objectIri());
+            } else if (t.predicate().startsWith(SkosTerms.NS)) {
+                skosPredicates.add(t.predicate());
+            }
+        }
+
         // 再收集标签、注释、父类、domain/range
         Map<String, List<LiteralValue>> labels = new TreeMap<>();
         Map<String, List<LiteralValue>> comments = new TreeMap<>();
@@ -554,6 +574,9 @@ public final class OwlProjector {
                 isDatatype = false;
             } else {
                 isDatatype = !rs.isEmpty() && rs.stream().allMatch(datatypeClasses::contains);
+                // SKOS 的记号、注释与标签在 SKOS 自己的词表里是 AnnotationProperty / rdf:Property——没说
+                // 是对象还是数据；没写 range 就当关系的话，词表里的定义文本全成了「宾语形状不对」
+                isDatatype |= SkosTerms.isTextProperty(iri);
             }
             String declaredLabel = pickLang(labels.get(iri));
             outProps.add(new OwlProperty(iri,
@@ -598,6 +621,8 @@ public final class OwlProjector {
                 shapes.add(t.subject());
             }
         }
+        // SKOS 用到而没声明的术语补在最后：文件自己的词表排在前面，撞 key 时先到先得
+        SkosTerms.supplement(outClasses, outProps, skosTypes, skosPredicates);
         return new OwlProjection(outClasses, outProps, unprojected, tripleCount, namedGraphs.size(),
                 vocabDatatypes, shapes.size());
     }

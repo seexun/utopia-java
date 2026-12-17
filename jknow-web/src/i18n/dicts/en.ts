@@ -798,7 +798,10 @@ export const en = {
       reified_statement: "OWL annotation block (owl:Axiom)",
       derived_statement: "derived statement (derived again after the import)",
       derived_graph: "triple in this system's derived graph (derived again after the import)",
-      incomplete_statement: "statement without a subject, predicate or object"
+      incomplete_statement: "statement without a subject, predicate or object",
+      // SKOS: a hidden label is a spelling variant for search, not a name; collections are blank-node lists
+      hidden_label: "SKOS hidden label (not a name)",
+      skos_collection: "SKOS collection (not imported)"
     },
     unprojected: "Not projected yet",
     takenBy: (iri: string | null) =>

@@ -725,7 +725,10 @@ export const zh: Strings = {
       reified_statement: "OWL 注释块（owl:Axiom）",
       derived_statement: "派生出来的语句（落完重新推导）",
       derived_graph: "本系统派生图里的三元组（落完重新推导）",
-      incomplete_statement: "语句缺主语、谓词或宾语"
+      incomplete_statement: "语句缺主语、谓词或宾语",
+      // SKOS：隐藏标签是给检索用的拼写变体，不是名字；集合是空白节点的列表
+      hidden_label: "SKOS 隐藏标签（不算名字）",
+      skos_collection: "SKOS 集合（不导入）"
     },
     unprojected: "暂未投影",
     takenBy: (iri: string | null) =>
