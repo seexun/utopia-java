@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 首页总览（GET /api/v1/overview）的 SQL。库里没有任何新口径：每个数字都照抄单库页面的查询，
+     只把 kb_id = #{kbId} 换成 k.id / ANY(库集合)。合计在 OverviewService 里把各库行加出来。 -->
+<mapper namespace="tech.seexun.jknow.store.mapper.OverviewMapper">
+
+  <resultMap id="kbLineRow" type="tech.seexun.jknow.store.mapper.OverviewMapper$KbLineRow">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="java.lang.String"/>
+      <arg column="updated_at" javaType="java.time.OffsetDateTime"/>
+      <arg column="documents" javaType="_long"/>
+      <arg column="processing" javaType="_long"/>
+      <arg column="failed" javaType="_long"/>
+      <arg column="entities" javaType="_long"/>
+      <arg column="facts" javaType="_long"/>
+      <arg column="pending" javaType="_long"/>
+      <arg column="duplicates" javaType="_long"/>
+      <arg column="conflicts" javaType="_long"/>
+      <arg column="unconfirmed" javaType="_long"/>
+      <arg column="lowconf" javaType="_long"/>
+      <arg column="violations" javaType="_long"/>
+      <arg column="defects" javaType="_long"/>
+      <arg column="alignment" javaType="_long"/>
+      <arg column="errata" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="dayRow" type="tech.seexun.jknow.store.mapper.OverviewMapper$DayRow">
+    <constructor>
+      <arg column="day" javaType="java.time.LocalDate"/>
+      <arg column="metric" javaType="java.lang.String"/>
+      <arg column="count" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <resultMap id="extrasRow" type="tech.seexun.jknow.store.mapper.OverviewMapper$ExtrasRow">
+    <constructor>
+      <arg column="sources" javaType="_long"/>
+      <arg column="decided_total" javaType="_long"/>
+      <arg column="decided_automatic" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
+  <!-- 各库一行：主体是 knowledge_bases，数字全是按 k.id 的相关子查询。
+       documents / processing / failed —— KbFamilyMapper selectReadiness（两条轴各有各的进行时）；
+       entities —— GraphMapper countOverviewNodes（未合并且没有未撤销的合并）；
+       facts —— GraphMapper countOverviewEdges（断言事实 + 派生事实 + 派生矛盾的幽灵边）；
+       九档待处理 —— ReviewSummaryMapper selectWaiting（只取 count）。 -->
+  <select id="selectKbLines" resultMap="kbLineRow">
+    SELECT k.id, k.name, k.updated_at,
+           (SELECT count(*) FROM documents d
+             WHERE d.kb_id = k.id AND d.deleted_at IS NULL) AS documents,
+           (SELECT count(*) FROM documents d
+             WHERE d.kb_id = k.id AND d.deleted_at IS NULL
+               AND (d.status IN ('pending', 'parsing', 'indexing', 'embedding')
+                    OR d.graph_status IN ('queued', 'extracting'))) AS processing,
+           (SELECT count(*) FROM documents d
+             WHERE d.kb_id = k.id AND d.deleted_at IS NULL
+               AND (d.status = 'failed' OR d.graph_status = 'failed')) AS failed,
+           (SELECT count(*) FROM entities e
+             WHERE e.kb_id = k.id
+               AND NOT EXISTS (SELECT 1 FROM entity_merges m
+                               WHERE m.source_id = e.id AND m.reverted_at IS NULL)) AS entities,
+           (SELECT count(*) FROM facts f
+             WHERE f.kb_id = k.id AND f.invalidated_at IS NULL AND f.object_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM typed_fact_sources src
+                                JOIN facts ty ON ty.id = src.fact_id
+                               WHERE src.statement_id = f.id AND ty.invalidated_at IS NULL))
+             + (SELECT count(*) FROM derived_facts d
+                    JOIN relation_types r ON r.id = d.predicate_id
+                    JOIN rules ru ON ru.id = d.rule_id
+                 WHERE d.kb_id = k.id AND d.invalidated_at IS NULL AND d.object_id IS NOT NULL)
+             + (SELECT count(*) FROM axiom_violations v
+                 WHERE v.kb_id = k.id AND v.kind = 'derived_contradiction' AND v.status = 'open') AS facts,
+           (SELECT count(*) FROM pending_facts WHERE kb_id = k.id) AS pending,
+           (SELECT count(*) FROM resolution_reviews
+             WHERE kb_id = k.id AND status = 'pending') AS duplicates,
+           (SELECT count(*) FROM fact_conflicts
+             WHERE kb_id = k.id AND status = 'open') AS conflicts,
+           (SELECT count(*) FROM facts f
+             WHERE f.kb_id = k.id AND f.invalidated_at IS NULL
+                   AND f.valid_to IS NULL AND f.valid_to_precision IS NULL
+                   AND EXISTS (SELECT 1 FROM fact_evidence fe WHERE fe.fact_id = f.id)
+                   AND NOT EXISTS (SELECT 1 FROM fact_evidence fe
+                                    JOIN chunks c ON c.id = fe.chunk_id
+                                   WHERE fe.fact_id = f.id AND c.superseded_at IS NULL)) AS unconfirmed,
+           (SELECT count(*) FROM facts
+             WHERE kb_id = k.id AND invalidated_at IS NULL
+               AND confidence &lt; #{below} AND derived_by_rule IS NULL) AS lowconf,
+           (SELECT count(*) FROM axiom_violations
+             WHERE kb_id = k.id AND status = 'open') AS violations,
+           (SELECT count(*) FROM ontology_defects
+             WHERE kb_id = k.id AND status = 'open') AS defects,
+           (SELECT count(*) FROM (SELECT 1 FROM phrase_bindings b
+                                    WHERE b.kb_id = k.id AND (b.status = 'undecided'
+                                      OR (b.status = 'bound' AND b.marks IS NULL
+                                          AND (b.decided_by = 'person' OR b.marks_asked_at IS NOT NULL)
+                                          AND EXISTS (SELECT 1 FROM relation_types rt
+                                                       WHERE rt.id = b.relation_type_id AND rt.temporal = 'state')))
+                                  UNION ALL
+                                  SELECT 1 FROM type_bindings
+                                   WHERE kb_id = k.id AND status = 'undecided') a) AS alignment,
+           (SELECT count(*) FROM errata_actions
+             WHERE kb_id = k.id AND status = 'held') AS errata
+      FROM knowledge_bases k
+     WHERE k.id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+  </select>
+
+  <!-- 逐日新增：文档按 created_at、实体按 created_at、事实按 recorded_at；后来撤销、合并的不扣——
+       「那天新增了多少」说的是当时进了多少。事实只数实体之间的边（object_id 非空），与合计里的
+       「关系」同一种东西：名字这类字面值事实不是关系。日界按 UTC（selectDecidedDays 同款）。 -->
+  <select id="selectDaily" resultMap="dayRow">
+    SELECT (d.created_at AT TIME ZONE 'UTC')::date AS day, 'documents' AS metric, count(*) AS count
+      FROM documents d
+     WHERE d.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+       AND d.deleted_at IS NULL
+       AND d.created_at &gt;= #{since}
+     GROUP BY 1
+    UNION ALL
+    SELECT (e.created_at AT TIME ZONE 'UTC')::date, 'entities', count(*)
+      FROM entities e
+     WHERE e.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+       AND e.created_at &gt;= #{since}
+     GROUP BY 1
+    UNION ALL
+    SELECT (f.recorded_at AT TIME ZONE 'UTC')::date, 'facts', count(*)
+      FROM facts f
+     WHERE f.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+       AND f.recorded_at &gt;= #{since}
+       AND f.object_id IS NOT NULL
+     GROUP BY 1
+  </select>
+
+  <!-- 数据来源数（sources 没有软删，整表都是）；近 30 天的审核处理照 selectDecidedByAction：
+       审计台账里 review. / fact. / conflict. / merge. 四族，actor_id 为空 = 后台自裁。 -->
+  <select id="selectExtras" resultMap="extrasRow">
+    SELECT (SELECT count(*) FROM sources s
+             WHERE s.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})) AS sources,
+           (SELECT count(*) FROM audit_events e
+             WHERE e.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+               AND (e.action LIKE 'review.%' OR e.action LIKE 'fact.%'
+                    OR e.action LIKE 'conflict.%' OR e.action LIKE 'merge.%')
+               AND e.created_at &gt;= now() - interval '30 days') AS decided_total,
+           (SELECT count(*) FROM audit_events e
+             WHERE e.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+               AND e.actor_id IS NULL
+               AND (e.action LIKE 'review.%' OR e.action LIKE 'fact.%'
+                    OR e.action LIKE 'conflict.%' OR e.action LIKE 'merge.%')
+               AND e.created_at &gt;= now() - interval '30 days') AS decided_automatic
+  </select>
+</mapper>

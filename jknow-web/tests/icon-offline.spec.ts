@@ -52,6 +52,8 @@ describe("页面级 Icon 必须走离线运行时与离线注册表", () => {
       // jknow 侧若依视图的内联样式字面量（walk 面扩到 src/views 全体后浮现）
       "cursor:pointer",
       "float:right",
+      // 首页趋势卡独占一行时的 Tailwind 列跨度类（对象语法的键）
+      "xl:col-span-2",
       // offlineIcon.ts 自身头注里的示例键（文件落位 knowledge 后进了扫描面）
       "lucide:xxx"
     ]);

@@ -1955,5 +1955,37 @@ export const zh: Strings = {
       editor: "编辑者",
       viewer: "只读"
     }
+  },
+  home: {
+    title: "总览",
+    enterGraph: "进入图谱",
+    kbs: "知识库",
+    documents: "文档",
+    entities: "实体",
+    facts: "关系",
+    sources: "数据来源",
+    last30: "近 30 天",
+    trendTitle: "近 30 天新增",
+    graphPreview: "图谱速览",
+    graphOpen: "打开图谱",
+    ingestTitle: "文档加工",
+    ready: "就绪",
+    processing: "加工中",
+    failed: "失败",
+    readyRate: "就绪率",
+    governanceTitle: "治理",
+    waiting: "待处理",
+    pending: "待确认",
+    duplicates: "重复",
+    conflicts: "冲突",
+    violations: "违规",
+    others: "其他",
+    decided30: "近 30 天已处理",
+    kbListTitle: "知识库一览",
+    colName: "名称",
+    colUpdated: "更新时间",
+    empty: "还没有知识库",
+    added30: (n: string) => `近 30 天 +${n}`,
+    automaticOf: (auto: string) => `自动 ${auto}`
   }
 };

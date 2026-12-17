@@ -13,6 +13,7 @@ exports[`API 快照漂移闸：domain/api.ts ⊆ src/api > 两侧端点都在百
   "GET /v1/kbs/:v/shacl/results",
   "GET /v1/kbs/:v/shacl/shapes",
   "GET /v1/kbs/:v/sparql/graphs",
+  "GET /v1/overview",
   "POST /v1/kbs/:v/imports/table",
   "POST /v1/kbs/:v/imports/table/preview",
   "POST /v1/kbs/:v/ontology/versions",

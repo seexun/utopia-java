@@ -158,15 +158,23 @@ describe("账户层路由在 constantRoutes 的 Layout children（去壳化容�
   });
 });
 
-// 首页直达链（menu-ia T2 步骤 1，选型①）：'' 顶级记录（vue-router 里等价 '/'）
-// redirect 改指 /graph，登录（push redirect || '/'）与 Logo 点击（to='/'）由此
-// 进入 KbRedirect 接管链 → /kb/{当前库}/graph。②新增 {path:'/'} 落选：与 ''
-// 同路径重复注册、先注册者恒胜。/index 若依默认首页记录保留仍可直达。
-describe("首页直达链（'' 根记录 redirect → /graph）", () => {
-  it("'' 顶级记录 redirect → /graph（不新增 '/' 重复记录）", () => {
+// 首页链（2026-12-17 取代 menu-ia T2 的「首页直达图谱」）：'' 顶级记录（vue-router 里
+// 等价 '/'）redirect → /index，/index 是真页面——面向领导的总览看板；登录
+// （push redirect || '/'）与 Logo 点击（to='/'）由此落到首页。②新增 {path:'/'}
+// 仍落选：与 '' 同路径重复注册、先注册者恒胜。/graph 旧路径保留（页头「进入图谱」、
+// 图谱速览、库一览都走它或 /kb/:id/graph）。
+describe("首页链（'' 根记录 redirect → /index，/index 是总览页）", () => {
+  it("'' 顶级记录 redirect → /index；/index 带总览页组件、固定页签（不新增 '/' 重复记录）", () => {
     const root = constantRoutes.find(r => r.path === "");
     expect(root, "constantRoutes 缺 '' 根记录").toBeDefined();
-    expect(String(root!.redirect)).toBe("/graph");
+    expect(String(root!.redirect)).toBe("/index");
+    const home = root!.children?.find(r => r.path === "/index");
+    expect(home, "缺 /index 子记录").toBeDefined();
+    // 惰加载的真页面，不再是 redirect-only 的侧栏入口
+    expect(typeof home!.component).toBe("function");
+    expect(home!.redirect).toBeUndefined();
+    expect(home!.meta?.title).toBe("首页");
+    expect(home!.meta?.affix, "首页与图谱不再是同一页，固定页签恢复").toBe(true);
     // 落选方案②不得回流：同路径两条根记录 = 注册序遮蔽 bug
     expect(
       constantRoutes.filter(r => r.path === "" || r.path === "/"),
@@ -174,7 +182,12 @@ describe("首页直达链（'' 根记录 redirect → /graph）", () => {
     ).toHaveLength(1);
   });
 
-  it("链尾在位：/graph → /kb/:kbId/graph 两条腿都能解析", () => {
+  it("解析：/index 落在 Layout 壳里；/graph → /kb/:kbId/graph 两条腿都还在", () => {
+    const home = router.resolve({ path: "/index" });
+    expect(home.matched).toHaveLength(2);
+    // '' 顶级记录在 matcher 里就是这个空串（等价 '/'）
+    expect(home.matched[0].path).toBe("");
+    expect(home.matched[1].path).toBe("/index");
     const legacy = router.resolve({ path: "/graph" });
     expect(legacy.matched).toHaveLength(1);
     expect(legacy.matched[0].components?.default).toBeDefined();

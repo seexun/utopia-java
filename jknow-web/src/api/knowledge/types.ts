@@ -1765,6 +1765,45 @@ export interface OntologyRestoreResult {
   summary: Record<string, unknown>;
 }
 
+/** 首页总览（GET /v1/overview）：这个人看得到的所有库合成一份。合计是各库行之和。 */
+export interface Overview {
+  totals: {
+    kbs: number;
+    documents: number;
+    /** 文档里既不在加工、也没失败的那部分 */
+    ready: number;
+    processing: number;
+    failed: number;
+    sources: number;
+    entities: number;
+    facts: number;
+    /** 待处理五档，与审核页同一套口径；pending 是「待确认事实」 */
+    pending: number;
+    duplicates: number;
+    conflicts: number;
+    violations: number;
+    others: number;
+    decided_30d: number;
+    decided_30d_automatic: number;
+  };
+  last_30d: { documents: number; entities: number; facts: number };
+  /** 近 30 天逐日新增，含补 0 的天，最老的一天在前 */
+  daily: { day: string; documents: number; entities: number; facts: number }[];
+  /** 各库一览，文档多的在前 */
+  per_kb: {
+    id: string;
+    name: string;
+    documents: number;
+    entities: number;
+    facts: number;
+    pending: number;
+    failed: number;
+    updated_at: string;
+  }[];
+}
+
+export type OverviewMetric = "documents" | "entities" | "facts";
+
 export interface Source {
   n: number;
   /** 缺省 = 文档 chunk 引用；charter = 内置手册（跳 /docs/{slug}#{anchor}） */

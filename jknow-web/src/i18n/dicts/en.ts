@@ -2160,6 +2160,38 @@ export const en = {
       editor: "Editor",
       viewer: "Viewer"
     }
+  },
+  home: {
+    title: "Overview",
+    enterGraph: "Open graph",
+    kbs: "Libraries",
+    documents: "Documents",
+    entities: "Entities",
+    facts: "Relations",
+    sources: "Sources",
+    last30: "Last 30 days",
+    trendTitle: "New in the last 30 days",
+    graphPreview: "Graph preview",
+    graphOpen: "Open graph",
+    ingestTitle: "Document processing",
+    ready: "Ready",
+    processing: "Processing",
+    failed: "Failed",
+    readyRate: "Ready rate",
+    governanceTitle: "Governance",
+    waiting: "To handle",
+    pending: "Unconfirmed",
+    duplicates: "Duplicates",
+    conflicts: "Conflicts",
+    violations: "Violations",
+    others: "Others",
+    decided30: "Handled in 30 days",
+    kbListTitle: "Libraries",
+    colName: "Name",
+    colUpdated: "Updated",
+    empty: "No knowledge library yet",
+    added30: (n: string) => `+${n} in 30 days`,
+    automaticOf: (auto: string) => `automatic ${auto}`
   }
 };
 

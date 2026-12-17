@@ -275,26 +275,24 @@ export const constantRoutes = [
     component: () => import('@/views/error/401.vue'),
     hidden: true
   },
-  // 首页直达链（menu-ia T2，选型①）：'' 顶级记录（vue-router 等价 '/'）的
-  // redirect 由若依默认页 /index 改 /graph——落点走既有 KbRedirect 接管链
-  // （组件等 useKbContext 解析当前库后 replace /kb/{id}/graph），登录
-  // （login.vue push redirect || '/'）与 Logo 点击（to='/'）都汇到这条链。
-  // 不选②新增 {path:'/'} 记录：与这条 '' 记录同路径重复注册（''/'/' 都匹配
-  // 根），先注册者恒胜，新记录永不触发即死代码；permission.ts 也不生成首页
+  // 首页（2026-12-17 取代 menu-ia T2 的「首页方案 A：直达当前库图谱」）：'' 顶级记录
+  // （vue-router 等价 '/'）redirect → /index，登录（login.vue push redirect || '/'）、
+  // Logo 点击（to='/'）、退出都汇到这条链。/index 是真页面——面向领导展示的总览看板
+  // （views/jknow/knowledge/home），进图谱走页头按钮或库一览表（仍经 /graph 接管链）。
+  // 不新增 {path:'/'} 记录：与这条 '' 记录同路径重复注册（''/'/' 都匹配根），
+  // 先注册者恒胜，新记录永不触发即死代码；permission.ts 也不生成首页
   // （只拼 getRouters 后端菜单），改这里即全链生效。
-  // /index 子记录只是侧栏「首页」的入口（2026-12-10 用户走查：若依默认首页是
-  // 模板宣传页，带 QQ 群与作者收款码）——自身 redirect /graph 汇入同一条链，
-  // 不带组件、不固定页签：落点图谱页自己有页签，再固定一个「首页」就是两个
-  // 标签指同一页。
+  // 固定页签恢复 affix：首页与图谱不再是同一页，「首页」页签有了自己的意义
+  // （2026-12-10 撤掉 affix 是因为落点图谱页自带页签，两个标签指同一页）。
   {
     path: '',
     component: Layout,
-    redirect: '/graph',
+    redirect: '/index',
     children: [
       {
         path: '/index',
-        redirect: '/graph',
-        meta: { title: '首页', icon: 'dashboard' }
+        component: () => import('@/views/jknow/knowledge/home/index.vue'),
+        meta: { title: '首页', icon: 'dashboard', affix: true }
       }
     ]
   },
