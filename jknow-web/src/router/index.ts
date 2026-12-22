@@ -40,7 +40,7 @@ export const constantRoutes = [
   },
   {
     path: '/login',
-    component: () => import('@/views/login.vue'),
+    component: () => import('@/views/login/index.vue'),
     hidden: true
   },
   {
