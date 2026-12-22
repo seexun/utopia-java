@@ -34,6 +34,14 @@
     </constructor>
   </resultMap>
 
+  <resultMap id="baseRow" type="tech.seexun.jknow.store.mapper.OverviewMapper$BaseRow">
+    <constructor>
+      <arg column="documents" javaType="_long"/>
+      <arg column="entities" javaType="_long"/>
+      <arg column="facts" javaType="_long"/>
+    </constructor>
+  </resultMap>
+
   <resultMap id="extrasRow" type="tech.seexun.jknow.store.mapper.OverviewMapper$ExtrasRow">
     <constructor>
       <arg column="sources" javaType="_long"/>
@@ -107,9 +115,13 @@
      WHERE k.id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
   </select>
 
-  <!-- 逐日新增：文档按 created_at、实体按 created_at、事实按 recorded_at；后来撤销、合并的不扣——
-       「那天新增了多少」说的是当时进了多少。事实只数实体之间的边（object_id 非空），与合计里的
-       「关系」同一种东西：名字这类字面值事实不是关系。日界按 UTC（selectDecidedDays 同款）。 -->
+  <!-- 逐日：那天创建、现在还在的对象。首页画的是累计曲线（到那天为止一共有多少），
+       末端因此正好等于合计里的大数——存量（selectBase）加这 30 天的逐日，就是全部。
+         文档：未删除，按 created_at；
+         实体：未合并且没有未撤销的合并（countOverviewNodes 同款），按 created_at；
+         关系：在世的边，断言的按 recorded_at、派生的按 derived_at（countOverviewEdges 的前两段）。
+               派生矛盾的幽灵边是异常指示、不按时间分布，不进曲线。
+       日界按 UTC（selectDecidedDays 同款）。 -->
   <select id="selectDaily" resultMap="dayRow">
     SELECT (d.created_at AT TIME ZONE 'UTC')::date AS day, 'documents' AS metric, count(*) AS count
       FROM documents d
@@ -121,15 +133,59 @@
     SELECT (e.created_at AT TIME ZONE 'UTC')::date, 'entities', count(*)
       FROM entities e
      WHERE e.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+       AND NOT EXISTS (SELECT 1 FROM entity_merges m
+                        WHERE m.source_id = e.id AND m.reverted_at IS NULL)
        AND e.created_at &gt;= #{since}
      GROUP BY 1
     UNION ALL
     SELECT (f.recorded_at AT TIME ZONE 'UTC')::date, 'facts', count(*)
       FROM facts f
      WHERE f.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
-       AND f.recorded_at &gt;= #{since}
+       AND f.invalidated_at IS NULL
        AND f.object_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM typed_fact_sources src
+                        JOIN facts ty ON ty.id = src.fact_id
+                       WHERE src.statement_id = f.id AND ty.invalidated_at IS NULL)
+       AND f.recorded_at &gt;= #{since}
      GROUP BY 1
+    UNION ALL
+    SELECT (d.derived_at AT TIME ZONE 'UTC')::date, 'facts', count(*)
+      FROM derived_facts d
+      JOIN relation_types r ON r.id = d.predicate_id
+      JOIN rules ru ON ru.id = d.rule_id
+     WHERE d.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+       AND d.invalidated_at IS NULL
+       AND d.object_id IS NOT NULL
+       AND d.derived_at &gt;= #{since}
+     GROUP BY 1
+  </select>
+
+  <!-- 存量：since 之前创建、现在还在的，口径同 selectDaily（断言的边与派生的边各数各的，加起来）。 -->
+  <select id="selectBase" resultMap="baseRow">
+    SELECT (SELECT count(*) FROM documents d
+             WHERE d.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+               AND d.deleted_at IS NULL
+               AND d.created_at &lt; #{since}) AS documents,
+           (SELECT count(*) FROM entities e
+             WHERE e.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+               AND NOT EXISTS (SELECT 1 FROM entity_merges m
+                                WHERE m.source_id = e.id AND m.reverted_at IS NULL)
+               AND e.created_at &lt; #{since}) AS entities,
+           (SELECT count(*) FROM facts f
+             WHERE f.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+               AND f.invalidated_at IS NULL
+               AND f.object_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM typed_fact_sources src
+                                JOIN facts ty ON ty.id = src.fact_id
+                               WHERE src.statement_id = f.id AND ty.invalidated_at IS NULL)
+               AND f.recorded_at &lt; #{since})
+             + (SELECT count(*) FROM derived_facts d
+                    JOIN relation_types r ON r.id = d.predicate_id
+                    JOIN rules ru ON ru.id = d.rule_id
+                 WHERE d.kb_id = ANY(#{kbIds,typeHandler=tech.seexun.jknow.store.typehandler.UuidArrayTypeHandler})
+                   AND d.invalidated_at IS NULL
+                   AND d.object_id IS NOT NULL
+                   AND d.derived_at &lt; #{since}) AS facts
   </select>
 
   <!-- 数据来源数（sources 没有软删，整表都是）；近 30 天的审核处理照 selectDecidedByAction：

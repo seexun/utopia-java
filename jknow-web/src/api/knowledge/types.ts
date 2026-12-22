@@ -1787,7 +1787,9 @@ export interface Overview {
     decided_30d_automatic: number;
   };
   last_30d: { documents: number; entities: number; facts: number };
-  /** 近 30 天逐日新增，含补 0 的天，最老的一天在前 */
+  /** 30 天窗口之前的存量（与逐日同口径）：累计曲线的起点 */
+  base: { documents: number; entities: number; facts: number };
+  /** 近 30 天逐日：那天创建、现在还在的对象数；含补 0 的天，最老的一天在前 */
   daily: { day: string; documents: number; entities: number; facts: number }[];
   /** 各库一览，文档多的在前 */
   per_kb: {

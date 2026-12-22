@@ -82,13 +82,20 @@ class OverviewTests extends ApiTestBase {
         document(kbA, 1, "ready", "done", 0);
         document(kbA, 2, "ready", "extracting", 0);
         document(kbA, 3, "failed", "none", 0);
-        // B：一份 40 天前的文档（出了近 30 天的窗）；实体与事实是 10 天前建的
+        // B：一份 40 天前的文档（窗口之前的存量）；实体一个 40 天前、一个 10 天前；事实 10 天前
         document(kbB, 4, "ready", "done", 40);
-        jdbc.update("UPDATE entities SET created_at = now() - interval '10 days' WHERE kb_id = ?", kbB);
+        List<UUID> bEntities = jdbc.queryForList("SELECT id FROM entities WHERE kb_id = ? ORDER BY id",
+                UUID.class, kbB);
+        jdbc.update("UPDATE entities SET created_at = now() - interval '40 days' WHERE id = ?", bEntities.get(0));
+        jdbc.update("UPDATE entities SET created_at = now() - interval '10 days' WHERE id = ?", bEntities.get(1));
         jdbc.update("UPDATE facts SET recorded_at = now() - interval '10 days' WHERE kb_id = ?", kbB);
 
-        // A：一对疑似重复待裁（审核页「待处理」里的重复档）
+        // A：把一个实体并进另一个（未撤销）——并掉的那个不再算实体，它身上那条边还在
         List<UUID> pair = jdbc.queryForList("SELECT id FROM entities WHERE kb_id = ? ORDER BY id", UUID.class, kbA);
+        jdbc.update("INSERT INTO entity_merges (id, kb_id, source_id, target_id) VALUES (?, ?, ?, ?)",
+                UUID.randomUUID(), kbA, pair.get(1), pair.get(0));
+        jdbc.update("UPDATE entities SET merged_into = ? WHERE id = ?", pair.get(0), pair.get(1));
+        // A：一对疑似重复待裁（审核页「待处理」里的重复档）
         jdbc.update("INSERT INTO resolution_reviews (id, kb_id, left_id, right_id) VALUES (?, ?, ?, ?)",
                 UUID.randomUUID(), kbA, pair.get(0), pair.get(1));
         // A：近 30 天的审核处理两条（一条人办的、一条后台自裁的）；40 天前的那条和别的动作不算
@@ -171,7 +178,7 @@ class OverviewTests extends ApiTestBase {
         assertEquals(2, t.path("ready").asInt());
         assertEquals(1, t.path("processing").asInt());
         assertEquals(1, t.path("failed").asInt());
-        assertEquals(4, t.path("entities").asInt(), "两个库各两个实体");
+        assertEquals(3, t.path("entities").asInt(), "A 并掉一个剩一个，B 两个");
         assertEquals(2, t.path("facts").asInt(), "两个库各一条边");
         assertEquals(0, t.path("pending").asInt());
         assertEquals(1, t.path("duplicates").asInt());
@@ -188,24 +195,41 @@ class OverviewTests extends ApiTestBase {
         JsonNode o = overview(ownerId);
         JsonNode w = o.path("last_30d");
         assertEquals(3, w.path("documents").asInt(), "40 天前的那份出了窗");
-        assertEquals(4, w.path("entities").asInt());
+        assertEquals(2, w.path("entities").asInt(), "A 没被并掉的那个 + B 十天前的那个");
         assertEquals(2, w.path("facts").asInt());
         JsonNode daily = o.path("daily");
         assertEquals(30, daily.size(), daily.toString());
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         assertEquals(today.toString(), daily.get(29).path("day").asText());
         assertEquals(today.minusDays(29).toString(), daily.get(0).path("day").asText());
-        // 今天：A 的三份文档、两个实体、一条事实
+        // 今天：A 的三份文档、一个没被并掉的实体、一条边
         assertEquals(3, daily.get(29).path("documents").asInt(), daily.get(29).toString());
-        assertEquals(2, daily.get(29).path("entities").asInt());
+        assertEquals(1, daily.get(29).path("entities").asInt());
         assertEquals(1, daily.get(29).path("facts").asInt());
-        // 10 天前：B 的两个实体、一条事实
-        assertEquals(2, daily.get(19).path("entities").asInt(), daily.get(19).toString());
+        // 10 天前：B 的一个实体、一条边
+        assertEquals(1, daily.get(19).path("entities").asInt(), daily.get(19).toString());
         assertEquals(1, daily.get(19).path("facts").asInt());
         // 其余的日子都补了 0
         for (int i = 0; i < 19; i++) {
             assertEquals(0, daily.get(i).path("documents").asInt(), "day " + i);
             assertEquals(0, daily.get(i).path("entities").asInt(), "day " + i);
+        }
+    }
+
+    @Test
+    void stockPlusDailyIsTheHeadlineNumber() throws Exception {
+        JsonNode o = overview(ownerId);
+        JsonNode base = o.path("base");
+        assertEquals(1, base.path("documents").asInt(), "B 40 天前的那份");
+        assertEquals(1, base.path("entities").asInt(), "B 40 天前的那个");
+        assertEquals(0, base.path("facts").asInt());
+        // 曲线的末端 = 存量 + 这 30 天的逐日 = 顶部的大数（三项各自成立）
+        for (String metric : List.of("documents", "entities", "facts")) {
+            long sum = 0;
+            for (JsonNode d : o.path("daily")) {
+                sum += d.path(metric).asLong();
+            }
+            assertEquals(o.path("totals").path(metric).asLong(), base.path(metric).asLong() + sum, metric);
         }
     }
 
@@ -217,7 +241,7 @@ class OverviewTests extends ApiTestBase {
         assertEquals(nameA, a.path("name").asText());
         assertEquals(kbA.toString(), a.path("id").asText());
         assertEquals(3, a.path("documents").asInt());
-        assertEquals(2, a.path("entities").asInt());
+        assertEquals(1, a.path("entities").asInt(), "并掉的那个不算");
         assertEquals(1, a.path("facts").asInt());
         assertEquals(1, a.path("pending").asInt(), "与合计里的待处理同口径");
         assertEquals(1, a.path("failed").asInt());
@@ -243,5 +267,6 @@ class OverviewTests extends ApiTestBase {
         assertEquals(0, lonely.path("per_kb").size());
         assertEquals(30, lonely.path("daily").size(), "没有库也照给 30 天的空序列");
         assertEquals(0, lonely.path("last_30d").path("entities").asInt());
+        assertEquals(0, lonely.path("base").path("entities").asInt());
     }
 }

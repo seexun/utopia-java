@@ -55,6 +55,7 @@ import LucideCheckCheck from "~icons/lucide/check-check?raw";
 import LucideChevronRight from "~icons/lucide/chevron-right?raw";
 import LucideDatabase from "~icons/lucide/database?raw";
 import LucideEllipsis from "~icons/lucide/ellipsis?raw";
+import LucideFileText from "~icons/lucide/file-text?raw";
 import LucideHistory from "~icons/lucide/history?raw";
 import LucideInbox from "~icons/lucide/inbox?raw";
 import LucideKeyRound from "~icons/lucide/key-round?raw";
@@ -122,6 +123,7 @@ const icons = [
   ["lucide:chevron-right", LucideChevronRight],
   ["lucide:database", LucideDatabase],
   ["lucide:ellipsis", LucideEllipsis],
+  ["lucide:file-text", LucideFileText],
   ["lucide:history", LucideHistory],
   ["lucide:inbox", LucideInbox],
   ["lucide:key-round", LucideKeyRound],

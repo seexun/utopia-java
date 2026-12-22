@@ -1965,7 +1965,7 @@ export const zh: Strings = {
     facts: "关系",
     sources: "数据来源",
     last30: "近 30 天",
-    trendTitle: "近 30 天新增",
+    trendTitle: "近 30 天累计",
     graphPreview: "图谱速览",
     graphOpen: "打开图谱",
     ingestTitle: "文档加工",
@@ -1986,6 +1986,7 @@ export const zh: Strings = {
     colUpdated: "更新时间",
     empty: "还没有知识库",
     added30: (n: string) => `近 30 天 +${n}`,
-    automaticOf: (auto: string) => `自动 ${auto}`
+    automaticOf: (auto: string) => `自动 ${auto}`,
+    kbsCount: (n: string) => `${n} 个库`
   }
 };

@@ -2170,7 +2170,7 @@ export const en = {
     facts: "Relations",
     sources: "Sources",
     last30: "Last 30 days",
-    trendTitle: "New in the last 30 days",
+    trendTitle: "Cumulative over 30 days",
     graphPreview: "Graph preview",
     graphOpen: "Open graph",
     ingestTitle: "Document processing",
@@ -2191,7 +2191,8 @@ export const en = {
     colUpdated: "Updated",
     empty: "No knowledge library yet",
     added30: (n: string) => `+${n} in 30 days`,
-    automaticOf: (auto: string) => `automatic ${auto}`
+    automaticOf: (auto: string) => `automatic ${auto}`,
+    kbsCount: (n: string) => `${n} libraries`
   }
 };
 

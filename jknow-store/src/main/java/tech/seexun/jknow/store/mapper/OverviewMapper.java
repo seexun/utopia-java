@@ -23,8 +23,12 @@ public interface OverviewMapper {
                      long violations, long defects, long alignment, long errata) {
     }
 
-    /** 近 30 天逐日新增的一行：metric 是 documents / entities / facts；没有记录的日子不出行。 */
+    /** 近 30 天逐日的一行：metric 是 documents / entities / facts；没有记录的日子不出行。 */
     record DayRow(LocalDate day, String metric, long count) {
+    }
+
+    /** 窗口之前的存量（与逐日同一套「现在还在」的口径）：曲线的起点。 */
+    record BaseRow(long documents, long entities, long facts) {
     }
 
     /** 不按库拆的三样：数据来源数、近 30 天的审核处理（总数、其中后台自裁的）。 */
@@ -34,8 +38,14 @@ public interface OverviewMapper {
     /** 库集合非空才会调（空集直接返回空，调用方保证）。 */
     List<KbLineRow> selectKbLines(@Param("kbIds") List<UUID> kbIds, @Param("below") float below);
 
-    /** since（UTC 那一天的零点）起到现在的逐日计数，日界按 UTC——与审核页的 14 天柱同一个日界。 */
+    /**
+     * since（UTC 那一天的零点）起到现在的逐日计数：那天创建、现在还在的对象数。
+     * 日界按 UTC——与审核页的 14 天柱同一个日界。
+     */
     List<DayRow> selectDaily(@Param("kbIds") List<UUID> kbIds, @Param("since") OffsetDateTime since);
+
+    /** since 之前的存量，口径同 {@link #selectDaily}。 */
+    BaseRow selectBase(@Param("kbIds") List<UUID> kbIds, @Param("since") OffsetDateTime since);
 
     ExtrasRow selectExtras(@Param("kbIds") List<UUID> kbIds);
 }

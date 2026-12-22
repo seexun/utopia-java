@@ -23,7 +23,9 @@ import tech.seexun.jknow.web.knowledge.rbac.VisibleKbs;
  * 只读、不缓存（与其它读面同一个理由：数字跟着库走，陈旧的总览比慢一点的总览更坏）。
  *
  * <p>合计是把各库行加出来的，不是另起一条 SQL 数的：合计恒等于各库之和。
- * 逐日序列缺的日子补 0（柱子要等距），日界按 UTC，与审核页的 14 天柱一致。
+ * 逐日序列缺的日子补 0（曲线要等距），日界按 UTC，与审核页的 14 天柱一致。
+ * 逐日数的是「那天创建、现在还在」的对象，所以 {@code base + Σdaily} 就是合计里的大数
+ * （关系差一个派生矛盾的幽灵边数——它们不按时间分布，不进曲线）。
  */
 @Service
 public class OverviewService {
@@ -38,8 +40,8 @@ public class OverviewService {
         this.overview = overview;
     }
 
-    public record Overview(Totals totals, @JsonProperty("last_30d") Window last30, List<Day> daily,
-                           List<KbLine> perKb) {
+    public record Overview(Totals totals, @JsonProperty("last_30d") Window last30, Base base,
+                           List<Day> daily, List<KbLine> perKb) {
     }
 
     /**
@@ -56,11 +58,15 @@ public class OverviewService {
         static final Totals EMPTY = new Totals(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 
-    /** 近 30 天新增。 */
+    /** 近 30 天新增（现存对象的逐日之和）。 */
     public record Window(long documents, long entities, long facts) {
     }
 
-    /** 一天的新增（含补 0 的天）。 */
+    /** 30 天窗口之前的存量：累计曲线的起点，口径与逐日相同。 */
+    public record Base(long documents, long entities, long facts) {
+    }
+
+    /** 一天的数（含补 0 的天）：那天创建、现在还在的对象。 */
     public record Day(LocalDate day, long documents, long entities, long facts) {
     }
 
@@ -73,25 +79,28 @@ public class OverviewService {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
         List<UUID> ids = visible.of(user).ids();
         if (ids.isEmpty()) {
-            return new Overview(Totals.EMPTY, new Window(0, 0, 0), emptyDays(today), List.of());
+            return new Overview(Totals.EMPTY, new Window(0, 0, 0), new Base(0, 0, 0), emptyDays(today),
+                    List.of());
         }
         List<KbLineRow> lines = overview.selectKbLines(ids, ReviewService.LOW_CONFIDENCE_BELOW);
         OverviewMapper.ExtrasRow extras = overview.selectExtras(ids);
+        OffsetDateTime since = today.minusDays(DAYS - 1).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
+        OverviewMapper.BaseRow base = overview.selectBase(ids, since);
 
         Map<LocalDate, Day> byDay = new HashMap<>();
         for (Day d : emptyDays(today)) {
             byDay.put(d.day(), d);
         }
-        OffsetDateTime since = today.minusDays(DAYS - 1).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
         for (DayRow r : overview.selectDaily(ids, since)) {
             Day d = byDay.get(r.day());
             if (d == null) {
                 continue;
             }
+            // 同一天同一指标可能来两行（关系：断言的边与派生的边各一行），是相加不是覆盖
             byDay.put(r.day(), switch (r.metric()) {
-                case "documents" -> new Day(d.day(), r.count(), d.entities(), d.facts());
-                case "entities" -> new Day(d.day(), d.documents(), r.count(), d.facts());
-                default -> new Day(d.day(), d.documents(), d.entities(), r.count());
+                case "documents" -> new Day(d.day(), d.documents() + r.count(), d.entities(), d.facts());
+                case "entities" -> new Day(d.day(), d.documents(), d.entities() + r.count(), d.facts());
+                default -> new Day(d.day(), d.documents(), d.entities(), d.facts() + r.count());
             });
         }
         List<Day> daily = new ArrayList<>(byDay.values());
@@ -105,7 +114,8 @@ public class OverviewService {
         perKb.sort(Comparator.comparingLong(KbLine::documents).reversed()
                 .thenComparing(KbLine::name));
 
-        return new Overview(totals(lines, extras), window(daily), List.copyOf(daily), perKb);
+        return new Overview(totals(lines, extras), window(daily),
+                new Base(base.documents(), base.entities(), base.facts()), List.copyOf(daily), perKb);
     }
 
     /** 合计 = 各库行之和；ready、others、kbs 三个是派生的。 */
