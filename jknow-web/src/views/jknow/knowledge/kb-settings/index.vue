@@ -102,7 +102,8 @@ const autoResolve = ref(false);
 // 治理（0025）：**缺省关**——它会合并实体；打开就开始，关掉就停
 const governance = ref(false);
 const inferMins = ref(60);
-const ontoLang = ref<"en" | "zh">("en");
+// 缺省中文（V0126 起）：库详情没到之前的瞬时值，到了就被 watch 覆盖
+const ontoLang = ref<"en" | "zh">("zh");
 /* 命名空间：导出、SPARQL、本体版本快照里给自己铸的 IRI 用的地址，与 Turtle 头 / SPARQL 里的前缀。
    前缀表按行编辑，保存时并成对象 */
 const baseIri = ref("");

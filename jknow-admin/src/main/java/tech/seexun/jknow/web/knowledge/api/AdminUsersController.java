@@ -118,7 +118,8 @@ public class AdminUsersController {
         }
         ObjectNode out = mapper.createObjectNode();
         out.put("worker_concurrency", workers == null ? 64 : workers);
-        out.put("default_ontology_lang", ontoLang == null ? "en" : ontoLang);
+        // 没有部署设置行时的兜底是中文（V0126 起与列缺省一致；原系统 'en'）
+        out.put("default_ontology_lang", ontoLang == null ? "zh" : ontoLang);
         out.set("model_limits", mapper.valueToTree(limits));
         out.put("default_model_concurrency", dflt == null ? 10 : dflt);
         out.set("models_in_use", inUse);

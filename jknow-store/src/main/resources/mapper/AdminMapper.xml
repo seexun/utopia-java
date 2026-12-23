@@ -19,7 +19,7 @@
     </constructor>
   </resultMap>
 
-  <!-- access.rs:203-210（default_ontology_lang：缺省 'en'——缺省在 service 侧给） -->
+  <!-- access.rs:203-210（default_ontology_lang：缺省 'zh'——V0126 起，原系统 'en'；缺省在 service 侧给） -->
   <select id="selectDefaultOntologyLang" resultType="java.lang.String">
     SELECT default_ontology_lang FROM deployment_settings LIMIT 1
   </select>

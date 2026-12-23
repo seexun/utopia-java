@@ -10,7 +10,7 @@ import tech.seexun.jknow.store.entity.ModelLimitRow;
  */
 public interface AdminMapper {
 
-    /** access.rs:203-210 default_ontology_lang（缺省 'en'）。 */
+    /** access.rs:203-210 default_ontology_lang（缺省 'zh'——V0126 起，原系统 'en'；缺省在 service 侧给）。 */
     String selectDefaultOntologyLang();
 
     /** access.rs:223-232 worker_concurrency（缺省 64，与列缺省一致）。 */

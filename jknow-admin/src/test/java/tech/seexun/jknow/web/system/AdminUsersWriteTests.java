@@ -78,9 +78,9 @@ public class AdminUsersWriteTests extends ApiTestBase {
         }
         jdbc.update("DELETE FROM workspaces WHERE id = ?", wsId);
         jdbc.update("DELETE FROM organizations WHERE id = ?", orgId);
-        // 部署设置还原成迁移缺省（V0001/V0011），不把测试值留给同类
+        // 部署设置还原成迁移缺省（V0001/V0011/V0126），不把测试值留给同类
         jdbc.update("UPDATE deployment_settings SET worker_concurrency = 64,"
-                + " default_model_concurrency = 10, default_ontology_lang = 'en'");
+                + " default_model_concurrency = 10, default_ontology_lang = 'zh'");
         jdbc.update("DELETE FROM model_concurrency WHERE base_url = ?", "wtest://models/" + RUN);
     }
 

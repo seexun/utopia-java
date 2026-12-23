@@ -44,7 +44,7 @@ public interface KbFamilyMapper {
 
     /**
      * kbs.rs:50-56 INSERT：部署的第一个库自动 is_default；ontology_lang 取部署默认
-     * （deployment_settings LIMIT 1，缺省 'en'）。RETURNING *（KbRow 全 20 列）。
+     * （deployment_settings LIMIT 1，缺省 'zh'——V0126 起，原系统 'en'）。RETURNING *（KbRow 全 24 列）。
      */
     KbRow insertKb(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId,
                    @Param("name") String name, @Param("kind") String kind,

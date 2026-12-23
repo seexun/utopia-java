@@ -59,8 +59,8 @@ class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
      *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
-     *  + V0120 + V0121 + V0122 + V0123 + V0124 + V0125 */
-    private static final int MIGRATION_COUNT = 126;
+     *  + V0120 + V0121 + V0122 + V0123 + V0124 + V0125 + V0126 */
+    private static final int MIGRATION_COUNT = 127;
 
     /** V0105 后 2100-2299 区间 27 行（3 M + 8 C + 16 F，见下）+ V0121 的 2 行（C 2204 图谱查询
      *  + F 2191 权限位载体）= 29 */
@@ -104,12 +104,16 @@ class MigrationTests {
     }
 
     private static int queryInt(String sql) throws SQLException {
+        return Integer.parseInt(queryString(sql));
+    }
+
+    private static String queryString(String sql) throws SQLException {
         try (var conn = DriverManager.getConnection(
                 POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
              var stmt = conn.createStatement();
              var rs = stmt.executeQuery(sql)) {
-            assertTrue(rs.next(), "计数查询应返回一行: " + sql);
-            return rs.getInt(1);
+            assertTrue(rs.next(), "查询应返回一行: " + sql);
+            return rs.getString(1);
         }
     }
 
@@ -117,7 +121,7 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0125 共 126 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0126 共 127 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
@@ -272,6 +276,16 @@ class MigrationTests {
                         + "WHERE con.contype='c' AND rel.relname='knowledge_bases' "
                         + "AND pg_get_constraintdef(con.oid) LIKE '%jsonb_typeof(extraction_kinds) = %'"),
                 "V0125：extraction_kinds 上有「必须是数组」的 CHECK");
+        // —— V0126 断言：本体语言缺省中文——两列的缺省都是 'zh'；种子的部署设置行（V0001 按旧缺省
+        //    种下的是 'en'）被迁移改成 'zh'，全新部署与升级上来的部署一个样，新建库读的正是它 ——
+        assertEquals(2, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                        + "AND table_name IN ('deployment_settings', 'knowledge_bases') "
+                        + "AND column_name IN ('default_ontology_lang', 'ontology_lang') "
+                        + "AND column_default LIKE '%''zh''%'"),
+                "V0126：default_ontology_lang 与 ontology_lang 两列的缺省都应是 'zh'");
+        assertEquals("zh", queryString("SELECT default_ontology_lang FROM deployment_settings"),
+                "V0126：种子的部署设置行应是中文——只改列缺省改不动它，全新部署装出来仍是英文");
         // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 9 C（2120 保留+新 7+V0121 的 2204）+ 17 F = 29 ——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299"),

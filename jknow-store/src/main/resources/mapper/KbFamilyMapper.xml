@@ -149,13 +149,14 @@
 
   <!-- 写面（M4 任务 6；kbs.rs:39-217 逐字）。 -->
 
-  <!-- kbs.rs:50-56（INSERT：第一个库 is_default=NOT EXISTS；ontology_lang 取部署默认） -->
+  <!-- kbs.rs:50-56（INSERT：第一个库 is_default=NOT EXISTS；ontology_lang 取部署默认）。
+       兜底值 V0126 起是 'zh'（原系统 'en'）：与 deployment_settings.default_ontology_lang 的缺省同一个值 -->
   <select id="insertKb" resultMap="kbRow">
     INSERT INTO knowledge_bases
         (id, workspace_id, name, kind, description, is_default, ontology_lang)
     VALUES (#{id}, #{workspaceId}, #{name}, #{kind}, #{description},
             NOT EXISTS (SELECT 1 FROM knowledge_bases WHERE workspace_id = #{workspaceId}),
-            COALESCE((SELECT default_ontology_lang FROM deployment_settings LIMIT 1), 'en'))
+            COALESCE((SELECT default_ontology_lang FROM deployment_settings LIMIT 1), 'zh'))
     RETURNING *
   </select>
 

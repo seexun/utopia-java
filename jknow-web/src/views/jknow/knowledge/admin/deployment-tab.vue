@@ -68,7 +68,7 @@ const clamp = (v: number) => Math.max(1, Math.min(256, v || 1));
             :key="l"
             type="button"
             class="rounded-ctl px-3 py-1 text-sub font-medium transition-colors disabled:opacity-40"
-            :class="(dep.data.value?.default_ontology_lang ?? 'en') === l ? 'bg-card text-link shadow-card' : 'text-ink-2 hover:text-ink'"
+            :class="(dep.data.value?.default_ontology_lang ?? 'zh') === l ? 'bg-card text-link shadow-card' : 'text-ink-2 hover:text-ink'"
             :disabled="dep.isLoading.value || save.isPending.value"
             @click="save.mutate({ ontologyLang: l })"
           >
