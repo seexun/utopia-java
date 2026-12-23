@@ -553,11 +553,15 @@ export const en = {
       truncated_reply: "The model's reply was cut off",
       quote_not_in_chunk:
         "Kept, but the quoted sentence is not in the text verbatim",
+      value_not_in_quote: "The value is not in its own quoted sentence",
       time_not_in_quote: "A time mention's words are not in the text",
       unknown_ref: "The item points at nothing in the reply",
+      name_not_in_text: "An extra name is not in the passage",
+      name_claimed_by_another: "An extra name is already another thing's name",
       chunk_unextracted: "A passage the endpoint could not answer for",
       phrase_is_value: "Kept, but the phrase is the value itself",
       phrase_is_subject: "Kept, but the phrase is the subject's own name",
+      object_undeclared: "Kept, but the object was not listed and is written as a value",
       out_of_scope: "Outside what this knowledge base records"
     } as Record<string, string>,
     // 来源级重抽：不危险，只是费时费钱——轻确认，文案直说成本与保留项
