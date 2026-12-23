@@ -54,11 +54,13 @@ class ExplorationDescribesDataTests extends StoreTestBase {
 
     /** kbs.rs update 的 data_conventions 档（其余字段全 null = 不动）。 */
     private void setConventions(String conventions) {
-        kbs.updateKb(kb, null, null, null, null, null, null, null, null, null, conventions, null, null);
+        kbs.updateKb(kb, null, null, null, null, null, null, null, null, null, conventions, null,
+                null, null, null);
     }
 
     private void rename(String name) {
-        kbs.updateKb(kb, name, null, null, null, null, null, null, null, null, null, null, null);
+        kbs.updateKb(kb, name, null, null, null, null, null, null, null, null, null, null, null,
+                null, null);
     }
 
     @Test

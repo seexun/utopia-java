@@ -15,7 +15,10 @@
      2026-12-15 加 Data import（数据导入）一节：RDF 导入的入口从文库页头挪来（用户走查：
      文库页的一行是一篇文档，导进来的本体与实体在文档表里看不见——入口在、结果不在；
      这是库级、低频的一次性动作，与成员、删库同类）。节标题行的主按钮 + 记录表，
-     没有筛选所以不给搜索卡；细账与导入流程在 rdf-import-panel.tsx。 -->
+     没有筛选所以不给搜索卡；细账与导入流程在 rdf-import-panel.tsx。
+     2026-12-23 加「抽取范围」一卡（V0125）：库主人用类别清单（硬闸——清单外的东西不进图）
+     与范围说明（软约束——进抽取提示词由模型判断）划定这个库抽什么，两项一个保存，排在
+     「本体的语言」之后（两者都是「模型读什么」的设定）。没有说明文字（全站规矩）。 -->
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -88,7 +91,7 @@ const requeue = useMutation({
 
 const section = ref<Section>("general");
 
-/* ---------- 常规的五张卡，五个保存（各卡只送自己那几项） ---------- */
+/* ---------- 常规的六张卡，六个保存（各卡只送自己那几项） ---------- */
 const name = ref("");
 const desc = ref("");
 const visibility = ref<"open" | "restricted">("open");
@@ -104,6 +107,10 @@ const ontoLang = ref<"en" | "zh">("en");
    前缀表按行编辑，保存时并成对象 */
 const baseIri = ref("");
 const prefixRows = ref<{ prefix: string; iri: string }[]>([]);
+/* 抽取范围（V0125）：类别清单（空 = 不限类别）与范围说明（空 = 没有）。两样都空 = 不限制。
+   清单拷一份出来编辑：el-select 就地改数组，不能动查询缓存里的那份 */
+const scopeKinds = ref<string[]>([]);
+const scopeText = ref("");
 const confirmDelete = ref(false);
 const error = ref<string | null>(null);
 
@@ -121,6 +128,8 @@ watch(
     ontoLang.value = k.ontology_lang;
     baseIri.value = k.base_iri ?? "";
     prefixRows.value = rowsOf(k.prefixes);
+    scopeKinds.value = [...k.extraction_kinds];
+    scopeText.value = k.extraction_scope ?? "";
   },
   { immediate: true }
 );
@@ -165,6 +174,13 @@ const langDirty = computed(
 /** 地址或前缀表有一样与库里存的不一样，就是改过（比较形状见 namespace-form） */
 const namespaceDirty = computed(() =>
   namespaceChanged(baseIri.value, prefixRows.value, kb.data.value ?? {})
+);
+const scopeDirty = computed(
+  () =>
+    !!kb.data.value &&
+    (JSON.stringify(scopeKinds.value.map(k => k.trim())) !==
+      JSON.stringify(kb.data.value.extraction_kinds) ||
+      scopeText.value.trim() !== (kb.data.value.extraction_scope ?? ""))
 );
 const justSaved = ref("");
 async function save(card: string, fields: Record<string, unknown>) {
@@ -705,6 +721,69 @@ async function retryImport(im: RdfImportView) {
                     >
                       {{ LANG_NAMES[l] }}
                     </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 抽取范围（V0125）：类别清单是硬闸（清单外的东西不进图），范围说明进提示词由模型
+                   判断。两项一个保存。类别用可新建的多选——回车成词，省掉一套分隔符规则 -->
+              <div
+                class="rounded-card border border-line bg-card"
+                data-testid="kb-scope-card"
+              >
+                <div class="flex-bc gap-3 border-b border-line px-5 py-4">
+                  <div class="min-w-0 text-card-title font-semibold text-ink">
+                    {{ S.kbset.cardScope }}
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <span
+                      v-if="justSaved === 'scope' && !scopeDirty"
+                      class="text-sub text-ink-2"
+                      >{{ S.kbset.saved }}</span
+                    >
+                    <el-button
+                      type="primary"
+                      :disabled="!scopeDirty || saving"
+                      data-testid="kb-scope-save"
+                      @click="
+                        save('scope', {
+                          extraction_kinds: scopeKinds.map(k => k.trim()),
+                          extraction_scope: scopeText.trim()
+                        })
+                      "
+                    >
+                      {{ S.kbset.save }}
+                    </el-button>
+                  </div>
+                </div>
+                <div class="space-y-3 px-5 py-4">
+                  <div class="form-row max-w-xl">
+                    <label class="text-body font-bold text-ink">{{
+                      S.kbset.scopeKinds
+                    }}</label>
+                    <el-select
+                      v-model="scopeKinds"
+                      multiple
+                      filterable
+                      allow-create
+                      default-first-option
+                      :reserve-keyword="false"
+                      :placeholder="S.kbset.scopeKindsPlaceholder"
+                      class="w-full"
+                      data-testid="kb-scope-kinds"
+                    />
+                  </div>
+                  <div class="form-row max-w-xl">
+                    <label class="text-body font-bold text-ink">{{
+                      S.kbset.scopeText
+                    }}</label>
+                    <el-input
+                      v-model="scopeText"
+                      type="textarea"
+                      :rows="4"
+                      class="w-full"
+                      data-testid="kb-scope-text"
+                    />
                   </div>
                 </div>
               </div>

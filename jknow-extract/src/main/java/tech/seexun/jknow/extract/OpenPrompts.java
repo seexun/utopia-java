@@ -11,6 +11,11 @@ import tech.seexun.jknow.llm.ChatClient.ChatMessage;
  * 原文的字抄，不算日期、不归一。本体是之后套上去的视图，不是抽取时的筛子。提示词里唯一
  * 逐块变化的是正文、开头与已知实体，所以系统消息是一个常量——前缀缓存能命中的就是它。
  *
+ * <p>唯一的例外是库的抽取范围（V0125，原系统没有）：库主人可以用类别清单与范围说明划定
+ * 这个库抽什么。它作为第 10 条接在系统消息<b>末尾</b>——规则与示例仍是跨库共享的前缀；范围
+ * 只由库里存的两列决定，同一个库每一块调用的系统消息相同。没配范围的库，这一条是空串，
+ * 系统消息与没有这个功能时逐字相同（{@link #scopeBlock}）。
+ *
  * <p>陈述指东西用名字不按编号、引文每条自己抄一遍：编号版在一块密集的财报上实测
  * deepseek-v4-flash 把 id 串了位（同一块两次回复编号还不一致）；名字 + 逐条引文版
  * 333 条里 0 条编造。多花的 token 买的是不串位。
@@ -123,6 +128,47 @@ public final class OpenPrompts {
         return OPEN_SYSTEM.replace("{TABLE}", table);
     }
 
+    /** 系统消息 + 库的抽取范围（V0125）：范围块接在末尾，没配范围的库与上面那个逐字相同。 */
+    public static String systemFor(String passage, ExtractionScope scope) {
+        return systemFor(passage) + scopeBlock(scope);
+    }
+
+    /**
+     * 抽取范围块（V0125，原系统没有）：系统消息的第 10 条。类别那句、说明那句各在自己的那项
+     * 非空时才出现。没配范围返回空串。
+     *
+     * <p>类别词要求照抄清单：服务端拿回复里的类别逐条对清单
+     * （{@link ExtractionScope#dropOutOfKind}），模型自造的词对不上就会被拦，所以不给它自造
+     * 的余地。{@code oos} 是「这一段为什么是空的」的解释：四个数组留空时才带上它；文档自身
+     * 的日期（t）仍要写，别的段落的相对时间靠它算。
+     *
+     * <p>措辞避开 {@code Entity types} / {@code Relation types}：那两句是旧提示词里筛子的名字，
+     * 测试钉着它们不许出现。
+     */
+    public static String scopeBlock(ExtractionScope scope) {
+        if (scope.isEmpty()) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder("\n\n10. This knowledge base records only what its owner"
+                + " has defined, and this narrows rules 1 to 4.");
+        if (scope.gated()) {
+            out.append(" Its kinds of thing are exactly these: ").append(String.join(", ", scope.kinds()))
+                    .append(". List a thing only when it is one of them, with its word from this list"
+                            + " as its kind, copied exactly; never squeeze another thing into a listed"
+                            + " kind.");
+        }
+        if (!scope.text().isEmpty()) {
+            out.append(" What the owner says this knowledge base is about:\n\"\"\"\n")
+                    .append(scope.text()).append("\n\"\"\"");
+        }
+        out.append(" Leave out everything else, with every statement that would have such a thing"
+                + " as subject or object. A passage that has nothing to list or state under this rule"
+                + " gives empty \"e\", \"s\" and \"n\" with \"oos\": 1, in place of the empty output"
+                + " of rule 9 (\"t\" is still written when the passage states a date of the document"
+                + " itself).");
+        return out.toString();
+    }
+
     /**
      * open.rs:256-278 build_open_messages：两条消息 = 常量系统消息 + {@code Document:} /
      * 开头 / 已知实体 / {@code Passage:}。已知实体紧挨着正文（服从性靠位置）。没有文档
@@ -130,9 +176,16 @@ public final class OpenPrompts {
      */
     public static List<ChatMessage> buildOpenMessages(String filename, List<KnownEntity> known,
                                                       String opening, String chunkText) {
+        return buildOpenMessages(filename, known, opening, chunkText, ExtractionScope.NONE);
+    }
+
+    /** 同上，带库的抽取范围（V0125）：只多系统消息末尾的那一条，用户消息一字不动。 */
+    public static List<ChatMessage> buildOpenMessages(String filename, List<KnownEntity> known,
+                                                      String opening, String chunkText,
+                                                      ExtractionScope scope) {
         String user = "Document: " + filename + "\n" + openingBlock(opening) + knownBlock(known)
                 + "\nPassage:\n" + chunkText;
-        return List.of(ChatMessage.system(systemFor(chunkText)), ChatMessage.user(user));
+        return List.of(ChatMessage.system(systemFor(chunkText, scope)), ChatMessage.user(user));
     }
 
     /**

@@ -98,6 +98,13 @@ public class ExtractionDropsService {
         public static final String PHRASE_IS_VALUE = "phrase_is_value";
         /** 短语就是主语的名字：同上，另一种写法，同样照落。 */
         public static final String PHRASE_IS_SUBJECT = "phrase_is_subject";
+        /**
+         * 不在抽取范围内（V0125）：库主人用类别清单与范围说明划了范围，这是范围外的那部分——
+         * 模型仍列出的清单外东西、以它为主语或宾语的陈述与别名、整段都不在范围内的段落。
+         * <b>与其余原因码不同，这不是模型的错，是库的设定</b>：不进未抽成的名单，文档照样完成。
+         * detail 分四种：东西、陈述、别名、整段（样例是 {@code #块序: 段首}）。
+         */
+        public static final String OUT_OF_SCOPE = "out_of_scope";
     }
 
     /** extraction_drops.rs:63-87 {@code record}：记一条丢弃信号。 */

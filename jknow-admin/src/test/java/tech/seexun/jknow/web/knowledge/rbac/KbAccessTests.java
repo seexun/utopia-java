@@ -183,6 +183,6 @@ class KbAccessTests extends StoreTestBase {
                 (rs, i) -> new KbRow(rs.getObject("id", UUID.class),
                         rs.getObject("workspace_id", UUID.class), null, null, null, false, null, null,
                         rs.getString("visibility"), false, null, false, 0, null, false, false, null,
-                        null, null, null, null, null), id);
+                        null, null, null, null, null, null, null), id);
     }
 }

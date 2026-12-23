@@ -557,7 +557,8 @@ export const en = {
       unknown_ref: "The item points at nothing in the reply",
       chunk_unextracted: "A passage the endpoint could not answer for",
       phrase_is_value: "Kept, but the phrase is the value itself",
-      phrase_is_subject: "Kept, but the phrase is the subject's own name"
+      phrase_is_subject: "Kept, but the phrase is the subject's own name",
+      out_of_scope: "Outside what this knowledge base records"
     } as Record<string, string>,
     // 来源级重抽：不危险，只是费时费钱——轻确认，文案直说成本与保留项
     reExtractSource: "Re-extract",
@@ -2048,6 +2049,10 @@ export const en = {
     nsPrefix: "Prefix",
     nsIri: "IRI",
     nsAddPrefix: "Add prefix",
+    cardScope: "Extraction scope",
+    scopeKinds: "Kinds to record",
+    scopeText: "Scope in your words",
+    scopeKindsPlaceholder: "Type and press Enter",
     defaultOpenLabel: "Open",
     activity: "Activity",
     auditAllActions: "All actions",

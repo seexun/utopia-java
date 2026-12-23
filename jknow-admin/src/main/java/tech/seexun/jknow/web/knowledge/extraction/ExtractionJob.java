@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tech.seexun.jknow.common.uuids.Uuids;
+import tech.seexun.jknow.extract.ExtractionScope;
 import tech.seexun.jknow.extract.OpenParser.OpenEntity;
 import tech.seexun.jknow.extract.OpenParser.OpenExtraction;
 import tech.seexun.jknow.extract.OpenParser.OpenStatement;
@@ -60,6 +61,13 @@ import tech.seexun.jknow.store.mapper.KbMapper;
  * extraction_drops + unextracted 跳过，抽成了的那些照常收尾（时间解析、待确认的那一声
  * 通知不跟着没，#1187），错留到最后再报。记忆日志（await_nod）的陈述先进待确认表等人
  * 点头（0015），点头时才落成开放陈述。
+ *
+ * <p><b>抽取范围</b>（V0125，原系统没有）：库主人用类别清单与范围说明划定这个库抽什么
+ * （{@link ExtractionScope}）。范围说明进提示词，由模型判断；类别清单是硬闸——回复里类别
+ * 不在清单上的东西在解析之后、算名字向量之前就被摘掉，以它为主语或宾语的陈述、它的别名
+ * 整条不写；整段都不在范围内的段落跳过。这些都记进 extraction_drops（{@code out_of_scope}）
+ * 让它可量，但<b>不算故障</b>：不进 unextracted，文档照样完成。推送来的陈述与记忆文档不受
+ * 范围限制。范围只管本轮起的抽取，不回头改已有的图（重抽只加不减）。
  */
 @Component
 public class ExtractionJob {
@@ -526,6 +534,8 @@ public class ExtractionJob {
         final Map<String, List<UUID>> handledByName = new HashMap<>();
         final Map<String, UUID> ambiguousBareCache = new HashMap<>();
         final Set<String> touchedNames = new HashSet<>();
+        // 类别闸（V0125）摘掉的东西的名字：陈述、别名再指到它们时整条不写
+        final Set<String> outOfScope = new HashSet<>();
         final List<Map.Entry<Integer, String>> unextracted = new ArrayList<>();
         boolean needsAdjudication;
         boolean humanReviewsFound;
@@ -547,6 +557,11 @@ public class ExtractionJob {
                 awaitNod ? null : writes.selectOpeningChunk(documentId);
 
         RunState st = new RunState();
+        // 抽取范围（V0125）：只管问模型的那条路。推送来的陈述是契约、记忆是人明说要记的，
+        // 都不受范围限制。每篇文档现读库行，所以改了范围不用重启
+        ExtractionScope extractionScope = pushed || awaitNod
+                ? ExtractionScope.NONE
+                : ExtractionScope.of(kb.extractionKinds(), kb.extractionScope());
         // 类别词已经绑到类的（0044 对齐第一片）：提及带着类去消解，同名不同类才分得开
         Map<String, UUID> boundTypes = typeBindings.boundMap(kbId);
         // 名字向量的嵌入客户端。没配嵌入模型就是 null：召回退回字面相等，抽取照常
@@ -575,11 +590,18 @@ public class ExtractionJob {
             // 不受它管
             List<KnownEntity> shown = extractKnownInPrompt ? known : List.of();
             ChunkParsed parsed = callAndParseOneChunk(settings, client, embed, kbId, documentId,
-                    doc.filename(), chunk, opening, shown, pushed, st);
+                    doc.filename(), chunk, opening, shown, extractionScope, pushed, st);
             if (parsed == null) {
                 continue;
             }
             extractedChunks.add(chunk.id());
+            // 整段不在范围内：记一笔就过。下面的时间条目照核（文档自身的日期别的段落要用），
+            // apply 那半步对着三个空数组无事可做，只把分块打上标
+            if (!extractionScope.isEmpty() && parsed.extraction.outOfScope) {
+                drops.dropSignal(kbId, documentId, ExtractionDropsService.Reason.OUT_OF_SCOPE,
+                        "the passage states nothing this knowledge base records",
+                        "#" + chunk.seq() + ": " + chunk.text());
+            }
             for (TimeEntry entry : parsed.extraction.time) {
                 // 字要原样在这一块里（与名字、引文同一条规矩）；核不到的不算
                 int[] at = locate(chunk.text(), entry.words());
@@ -837,7 +859,8 @@ public class ExtractionJob {
     ChunkParsed callAndParseOneChunk(LlmSettingsRow settings, ChatClient client,
                                      EmbedClient embed, UUID kbId, UUID documentId,
                                      String filename, ChunkForExtract chunk, String opening,
-                                     List<KnownEntity> known, boolean pushed, RunState st)
+                                     List<KnownEntity> known, ExtractionScope scope,
+                                     boolean pushed, RunState st)
             throws InterruptedException {
         // 推送来的陈述：块就是契约，解析它而不是问模型（0054）。下面从解析起一步不变
         String replyText;
@@ -850,7 +873,7 @@ public class ExtractionJob {
                 throw new IllegalStateException("Chat model not configured; cannot extract");
             }
             List<ChatMessage> messages = tech.seexun.jknow.extract.OpenPrompts.buildOpenMessages(
-                    filename, known, opening, chunk.text());
+                    filename, known, opening, chunk.text(), scope);
             // 温度 0：照抄原文的活不该靠采样——端点缺省 1.0 时同一块两次回复密度差三倍
             Reply reply;
             try {
@@ -899,6 +922,15 @@ public class ExtractionJob {
         if (extraction.skipped > 0) {
             drops.dropSignal(kbId, documentId, ExtractionDropsService.Reason.MALFORMED_ITEM,
                     extraction.skipped + " items in the open reply were malformed", null);
+        }
+        // 类别闸（V0125）：清单外的东西从回复里摘掉。放在算名字向量之前——被摘的东西不
+        // 花嵌入调用；后面的消解与陈述都见不到它。摘掉的名字记下来，陈述与别名再指到
+        // 它们时不写（apply 那半步）
+        for (OpenEntity e : scope.dropOutOfKind(extraction)) {
+            drops.dropSignal(kbId, documentId, ExtractionDropsService.Reason.OUT_OF_SCOPE,
+                    "a thing is of a kind this knowledge base does not record",
+                    e.name() + " (" + e.kind() + ")");
+            st.outOfScope.add(nameKey(e.name()));
         }
         // 名字向量（0041 决定 3 通道 2）：这一块里有名字的东西各算一条；算不出来不拦抽取，
         // 只是这一块少一条召回通道
@@ -986,6 +1018,14 @@ public class ExtractionJob {
                 continue;
             }
             UUID subject = place(kbId, local, st.knownByName, deferred, st.described, s.subject());
+            // 主语被类别闸摘掉（V0125）：整条不写。落得到实体的照常写——同一个名字本文档
+            // 前面以合规的类别认下过，这里类别写错了不该连累陈述
+            if (subject == null && st.outOfScope.contains(nameKey(s.subject()))) {
+                drops.dropSignal(kbId, documentId, ExtractionDropsService.Reason.OUT_OF_SCOPE,
+                        "a statement is about a thing this knowledge base does not record",
+                        s.subject());
+                continue;
+            }
             if (subject == null) {
                 drops.dropSignal(kbId, documentId, ExtractionDropsService.Reason.UNKNOWN_REF,
                         "a statement's subject is not a listed thing", s.subject());
@@ -1000,6 +1040,14 @@ public class ExtractionJob {
             String objectName = s.object() == null ? null : s.object().strip();
             if (objectName != null && !objectName.isEmpty()) {
                 object = place(kbId, local, st.knownByName, deferred, st.described, objectName);
+                // 宾语被类别闸摘掉（V0125）：整条不写。走下面那档会把范围外的东西写成字面值
+                // 留在图里（「董事长 = 某人」），那正是范围要挡的
+                if (object == null && st.outOfScope.contains(nameKey(objectName))) {
+                    drops.dropSignal(kbId, documentId, ExtractionDropsService.Reason.OUT_OF_SCOPE,
+                            "a statement is about a thing this knowledge base does not record",
+                            objectName);
+                    continue;
+                }
                 if (object == null) {
                     // 宾语写了名字但没在清单上：模型漏列了它。陈述照落，宾语落成字面值——
                     // 不凭空建实体，也不丢这条话（#559 的那一档）
@@ -1141,6 +1189,13 @@ public class ExtractionJob {
                     continue;
                 }
                 UUID id = place(kbId, local, st.knownByName, deferred, st.described, n.entity());
+                // 别名指向被类别闸摘掉的东西（V0125）：不记
+                if (id == null && st.outOfScope.contains(nameKey(n.entity()))) {
+                    drops.dropSignal(kbId, documentId, ExtractionDropsService.Reason.OUT_OF_SCOPE,
+                            "an extra name belongs to a thing this knowledge base does not record",
+                            n.entity());
+                    continue;
+                }
                 if (id == null) {
                     drops.dropSignal(kbId, documentId, ExtractionDropsService.Reason.UNKNOWN_REF,
                             "a name's thing is not a listed thing", n.entity());

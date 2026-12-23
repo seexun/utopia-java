@@ -59,8 +59,8 @@ class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
      *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
-     *  + V0120 + V0121 + V0122 + V0123 + V0124 */
-    private static final int MIGRATION_COUNT = 125;
+     *  + V0120 + V0121 + V0122 + V0123 + V0124 + V0125 */
+    private static final int MIGRATION_COUNT = 126;
 
     /** V0105 后 2100-2299 区间 27 行（3 M + 8 C + 16 F，见下）+ V0121 的 2 行（C 2204 图谱查询
      *  + F 2191 权限位载体）= 29 */
@@ -117,7 +117,7 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0124 共 125 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0125 共 126 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
@@ -250,6 +250,28 @@ class MigrationTests {
                         + "AND table_name='knowledge_bases' AND column_name='prefixes' "
                         + "AND data_type='jsonb' AND column_default LIKE '%jsonb%'"),
                 "V0124：prefixes 是 jsonb，缺省空对象");
+        // —— V0125 断言：抽取范围——knowledge_bases 的两列（extraction_kinds 缺省空数组且必须是数组、
+        //    extraction_scope 可空）。只加列不加表，上面的表数不变 ——
+        assertEquals(2, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                        + "AND table_name='knowledge_bases' "
+                        + "AND column_name IN ('extraction_kinds', 'extraction_scope')"),
+                "V0125：knowledge_bases 应有 extraction_kinds 与 extraction_scope 两列");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                        + "AND table_name='knowledge_bases' AND column_name='extraction_kinds' "
+                        + "AND data_type='jsonb' AND is_nullable='NO' AND column_default LIKE '%[]%'"),
+                "V0125：extraction_kinds 是 jsonb，不许空，缺省空数组");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                        + "AND table_name='knowledge_bases' AND column_name='extraction_scope' "
+                        + "AND data_type='text' AND is_nullable='YES'"),
+                "V0125：extraction_scope 是 text，可空");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_constraint con JOIN pg_class rel ON rel.oid = con.conrelid "
+                        + "WHERE con.contype='c' AND rel.relname='knowledge_bases' "
+                        + "AND pg_get_constraintdef(con.oid) LIKE '%jsonb_typeof(extraction_kinds) = %'"),
+                "V0125：extraction_kinds 上有「必须是数组」的 CHECK");
         // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 9 C（2120 保留+新 7+V0121 的 2204）+ 17 F = 29 ——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299"),

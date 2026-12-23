@@ -75,6 +75,10 @@ export interface Kb {
   base_iri: string;
   /** 命名空间：前缀 → IRI。导出的 Turtle 头多写这些前缀；SPARQL 查询里没声明的自动补 */
   prefixes: Record<string, string>;
+  /** 抽取范围的类别词清单。非空 = 硬闸：抽取回复里类别不在清单上的东西不进图；空 = 不限类别 */
+  extraction_kinds: string[];
+  /** 抽取范围的说明：逐字进抽取提示词，由模型照着判断；空 = 没有。两样都空 = 不限制 */
+  extraction_scope: string | null;
   /** 调用者在本库的角色（仅详情接口返回）：前端据此门控破坏性入口 */
   my_role?: "viewer" | "editor" | "admin" | "owner" | null;
 }

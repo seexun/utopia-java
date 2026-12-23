@@ -32,6 +32,9 @@
       <arg column="base_iri" javaType="java.lang.String"/>
       <arg column="prefixes" javaType="com.fasterxml.jackson.databind.JsonNode"
            typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
+      <arg column="extraction_kinds" javaType="com.fasterxml.jackson.databind.JsonNode"
+           typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
+      <arg column="extraction_scope" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
 
@@ -176,6 +179,9 @@
         -- 命名空间（V0124）：base_iri 清空送空串；prefixes 送整个对象（空对象 = 清空），null / 缺键 = 不改
         base_iri = COALESCE(#{baseIri}, base_iri),
         prefixes = COALESCE(#{prefixes, typeHandler=tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler}::jsonb, prefixes),
+        -- 抽取范围（V0125）：类别清单送整个数组（空数组 = 清空），范围说明清空送空串；null / 缺键 = 不改
+        extraction_kinds = COALESCE(#{extractionKinds, typeHandler=tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler}::jsonb, extraction_kinds),
+        extraction_scope = COALESCE(#{extractionScope}, extraction_scope),
         updated_at = now()
     WHERE id = #{id} RETURNING *
   </select>

@@ -94,6 +94,8 @@ const kbRow = {
   inference_interval_minutes: 60,
   last_inference_at: null,
   ontology_lang: "en" as const,
+  extraction_kinds: [],
+  extraction_scope: null,
   my_role: "owner" as const
 };
 
@@ -252,6 +254,58 @@ describe("KbSettings 写流（W2）：每张卡只送自己那几项", () => {
       auto_type_resolution: false,
       governance: true,
       inference_interval_minutes: 60
+    });
+  });
+
+  // 抽取范围卡（V0125）：类别是可新建的多选，类别与说明两项一个保存
+  async function scopeCard() {
+    const w = await mountAt(KbSettings, "/kb/kb1/settings", [
+      { path: "/kb/:kbId/settings", component: KbSettings as never }
+    ]);
+    const card = w.find('[data-testid="kb-scope-card"]');
+    const kinds = w
+      .findAllComponents({ name: "ElSelect" })
+      .find(s => s.attributes("data-testid") === "kb-scope-kinds");
+    expect(kinds, "类别输入框不在").toBeTruthy();
+    return { w, card, kinds: kinds! };
+  }
+
+  it("抽取范围卡：没改动时保存不可点；PATCH 只带类别与说明，两项都去首尾空白", async () => {
+    const { card, kinds } = await scopeCard();
+    expect(card.find('[data-testid="kb-scope-save"]').attributes("disabled")).toBeDefined();
+    // 多选的 model 就是敲了回车之后的类别
+    await kinds.vm.$emit("update:modelValue", ["企业 ", "产品"]);
+    await card.find('[data-testid="kb-scope-text"]').setValue("  只关心产业链  ");
+    await flushPromises();
+    expect(card.find('[data-testid="kb-scope-save"]').attributes("disabled")).toBeUndefined();
+    await card.find('[data-testid="kb-scope-save"]').trigger("click");
+    await flushPromises();
+    expect(m.updateKb).toHaveBeenCalledTimes(1);
+    expect(m.updateKb).toHaveBeenCalledWith("kb1", {
+      extraction_kinds: ["企业", "产品"],
+      extraction_scope: "只关心产业链"
+    });
+  });
+
+  it("抽取范围卡：清空后送空数组与空串（服务端空数组 / 空串才是清空，null 是不改）", async () => {
+    m.kbDetail.mockResolvedValue({
+      ...kbRow,
+      extraction_kinds: ["企业"],
+      extraction_scope: "只关心产业链"
+    });
+    const { card, kinds } = await scopeCard();
+    // 库里存的说明回填进了文本域
+    expect(
+      (card.find('[data-testid="kb-scope-text"]').element as HTMLTextAreaElement).value
+    ).toBe("只关心产业链");
+    await kinds.vm.$emit("update:modelValue", []);
+    await card.find('[data-testid="kb-scope-text"]').setValue("   ");
+    await flushPromises();
+    await card.find('[data-testid="kb-scope-save"]').trigger("click");
+    await flushPromises();
+    expect(m.updateKb).toHaveBeenCalledWith("kb1", {
+      extraction_kinds: [],
+      extraction_scope: ""
     });
   });
 });

@@ -72,6 +72,12 @@ public final class OpenParser {
         public int skipped;
         /** 回复整体不合法、被逐条读出：截断或写坏（调用方拿 hit_token_ceiling 区分是哪种）。 */
         public boolean truncated;
+        /**
+         * V0125：这一段整段不在库的抽取范围内——顶层 {@code oos} 为真，且 e / s / n 都为空。
+         * 它解释的是「这一段为什么是空的」；回复里有内容时忽略它。逐条宽容读的产物里没有
+         * 这个键，所以那条路上恒为 false。
+         */
+        public boolean outOfScope;
     }
 
     /**
@@ -422,6 +428,27 @@ public final class OpenParser {
     }
 
     /**
+     * V0125：顶层 {@code oos} 的读法——布尔照读；数字非零为真；文字只认 {@code 1} 与
+     * {@code true}（不分大小写）。缺了、别的类型、别的字都是假。提示词里写的是 {@code "oos": 1}。
+     */
+    static boolean flag(JsonNode v) {
+        if (v == null) {
+            return false;
+        }
+        if (v.isBoolean()) {
+            return v.asBoolean();
+        }
+        if (v.isNumber()) {
+            return v.asDouble() != 0.0;
+        }
+        if (v.isTextual()) {
+            String s = v.asText().strip();
+            return "1".equals(s) || "true".equalsIgnoreCase(s);
+        }
+        return false;
+    }
+
+    /**
      * open.rs:549-568 parse_statement：八格都得在——短了的多半是截断修补切出来的半条，
      * 引文都没有，收下也没法核对。主语与短语缺不得；其余格放错了类型只是那一格为 null。
      */
@@ -525,6 +552,9 @@ public final class OpenParser {
                 out.skipped++;
             }
         }
+        // V0125：oos 只在 e / s / n 都为空时才算——它解释的是「这一段为什么是空的」
+        out.outOfScope = flag(value.get("oos")) && out.entities.isEmpty()
+                && out.statements.isEmpty() && out.names.isEmpty();
         return out;
     }
 }

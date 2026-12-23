@@ -71,6 +71,8 @@ const kbRow = {
   inference_interval_minutes: 60,
   last_inference_at: null,
   ontology_lang: "en" as const,
+  extraction_kinds: [],
+  extraction_scope: null,
   my_role: "owner" as const
 };
 

@@ -494,7 +494,8 @@ export const zh: Strings = {
       unknown_ref: "这一条指向的东西不在回复里",
       chunk_unextracted: "这一段端点没能答上，没有进图",
       phrase_is_value: "已保留，但短语就是那个值",
-      phrase_is_subject: "已保留，但短语就是主语的名字"
+      phrase_is_subject: "已保留，但短语就是主语的名字",
+      out_of_scope: "不在抽取范围内"
     },
     reExtractSource: "重新抽取",
     reExtractTitle: "重新抽取这个来源？",
@@ -1844,6 +1845,10 @@ export const zh: Strings = {
     nsPrefix: "前缀",
     nsIri: "IRI",
     nsAddPrefix: "添加前缀",
+    cardScope: "抽取范围",
+    scopeKinds: "只抽这些类别",
+    scopeText: "范围说明",
+    scopeKindsPlaceholder: "输入后回车",
     defaultOpenLabel: "公开",
     activity: "活动",
     auditAllActions: "全部动作",

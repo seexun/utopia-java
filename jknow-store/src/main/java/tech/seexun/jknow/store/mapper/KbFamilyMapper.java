@@ -55,6 +55,7 @@ public interface KbFamilyMapper {
      * 记 governance_since（SET 右边读的是旧值）。visibility 传参（建库路径的可选第二步）
      * 之外的参数由调用方按 Rust 形态给 null。RETURNING *（无行=NotFound）。
      * baseIri / prefixes 是命名空间两列（V0124，原系统没有）：null = 不改。
+     * extractionScope / extractionKinds 是抽取范围两列（V0125，原系统没有）：null = 不改。
      */
     KbRow updateKb(@Param("id") UUID id,
                    @Param("name") String name,
@@ -68,7 +69,9 @@ public interface KbFamilyMapper {
                    @Param("governance") Boolean governance,
                    @Param("dataConventions") String dataConventions,
                    @Param("baseIri") String baseIri,
-                   @Param("prefixes") JsonNode prefixes);
+                   @Param("prefixes") JsonNode prefixes,
+                   @Param("extractionScope") String extractionScope,
+                   @Param("extractionKinds") JsonNode extractionKinds);
 
     /** kbs.rs:209-212 DELETE（返回行数；0=NotFound；is_default 拦在服务层）。 */
     int deleteKb(@Param("id") UUID id);

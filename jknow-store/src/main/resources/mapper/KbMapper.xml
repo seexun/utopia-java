@@ -33,6 +33,9 @@
       <arg column="base_iri" javaType="java.lang.String"/>
       <arg column="prefixes" javaType="com.fasterxml.jackson.databind.JsonNode"
            typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
+      <arg column="extraction_kinds" javaType="com.fasterxml.jackson.databind.JsonNode"
+           typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
+      <arg column="extraction_scope" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
 

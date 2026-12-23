@@ -215,6 +215,8 @@ public class WorkspaceKbWriteController {
      * kbs.rs:30-58 UpdateKbReq：十字段全可选（serde 的 Option 隐式可省）。名字/描述/
      * 推断间隔的合法性在 service 的 updateKb 里校验（与建库同一规则）；
      * data_conventions 清空送空串、null/缺键 = 不改（与 description 同一约定）。
+     * 抽取范围两键（V0125，原系统没有）：extraction_scope 清空送空串、extraction_kinds 送整个
+     * 数组（空数组 = 清空）；null / 缺键 = 不改。保存不排任何重抽——范围只管以后。
      */
     @PreAuthorize("@ss.hasPermi('knowledge:workspace:edit')")
     @PatchMapping("/api/v1/kbs/{id}")
@@ -229,6 +231,8 @@ public class WorkspaceKbWriteController {
         // 命名空间（V0124）：base_iri 清空送空串；prefixes 送整个对象（空对象 = 清空）；null / 缺键 = 不改
         String baseIri = optText(body, "base_iri");
         JsonNode prefixes = body.get("prefixes");
+        String extractionScope = optText(body, "extraction_scope");
+        JsonNode extractionKinds = body.get("extraction_kinds");
         KbRow kb = store.updateKb(id,
                 name == null ? null : name.trim(),
                 optText(body, "description"),
@@ -241,13 +245,16 @@ public class WorkspaceKbWriteController {
                 governance,
                 dataConventions == null ? null : dataConventions.trim(),
                 baseIri,
-                prefixes == null || prefixes.isNull() ? null : prefixes);
+                prefixes == null || prefixes.isNull() ? null : prefixes,
+                extractionScope,
+                extractionKinds == null || extractionKinds.isNull() ? null : extractionKinds);
         // 打开开关就自动开始处理：排一轮，同库已排着的不重复（kbs.rs:202-206）
         if (Boolean.TRUE.equals(governance)) {
             jobs.enqueueUnlessQueued("govern",
                     mapper.createObjectNode().put("kb_id", id.toString()));
         }
-        // 审计只记不阻断（kbs.rs:207-223）；data_conventions 只记是否出现
+        // 审计只记不阻断（kbs.rs:207-223）；data_conventions 只记是否出现——那段文字进每一次
+        // 问数的提示词，谁改过要查得到；抽取范围同理（进每一次抽取的提示词）
         ObjectNode detail = mapper.createObjectNode();
         putOrNull(detail, "name", name);
         putOrNull(detail, "visibility", visibility);
@@ -259,6 +266,8 @@ public class WorkspaceKbWriteController {
         detail.put("data_conventions", dataConventions != null);
         detail.put("base_iri", baseIri != null);
         detail.put("prefixes", prefixes != null);
+        detail.put("extraction_scope", extractionScope != null);
+        detail.put("extraction_kinds", extractionKinds != null);
         audit.record(client(request), id, user.id(), "kb.updated", "kb", id,
                 detail.toString());
         return kb;
