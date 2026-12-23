@@ -14,10 +14,13 @@
 //     / ["kbDataSources", kbId]
 // 事件映射与旧仓 useKbEvents 同表：document→documents+graph；graph→graph+
 // ontologyRegressions；review→review+mappings+ontologyRegressions；pending→pending+
-// review；source→sources+documents；alert→alerts。不在表上的键（me/search/readiness/
-// docCount/extraction-drops/entity/evidence/kbOne/reviewHistory/reviewSummary/
-// questionReport/storedProposals/mappingRevisions/kbDataSources）不被事件失效——
-// 旧仓同口径（写路径的 mutation 自带逐键 invalidate，新鲜期另有 30s 窗口）。
+// review；source→sources+documents；alert→alerts。只有一处是本仓自己加的（2026-12-23）：
+// document 多带 extraction-drops——丢弃记录是抽取任务在后台一行一行写的，点「抽取 /
+// 重新抽取」那一刻的失效看不到后来写进去的行；不随事件刷，文库页的「丢弃 N 条」要等下一次
+// 重取才出现。source 事件不带它（改来源不改丢弃记录）。其余不在表上的键（me/search/
+// readiness/docCount/entity/evidence/kbOne/reviewHistory/reviewSummary/questionReport/
+// storedProposals/mappingRevisions/kbDataSources）不被事件失效——旧仓同口径（写路径的
+// mutation 自带逐键 invalidate）。
 //
 // 收尾冲刺 T1（SSE fetch 化）：事件流改 fetch 流式读（EventSource 带不了
 // Authorization 头），桩随嫁接——FakeEventSource 换 FakeEventStream（fetch 流桩）：
@@ -142,11 +145,13 @@ afterEach(() => {
 });
 
 describe("六个读页的键真被事件失效（接线核对表）", () => {
-  it("document → 文库列表 + 图谱主数据（readiness/me 不在事件表上）", async () => {
+  it("document → 文库列表 + 图谱主数据 + 丢弃记录（readiness/me 不在事件表上）", async () => {
     const { source, invalidated, unmount } = setup();
     source.emit("document");
     await vi.advanceTimersByTimeAsync(300);
-    expect(invalidated(PAGE_KEYS.documents, PAGE_KEYS.graphMain)).toEqual([true, true]);
+    expect(
+      invalidated(PAGE_KEYS.documents, PAGE_KEYS.graphMain, PAGE_KEYS.drops)
+    ).toEqual([true, true, true]);
     expect(invalidated(PAGE_KEYS.graphReady, PAGE_KEYS.me)).toEqual([false, false]);
     unmount();
   });
@@ -183,7 +188,7 @@ describe("六个读页的键真被事件失效（接线核对表）", () => {
     unmount();
   });
 
-  it("source → 来源栏 + 文库列表（docCount/drops 走写路径失效，不随事件）", async () => {
+  it("source → 来源栏 + 文库列表（docCount/drops 走写路径失效，不随 source 事件）", async () => {
     const { source, invalidated, unmount } = setup();
     source.emit("source");
     await vi.advanceTimersByTimeAsync(300);
@@ -214,12 +219,13 @@ describe("六个读页的键真被事件失效（接线核对表）", () => {
         PAGE_KEYS.regressions,
         PAGE_KEYS.pending,
         PAGE_KEYS.sources,
+        PAGE_KEYS.drops,
         PAGE_KEYS.alertsUnread,
         PAGE_KEYS.alertsList
       )
-    ).toEqual([true, true, true, true, true, true, true, true, true]);
+    ).toEqual([true, true, true, true, true, true, true, true, true, true]);
     // 重连不等合并窗口（立即 flush）；非流键（me/ontology/questionReport/storedProposals/
-    // reviewHistory/reviewSummary/kbOne/readiness/search/docCount/drops/entity/evidence/
+    // reviewHistory/reviewSummary/kbOne/readiness/search/docCount/entity/evidence/
     // mappingRevisions/kbDataSources）仍不动
     expect(
       invalidated(
@@ -233,13 +239,12 @@ describe("六个读页的键真被事件失效（接线核对表）", () => {
         PAGE_KEYS.graphReady,
         PAGE_KEYS.search,
         PAGE_KEYS.docCount,
-        PAGE_KEYS.drops,
         PAGE_KEYS.entity,
         PAGE_KEYS.evidence,
         PAGE_KEYS.mappingRevisions,
         PAGE_KEYS.kbDataSources
       )
-    ).toEqual([false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]);
+    ).toEqual([false, false, false, false, false, false, false, false, false, false, false, false, false, false]);
     void client;
     unmount();
   });

@@ -34,7 +34,12 @@ export function useKbEvents(kbId: MaybeRefOrGetter<string | undefined>) {
       unsubscribe = subscribeEvents(
         `/api/v1/kbs/${id}/events`,
         {
-          document: () => push(["documents", id], ["graph"]),
+          // extraction-drops 是本仓自己加的一键（旧仓的事件表上没有）：丢弃记录是抽取任务在
+          // 后台一行一行写的，点「抽取 / 重新抽取」那一刻的失效看不到后来写进去的行。不随
+          // document 事件（抽取开始、完成、失败各发一次）刷，文库页的「丢弃 N 条」要等下一次
+          // 重取才出现（2026-12-23，抽取范围上线后这个数成了要盯的东西）
+          document: () =>
+            push(["documents", id], ["graph"], ["extraction-drops", id]),
           graph: () => push(["graph"], ["ontologyRegressions", id]),
           // 映射探索跑完发的也是 review：Pending 那一栏得跟着刷新
           review: () =>

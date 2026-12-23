@@ -19,6 +19,8 @@ describe("stale time by key", () => {
   it("a key the event stream keeps fresh stays fresh for the stream window", () => {
     expect(staleTimeFor(["graph", "kb-1", "focus", 200])).toBe(STREAM_STALE_MS);
     expect(staleTimeFor(["documents", "kb-1"])).toBe(STREAM_STALE_MS);
+    // 丢弃记录随 document 事件刷（2026-12-23），与文库列表同一个新鲜期
+    expect(staleTimeFor(["extraction-drops", "kb-1"])).toBe(STREAM_STALE_MS);
   });
 
   it("a key with nothing behind it goes stale within the short default", () => {

@@ -136,8 +136,10 @@ describe("switchKb：换库是一次导航，不只是记一笔", () => {
   });
 });
 
-// STREAM_KEYS 表与旧仓逐字一致（切库失效面依赖它）
-it("STREAM_KEYS 七个键头（旧仓 queryDefaults.ts 原表）", () => {
+// STREAM_KEYS 表：前七个与旧仓逐字一致（切库失效面依赖它）；第八个 extraction-drops 是本仓
+// 2026-12-23 加的——丢弃记录改随 document 事件刷新（见 useKbEvents），重连与切库的补刷
+// 要跟上，否则文档列表是新的、旁边的「丢弃 N 条」还是旧的
+it("STREAM_KEYS 八个键头（旧仓 queryDefaults.ts 原表七个 + extraction-drops）", () => {
   expect([...STREAM_KEYS]).toEqual([
     "documents",
     "graph",
@@ -145,6 +147,7 @@ it("STREAM_KEYS 七个键头（旧仓 queryDefaults.ts 原表）", () => {
     "pending",
     "sources",
     "mappings",
-    "ontologyRegressions"
+    "ontologyRegressions",
+    "extraction-drops"
   ]);
 });

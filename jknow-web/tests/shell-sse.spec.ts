@@ -231,7 +231,8 @@ describe("useKbEvents：库事件流——一阵事件只换一次重取", () =>
     unmount();
     expect(invalidated).toEqual([
       ["documents", "kb1"],
-      ["graph"]
+      ["graph"],
+      ["extraction-drops", "kb1"]
     ]);
   });
 });

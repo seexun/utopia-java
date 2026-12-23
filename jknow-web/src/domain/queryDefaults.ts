@@ -11,8 +11,8 @@
 // - **一次会话内不变的**：me、health、deployment。Infinity。换人不靠过期，靠登录
 //   （`Login` 成功时）与登出（`UserMenu`）清空整个缓存——会话过期后同一标签页登另一个账号
 //   是唯一会露馅的路，所以登录那一清不能省。deployment 由设置页的 mutation 自己失效。
-// - **事件流覆盖的**：documents、graph、review、pending、sources、mappings。当前库即时；
-//   可流只订**当前**库，所以不是 Infinity：超过 30 秒后再次挂载会重取，
+// - **事件流覆盖的**：documents、graph、review、pending、sources、mappings、extraction-drops。
+//   当前库即时；可流只订**当前**库，所以不是 Infinity：超过 30 秒后再次挂载会重取，
 //   `setKb` 切库时按 `STREAM_KEYS` 主动失效目标库，断线后的 open 也补刷当前库。
 //   staleTime 只决定新鲜度，不会自动轮询或触发重取。
 // - **其余**：15 秒的全局默认。新鲜时来回导航不重拉；过期后再次挂载会重取。
@@ -35,6 +35,8 @@ export const STREAM_KEYS = [
   "sources",
   "mappings",
   "ontologyRegressions",
+  // 旧仓的表里没有这一键（见 useKbEvents 的 document 一行）；它与文库列表同进同退
+  "extraction-drops",
 ] as const;
 /** 一次会话内不变的键头；换人靠清空缓存 */
 export const SESSION_KEYS = ["me", "health", "deployment"] as const;
