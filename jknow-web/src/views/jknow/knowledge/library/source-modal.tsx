@@ -1,6 +1,7 @@
 /* 新建来源弹窗（W3 走查收口补迁，对照旧仓 pages/Library.tsx 的 SourceModal：
-   类型 → 名称/图标 → 类型专属配置 → 同步周期）。十三种类型一个下拉装下
-   （旧仓注释原话：排成按钮要占四行）；内置类型图标固定，只有 custom 允许自选；
+   类型 → 名称/图标 → 类型专属配置 → 同步周期）。十四种类型一个下拉装下
+   （旧仓十三种 + 数据库表来源，后者要有图谱编辑权限才列出来；旧仓注释原话：
+   排成按钮要占四行）；内置类型图标固定，只有 custom 允许自选；
    folder/api 无同步语义，日程强制留空。经 UDialog 直绘（字段面大、脚注双钮，
    与 UFormDialog 的「正文=单表单」形状不合）。 */
 import { computed, defineComponent, h, ref, type Component, type PropType } from "vue";
@@ -270,7 +271,7 @@ export const SourceModal = defineComponent({
             title: () => S.library.newSourceTitle,
             default: () => (
               <div>
-                {/* 类型：十三种，一个下拉装下——排成按钮要占四行，还没等填名字弹窗
+                {/* 类型：十四种，一个下拉装下——排成按钮要占四行，还没等填名字弹窗
                     已经满了。图标只在选项的标签里：触发器显示的就是选中那项的标签，
                     再给触发器一个 icon 就画两遍（旧仓注释原话） */}
                 <Field label={(S.library.sourceType as string)}>

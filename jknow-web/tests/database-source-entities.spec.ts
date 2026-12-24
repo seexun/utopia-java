@@ -1,6 +1,6 @@
 /* 数据库来源的右侧主区（V0127）：这个来源同步进来的实体。
-   按名称搜、按类与按表筛、翻页都进请求；类的下拉只有这个来源映射了的几个类，表的下拉只有
-   它映射了的几张表；点名称去图谱里看那个实体。 */
+   按名称搜、按类与按表筛、翻页都进请求；改筛子回第 1 页；类的下拉只有这个来源映射了的几个类，
+   表的下拉只有它映射了的几张表；点名称去图谱里看那个实体。 */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mount, flushPromises, type VueWrapper } from "@vue/test-utils";
 import { createRouter, createMemoryHistory, type Router } from "vue-router";
@@ -210,6 +210,38 @@ describe("数据库来源的实体列表", () => {
     // 「重置」全清
     await clickButton(S.ui.reset);
     expect(lastQuery()).toEqual({ page: 1, size: 20 });
+  });
+
+  it("停在后几页时改筛子，回到第 1 页", async () => {
+    m.entities.mockResolvedValue({ entities: [entity(1)], total: 45, page: 1, size: 20 });
+    await mountList();
+    const next = mounted!.find(".pagination-container .btn-next");
+    await next.trigger("click");
+    await flushPromises();
+    expect(lastQuery()).toEqual({ page: 2, size: 20 });
+
+    // 回第 1 页和换筛子是同一步：只重取一次，不先白拉一页第 2 页
+    const before = m.entities.mock.calls.length;
+    await type("ac");
+    expect(m.entities.mock.calls.length).toBe(before + 1);
+    expect(lastQuery()).toEqual({ q: "ac", page: 1, size: 20 });
+    await next.trigger("click");
+    await flushPromises();
+    expect(lastQuery()).toEqual({ q: "ac", page: 2, size: 20 });
+    await choose("db-entities-table", "public.supplier");
+    expect(m.entities.mock.calls.length).toBe(before + 3);
+    expect(lastQuery()).toEqual({ q: "ac", table: "public.supplier", page: 1, size: 20 });
+  });
+
+  it("带着筛子查空了说「暂无数据」，不说「还没有实体」", async () => {
+    m.entities.mockResolvedValue({ entities: [], total: 0, page: 1, size: 20 });
+    await mountList();
+    expect(document.body.textContent).toContain(S.dbSource.noEntities);
+
+    await type("nobody");
+    expect(document.body.textContent).not.toContain(S.dbSource.noEntities);
+    expect(document.body.querySelector('[data-testid="db-entities"] .el-table__empty-text'))
+      .not.toBeNull();
   });
 
   it("一个都没同步进来：说还没有实体", async () => {

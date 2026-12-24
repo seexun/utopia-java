@@ -23,6 +23,7 @@ export const DatabaseSourceEntities = defineComponent({
     const table = ref("");
     const page = ref(1);
     const size = ref(20);
+    const filters = { q, type, table };
 
     const list = useQuery({
       // 来源的 last_sync_at 进查询键：每同步一次实体就变一批，同步一结束（它一变）列表跟着重取
@@ -66,6 +67,15 @@ export const DatabaseSourceEntities = defineComponent({
       page.value = 1;
     }
 
+    /** 带着筛子：查空了要说「暂无数据」，不能说「还没有实体」（那会让人以为没同步进来） */
+    const filtered = computed(() => Boolean(q.value.trim() || type.value || table.value));
+
+    /** 改筛子回第 1 页：停在后几页再搜，结果可能没那么多页。和筛子同一步改，列表只重取一次 */
+    function setFilter(which: "q" | "type" | "table", value: string | null) {
+      filters[which].value = value ?? "";
+      page.value = 1;
+    }
+
     return () => {
       const rows = list.data.value?.entities ?? [];
       const total = list.data.value?.total ?? 0;
@@ -81,7 +91,7 @@ export const DatabaseSourceEntities = defineComponent({
                     modelValue={q.value}
                     placeholder={S.library.filterPlaceholder}
                     data-testid="db-entities-q"
-                    {...{ "onUpdate:modelValue": (v: string) => (q.value = v ?? "") }}
+                    {...{ "onUpdate:modelValue": (v: string) => setFilter("q", v) }}
                   />
                 </el-form-item>
                 <el-form-item label={S.dbSource.colClass}>
@@ -90,7 +100,7 @@ export const DatabaseSourceEntities = defineComponent({
                     clearable
                     modelValue={type.value}
                     data-testid="db-entities-type"
-                    {...{ "onUpdate:modelValue": (v: string) => (type.value = v ?? "") }}
+                    {...{ "onUpdate:modelValue": (v: string) => setFilter("type", v) }}
                   >
                     {types.value.map(t => (
                       <el-option key={t.key} value={t.key} label={`${t.label} ${t.key}`} />
@@ -103,7 +113,7 @@ export const DatabaseSourceEntities = defineComponent({
                     clearable
                     modelValue={table.value}
                     data-testid="db-entities-table"
-                    {...{ "onUpdate:modelValue": (v: string) => (table.value = v ?? "") }}
+                    {...{ "onUpdate:modelValue": (v: string) => setFilter("table", v) }}
                   >
                     {tables.value.map(t => (
                       <el-option key={t} value={t} label={t} />
@@ -123,7 +133,7 @@ export const DatabaseSourceEntities = defineComponent({
               {list.isLoading.value ? (
                 <div class="py-20 text-center text-body text-ink-2">{S.nav.loading}</div>
               ) : (
-                <el-table data={rows} rowKey="id" emptyText={S.dbSource.noEntities}>
+                  <el-table data={rows} rowKey="id" emptyText={filtered.value ? undefined : S.dbSource.noEntities}>
                   <el-table-column
                     label={S.dbSource.colName}
                     minWidth={280}
