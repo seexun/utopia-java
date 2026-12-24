@@ -396,6 +396,21 @@ public class TemporalService {
         }));
     }
 
+    /**
+     * {@link #retract} 的同事务版（V0127）：数据库表来源把一行的新值落下去之前，要先撤掉它
+     * 上次写给这个实体的旧值——一页一个事务，撤回与写入必须同生共死，否则页回滚之后
+     * 旧值已经没了、新值没进去。
+     */
+    public boolean retractInTx(UUID kbId, UUID factId) {
+        List<Timeline> timelines = timelinesOf(kbId, List.of(factId));
+        lockTimelines(kbId, timelines);
+        boolean retracted = mapper.retractFact(factId, kbId) > 0;
+        if (retracted) {
+            tidyTimelinesTx(kbId, timelines);
+        }
+        return retracted;
+    }
+
     // ==== 闭合三兄弟（temporal.rs:878-941） ====
 
     /**

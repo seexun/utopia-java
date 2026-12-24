@@ -31,13 +31,18 @@ public class SourcesService {
     /** memory.rs:15 MEMORY_SOURCE_KIND：每库自带的记忆来源，不可建不可删（0015）。 */
     public static final String MEMORY_SOURCE_KIND = "memory";
 
+    /** 数据库表来源（V0127）：一个数据源一个来源，把里面的表按映射持续同步进图谱。 */
+    public static final String DATABASE_SOURCE_KIND = "database";
+
     /**
-     * SourceKind（models.rs:269-288）全集 15 种——创建的白名单、同步的分派、前端的
-     * 下拉框有测试对表，一张表出全部（sources.rs:15-17：手写第二张表的教训 #247）。
+     * SourceKind（models.rs:269-288）全集——创建的白名单、同步的分派、前端的下拉框有测试
+     * 对表，一张表出全部（sources.rs:15-17：手写第二张表的教训 #247）。旧系统 15 种，
+     * database（数据库表来源，V0127）是本系统加的第 16 种。
      */
     private static final List<String> ALL_KINDS = List.of(
             "folder", "url", "rss", "github_issues", "jira_issues", "s3", "azure_blob", "gcs",
-            "webdav", "notion", "api", "statements", "custom", MEMORY_SOURCE_KIND, "upload");
+            "webdav", "notion", "api", "statements", "custom", MEMORY_SOURCE_KIND, "upload",
+            DATABASE_SOURCE_KIND);
 
     /** models.rs:304-306 creatable_by_hand：人能从界面建的——memory 与 upload 之外的全部。 */
     private static final List<String> CREATABLE_KINDS = ALL_KINDS.stream()
@@ -132,7 +137,9 @@ public class SourcesService {
             case "notion" -> requireText(kind, config, "token");
             case "webdav" -> requireText(kind, config, "base_url");
             default -> {
-                // folder / api / statements / memory / upload：被动容器，没有必填配置
+                // folder / api / statements / memory / upload：被动容器，没有必填配置。
+                // database 的必填项（数据源、表与映射）要对上数据源的表和本库的本体，
+                // 由 TableSourceService 在创建入口校验，这里不重复一遍
             }
         }
     }
@@ -216,7 +223,8 @@ public class SourcesService {
             stripped.add(new SourceView(view.id(), view.kind(), view.name(), config, view.icon(),
                     view.syncIntervalMinutes(), view.syncCron(), view.lastSyncAt(),
                     view.lastSyncStatus(), view.lastSyncError(), view.lastSyncAdded(),
-                    view.docCount(), view.missingCount(), view.rssFullContent()));
+                    view.docCount(), view.missingCount(), view.entityCount(),
+                    view.rssFullContent()));
         }
         return stripped;
     }
@@ -418,6 +426,34 @@ public class SourcesService {
     /** sources.rs:491-502。 */
     public List<SyncRunView> listRuns(UUID sourceId, long limit) {
         return sources.selectRuns(sourceId, limit);
+    }
+
+    // ---- 数据库表来源（V0127；原系统没有这一类来源） ----
+
+    /** 数据库来源一次同步的实体计数与逐表明细（同步收尾时写，运行记录由 SyncSourceJob 照常关）。 */
+    public void recordEntityCounts(UUID runId, int created, int updated, int removed,
+                                   JsonNode detail) {
+        sources.recordEntityCounts(runId, created, updated, removed, detail);
+    }
+
+    /**
+     * 用着某个数据源的数据库来源。卸载、收回授权、删除数据源之前都要问这一句：来源的
+     * 配置指向它，卸了来源下一次同步必然失败。{@code kbId} / {@code workspaceId} 传 null
+     * 表示不限那一项。
+     */
+    public List<SourcesMapper.DatabaseDependent> databaseSourcesUsing(UUID dataSourceId, UUID kbId,
+                                                                      UUID workspaceId) {
+        return sources.selectDatabaseSourcesUsing(dataSourceId, kbId, workspaceId);
+    }
+
+    /** 某个库的全部数据库来源（不开封：配置里没有凭据）。 */
+    public List<SourceRow> databaseSourcesOf(UUID kbId) {
+        return sources.selectDatabaseSourcesOfKb(kbId);
+    }
+
+    /** 图谱重建之后：同步状态回到「从未同步」，等重新排队。 */
+    public void resetSyncState(UUID id) {
+        sources.resetSyncState(id);
     }
 
     private static ObjectNode asObject(JsonNode node) {

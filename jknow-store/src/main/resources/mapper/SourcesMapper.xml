@@ -43,6 +43,7 @@
       <arg column="last_sync_added" javaType="_int"/>
       <arg column="doc_count" javaType="_long"/>
       <arg column="missing_count" javaType="_long"/>
+      <arg column="entity_count" javaType="_long"/>
       <arg column="rss_full_content" javaType="com.fasterxml.jackson.databind.JsonNode"
            typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
     </constructor>
@@ -56,6 +57,11 @@
       <arg column="status" javaType="java.lang.String"/>
       <arg column="created_docs" javaType="_int"/>
       <arg column="updated_docs" javaType="_int"/>
+      <arg column="created_entities" javaType="_int"/>
+      <arg column="updated_entities" javaType="_int"/>
+      <arg column="removed_entities" javaType="_int"/>
+      <arg column="detail" javaType="com.fasterxml.jackson.databind.JsonNode"
+           typeHandler="tech.seexun.jknow.store.typehandler.JsonNodeTypeHandler"/>
       <arg column="error" javaType="java.lang.String"/>
     </constructor>
   </resultMap>
@@ -128,6 +134,8 @@
            (SELECT count(*) FROM documents d
             WHERE d.source_id = listed_source.id AND d.missing_since IS NOT NULL
               AND d.deleted_at IS NULL) AS missing_count,
+           (SELECT count(*) FROM source_table_rows r
+            WHERE r.source_id = listed_source.id AND r.missing_since IS NULL) AS entity_count,
            CASE WHEN listed_source.kind = 'rss' THEN jsonb_build_object(
                'state', CASE
                    WHEN listed_source.config->>'content_mode' IS DISTINCT FROM 'full_new_items'
@@ -258,11 +266,57 @@
       ORDER BY started_at DESC LIMIT 50)
   </delete>
 
-  <!-- sources.rs:492-495 逐字。 -->
+  <!-- sources.rs:492-495 逐字；实体三项与 detail 是 V0127 给数据库来源加的列。 -->
   <select id="selectRuns" resultMap="syncRunView">
-    SELECT id, started_at, finished_at, status, created_docs, updated_docs, error
+    SELECT id, started_at, finished_at, status, created_docs, updated_docs,
+           created_entities, updated_entities, removed_entities, detail, error
      FROM source_sync_runs WHERE source_id = #{sourceId}
-     ORDER BY started_at DESC LIMIT #{limit}
+    ORDER BY started_at DESC LIMIT #{limit}
+  </select>
+
+  <!-- ============ 数据库表来源（V0127；原系统没有这一类来源） ============ -->
+
+  <!-- 数据库来源同步的是实体：计数记在自己的三列里，逐表明细放 detail。 -->
+  <update id="recordEntityCounts">
+    UPDATE source_sync_runs
+       SET created_entities = #{created}, updated_entities = #{updated},
+           removed_entities = #{removed}, detail = #{detail}
+     WHERE id = #{id}
+  </update>
+
+  <!-- 用着这个数据源的数据库来源（名字与所在库的名字一起取：拒绝卸载 / 收回 / 删除时要报给
+       点按钮的人）。kbId / workspaceId 为 null 表示不限那一项。 -->
+  <resultMap id="databaseDependent" type="tech.seexun.jknow.store.mapper.SourcesMapper$DatabaseDependent">
+    <constructor>
+      <arg column="id" javaType="java.util.UUID"/>
+      <arg column="kb_id" javaType="java.util.UUID"/>
+      <arg column="name" javaType="java.lang.String"/>
+      <arg column="kb_name" javaType="java.lang.String"/>
+    </constructor>
+  </resultMap>
+
+  <select id="selectDatabaseSourcesUsing" resultMap="databaseDependent">
+    SELECT s.id, s.kb_id, s.name, k.name AS kb_name
+      FROM sources s JOIN knowledge_bases k ON k.id = s.kb_id
+     WHERE s.kind = 'database' AND s.config-&gt;&gt;'data_source_id' = #{dataSourceId}::text
+    <if test="kbId != null">
+       AND s.kb_id = #{kbId}
+    </if>
+    <if test="workspaceId != null">
+       AND k.workspace_id = #{workspaceId}
+    </if>
+     ORDER BY k.name, s.name
+  </select>
+
+  <!-- 图谱重建之后：数据库来源的行状态随图层一起没了，同步状态回到「从未同步」，等重新排队。 -->
+  <update id="resetSyncState">
+    UPDATE sources SET last_sync_status = 'never', last_sync_error = NULL, last_sync_added = 0
+     WHERE id = #{id}
+  </update>
+
+  <!-- 某个库的全部数据库来源（重建图谱后逐个重排）。配置里只有数据源 id 与表映射，没有凭据。 -->
+  <select id="selectDatabaseSourcesOfKb" resultMap="sourceRow">
+    SELECT * FROM sources WHERE kb_id = #{kbId} AND kind = 'database' ORDER BY created_at
   </select>
 
   <!-- ============ 告警（alerts.rs:89-108 raise 的 INSERT） ============ -->

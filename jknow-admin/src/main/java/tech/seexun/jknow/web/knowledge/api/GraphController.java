@@ -21,6 +21,7 @@ import tech.seexun.jknow.web.knowledge.auth.AuditService;
 import tech.seexun.jknow.web.knowledge.auth.ClientContext;
 import tech.seexun.jknow.web.knowledge.auth.SessionFilter;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
+import tech.seexun.jknow.web.knowledge.import_.TableSourceService;
 import tech.seexun.jknow.web.knowledge.rbac.KbAccess;
 import tech.seexun.jknow.web.knowledge.rbac.Role;
 import tech.seexun.jknow.store.DocumentsWriteService;
@@ -66,13 +67,14 @@ public class GraphController {
     private final AppEventBus events;
     private final AuditService audit;
     private final GraphAlgorithms algorithms;
+    private final TableSourceService tableSources;
 
     public GraphController(KbAccess rbac, GraphService graph, ReasoningService reasoning,
                            GraphWriteService writes, DocumentsWriteService documents,
                            AppEventBus events, AuditService audit, NamesService names,
                            ResolutionService resolution,
                            tech.seexun.jknow.store.mapper.DataImportsMapper imports,
-                           GraphAlgorithms algorithms) {
+                           GraphAlgorithms algorithms, TableSourceService tableSources) {
         this.rbac = rbac;
         this.graph = graph;
         this.reasoning = reasoning;
@@ -84,6 +86,7 @@ public class GraphController {
         this.resolution = resolution;
         this.imports = imports;
         this.algorithms = algorithms;
+        this.tableSources = tableSources;
     }
 
     /**
@@ -110,6 +113,8 @@ public class GraphController {
         out.put("derived", reasoning.derivedForEntity(kbId, entityId, null, asOfT));
         out.put("blocked", reasoning.blockedForEntity(kbId, entityId, asOfT));
         out.put("same_name", graph.sameNamePeers(kbId, entityId, asOfT));
+        // 数据库表来源同步进来的实体带上它来自哪个来源的哪张表（V0127）；别的实体是 null
+        out.put("table_source", tableSources.originOf(kbId, entityId));
         return out;
     }
 
@@ -202,6 +207,9 @@ public class GraphController {
         // RDF 导入进来的实体与事实一并清掉（重建放弃的是整个图层）：落完的导入记录改记
         // cleared，原文留着——记录上一键重新导入
         int importsCleared = imports.markCleared(id);
+        // 数据库表来源的数据本来就在数据库里：图层清空后逐个重新同步就回来了，不花模型调用
+        // （V0127；行状态随实体级联删光，锚点记录不记 cleared）
+        int sourcesResynced = tableSources.resyncAfterRebuild(id);
         List<UUID> ids = documents.queueExtraction(id, null);
         for (UUID docId : ids) {
             events.emitDocument(id, docId);
@@ -211,6 +219,7 @@ public class GraphController {
                 user.id(), "graph.rebuild", "kb", id,
                 "{\"entities_removed\": " + removed[0] + ", \"facts_removed\": " + removed[1]
                         + ", \"imports_cleared\": " + importsCleared
+                        + ", \"database_sources_resynced\": " + sourcesResynced
                         + ", \"documents\": " + ids.size() + "}");
         return java.util.Map.of("entities_removed", removed[0], "facts_removed", removed[1],
                 "imports_cleared", importsCleared, "queued", ids.size());

@@ -87,8 +87,30 @@ public interface SourcesMapper {
     /** sources.rs:480-484 每来源只留最近 50 条。 */
     int trimRuns(@Param("sourceId") UUID sourceId);
 
-    /** sources.rs:492-495 运行历史。 */
+    /** sources.rs:492-495 运行历史（实体三项与 detail 是 V0127 给数据库来源加的列）。 */
     List<SyncRunView> selectRuns(@Param("sourceId") UUID sourceId, @Param("limit") long limit);
+
+    // ---- 数据库表来源（V0127；原系统没有这一类来源） ----
+
+    /** 一次同步的实体计数与逐表明细（数据库来源收尾时写）。 */
+    int recordEntityCounts(@Param("id") UUID runId, @Param("created") int created,
+                           @Param("updated") int updated, @Param("removed") int removed,
+                           @Param("detail") com.fasterxml.jackson.databind.JsonNode detail);
+
+    /** 用着某个数据源的数据库来源。{@code kbId} / {@code workspaceId} 为 null 表示不限那一项。 */
+    List<DatabaseDependent> selectDatabaseSourcesUsing(@Param("dataSourceId") UUID dataSourceId,
+                                                       @Param("kbId") UUID kbId,
+                                                       @Param("workspaceId") UUID workspaceId);
+
+    /** 用着数据源的一个数据库来源：名字与所在库的名字（拒绝卸载 / 收回 / 删除时报给人）。 */
+    record DatabaseDependent(UUID id, UUID kbId, String name, String kbName) {
+    }
+
+    /** 图谱重建之后：同步状态回到「从未同步」，等重新排队。 */
+    int resetSyncState(@Param("id") UUID id);
+
+    /** 某个库的全部数据库来源（重建图谱后要逐个重排；不出开封——配置里没有凭据）。 */
+    List<SourceRow> selectDatabaseSourcesOfKb(@Param("kbId") UUID kbId);
 
     /**
      * alerts.rs:89-108 raise 的 INSERT（SOURCE_SYNC_FAILED 一族）：

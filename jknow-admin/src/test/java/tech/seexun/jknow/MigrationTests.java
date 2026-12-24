@@ -59,8 +59,8 @@ class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
      *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
-     *  + V0120 + V0121 + V0122 + V0123 + V0124 + V0125 + V0126 */
-    private static final int MIGRATION_COUNT = 127;
+     *  + V0120 + V0121 + V0122 + V0123 + V0124 + V0125 + V0126 + V0127 */
+    private static final int MIGRATION_COUNT = 128;
 
     /** V0105 后 2100-2299 区间 27 行（3 M + 8 C + 16 F，见下）+ V0121 的 2 行（C 2204 图谱查询
      *  + F 2191 权限位载体）= 29 */
@@ -68,8 +68,8 @@ class MigrationTests {
 
     /** 31（V0000：20 sys/gen + 11 qrtz）+ 80（V0001-V0099 业务表）+ 1 视图 derivation_premises
      *  - 1（V0101 DROP users）+ 1（V0122 entity_iri_aliases）+ 2（V0123 shacl_violations、kb_shacl_state）
-     *  + 1（V0124 ontology_versions）；information_schema.tables 含普通视图 */
-    private static final int TABLE_COUNT = 115;
+     *  + 1（V0124 ontology_versions）+ 1（V0127 source_table_rows）；information_schema.tables 含普通视图 */
+    private static final int TABLE_COUNT = 116;
 
     /** V0000 种子 85 行 + V0100 新增 25 行 + V0103 净变动 -1（删 11：官网 1 + 旧目录/C 8 + 工作空间 F 2；
      *  增 10：新 M 3 + 新 C 7——2120 图谱为保留 UPDATE 不计新增）+ V0105 补回 2（工作空间
@@ -121,12 +121,12 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0126 共 127 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0127 共 128 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
-                "public schema 应有 115 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名"
-                        + " + 2 SHACL + 1 本体版本，不含 flyway_schema_history）");
+                "public schema 应有 116 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名"
+                        + " + 2 SHACL + 1 本体版本 + 1 数据库来源的行状态，不含 flyway_schema_history）");
         assertEquals("admin", queryInt2Str("select user_name from sys_user where user_id=1"));
         assertEquals(MENU_COUNT, queryInt("select count(*) from sys_menu"),
                 "sys_menu 应为 118 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
@@ -286,6 +286,43 @@ class MigrationTests {
                 "V0126：default_ontology_lang 与 ontology_lang 两列的缺省都应是 'zh'");
         assertEquals("zh", queryString("SELECT default_ontology_lang FROM deployment_settings"),
                 "V0126：种子的部署设置行应是中文——只改列缺省改不动它，全新部署装出来仍是英文");
+        // —— V0127 断言：数据库表来源——data_imports 的 kind 放开 'database'、带可空的 source_id
+        //    （部分唯一索引：一个来源一条锚点）；行状态表在，三个外键都是级联删；同步记录的
+        //    三个实体计数缺省 0 ——
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_constraint con JOIN pg_class rel ON rel.oid = con.conrelid "
+                        + "WHERE con.conname = 'data_imports_kind_check' AND rel.relname = 'data_imports' "
+                        + "AND pg_get_constraintdef(con.oid) LIKE '%database%'"),
+                "V0127：data_imports.kind 的 CHECK 应放开 database");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+                        + "AND table_name = 'data_imports' AND column_name = 'source_id' "
+                        + "AND is_nullable = 'YES'"),
+                "V0127：data_imports 应有可空的 source_id（只有数据库来源的锚点才有）");
+        assertEquals(1, queryInt(
+                "SELECT count(*) FROM pg_indexes WHERE indexname = 'data_imports_source_idx' "
+                        + "AND indexdef LIKE '%UNIQUE%'"),
+                "V0127：一个来源只有一条锚点");
+        assertEquals(10, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+                        + "AND table_name = 'source_table_rows'"),
+                "V0127：source_table_rows 应有 10 列（来源、表、身份键、摘要、实体、三个时间、本次运行、关系待连）");
+        assertEquals(3, queryInt(
+                "SELECT count(*) FROM information_schema.key_column_usage "
+                        + "WHERE table_schema = 'public' AND table_name = 'source_table_rows' "
+                        + "AND constraint_name = 'source_table_rows_pkey'"),
+                "V0127：行状态的主键是（来源, 表, 身份键）三列");
+        assertEquals(2, queryInt(
+                "SELECT count(*) FROM pg_constraint con JOIN pg_class rel ON rel.oid = con.conrelid "
+                        + "WHERE con.contype = 'f' AND rel.relname = 'source_table_rows' "
+                        + "AND con.confdeltype = 'c'"),
+                "V0127：行状态指向来源与实体的外键都应级联删除——来源删了、实体删了，这一行没有存在的意义");
+        assertEquals(3, queryInt(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+                        + "AND table_name = 'source_sync_runs' AND column_name IN "
+                        + "('created_entities', 'updated_entities', 'removed_entities') "
+                        + "AND column_default = '0'"),
+                "V0127：同步记录的三个实体计数缺省 0（其他类型的来源不动它们）");
         // —— V0103 三分组重排断言：2100-2299 区间 = 3 M + 9 C（2120 保留+新 7+V0121 的 2204）+ 17 F = 29 ——
         assertEquals(KNOWLEDGE_MENU_COUNT, queryInt(
                 "select count(*) from sys_menu where menu_id between 2100 and 2299"),

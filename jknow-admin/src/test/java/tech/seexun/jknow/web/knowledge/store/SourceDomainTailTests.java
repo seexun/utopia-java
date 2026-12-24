@@ -122,7 +122,8 @@ class SourceDomainTailTests extends HeartStoreTestBase {
         List<String> all = tech.seexun.jknow.store.SourcesService.allKinds();
         assertEquals(List.of("folder", "url", "rss", "github_issues", "jira_issues", "s3",
                 "azure_blob", "gcs", "webdav", "notion", "api", "statements", "custom",
-                "memory", "upload"), all, "全部 15 种——创建白名单/同步分派/前端下拉同一张表");
+                "memory", "upload", "database"), all,
+                "旧系统 15 种 + 本系统加的数据库表来源（V0127）——创建白名单/同步分派/前端下拉同一张表");
         assertEquals(all.stream().filter(k -> !"memory".equals(k) && !"upload".equals(k))
                 .toList(), sources.creatableKinds(), "人可建的 = 全集减 memory/upload");
         assertFalse(all.contains("watch_folder"), "不存在的 kind 不进表");

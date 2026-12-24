@@ -139,70 +139,12 @@ public class TableImportPlanner {
 
     // ---- 对上表头与本体 ----
 
-    /** 对上了表头与本体的映射：实体类、名称列的下标、每一列落到的属性 / 关系。 */
-    private record Bound(Clazz entityType, int nameIndex, List<BoundColumn> columns) {
-    }
-
-    /** {@code column} 是列的下标，{@code title} 是表头（报问题时给人看的名字）。 */
-    private record BoundColumn(int column, String title, Prop prop) {
-    }
-
     /**
      * 映射对不对得上这张表和这个库的本体。对上了给逐行读的 {@link Reader}，对不上是 422。
+     * 判法在 {@link TableMappingRules}（数据库表来源走同一套）。
      */
     public Reader reader(List<String> header, Mapping mapping, Snapshot onto) {
-        // 同名的两列按名字说不出是哪一列：被映射指到的列名在表头里只能出现一次
-        Map<String, Integer> times = new HashMap<>();
-        for (String h : header) {
-            times.merge(h, 1, Integer::sum);
-        }
-        Clazz type = onto.classesByKey().get(mapping.entityType());
-        if (type == null) {
-            throw AppException.invalid("unknown_entity_class",
-                    "No such class in this knowledge base: " + mapping.entityType());
-        }
-        if (mapping.nameColumn() == null) {
-            throw AppException.invalid("bad_mapping", "name_column is required");
-        }
-        BoundColumn name = column(header, times, mapping.nameColumn());
-        List<BoundColumn> columns = new ArrayList<>();
-        Set<Integer> taken = new LinkedHashSet<>();
-        taken.add(name.column());
-        for (Column c : mapping.columns()) {
-            if (c.target() == null) {
-                continue;
-            }
-            BoundColumn col = column(header, times, c.column());
-            if (!taken.add(col.column())) {
-                throw AppException.invalid(
-                        col.column() == name.column() ? "name_column_mapped" : "column_mapped_twice",
-                        "Column mapped more than once: " + c.column());
-            }
-            Prop prop = onto.propsByKey().get(c.target().key());
-            if (prop == null || prop.attribute() == c.target().relation()) {
-                throw AppException.invalid("unknown_target", "No such " + c.target().kind()
-                        + " in this ontology: " + c.target().key());
-            }
-            if (!onto.under(type.id(), prop.domains())) {
-                throw AppException.invalid("target_out_of_domain",
-                        c.target().key() + " does not apply to " + type.key());
-            }
-            columns.add(new BoundColumn(col.column(), col.title(), prop));
-        }
-        return new Reader(new Bound(type, name.column(), List.copyOf(columns)));
-    }
-
-    /** 表头里叫这个名字的那一列；没有这一列、或同名的就不止一列，都是 422。 */
-    private static BoundColumn column(List<String> header, Map<String, Integer> times, String name) {
-        int at = name == null || name.isBlank() ? -1 : header.indexOf(name);
-        if (at < 0) {
-            throw AppException.invalid("column_not_in_table", "No such column: " + name);
-        }
-        if (times.get(name) > 1) {
-            throw AppException.invalid("duplicate_column",
-                    "Two columns are named " + name + ": rename one of them");
-        }
-        return new BoundColumn(at, name, null);
+        return new Reader(TableMappingRules.bind(header, mapping, onto));
     }
 
     // ---- 逐行读 ----
@@ -243,10 +185,10 @@ public class TableImportPlanner {
     /** {@link TableRows.Sink}：按映射把每一行归到实体上，攒下要写的格子。上限在这里判。 */
     public final class Reader implements TableRows.Sink {
 
-        private final Bound bound;
+        private final TableMappingRules.Bound bound;
         private final Collected collected = new Collected();
 
-        private Reader(Bound bound) {
+        private Reader(TableMappingRules.Bound bound) {
             this.bound = bound;
         }
 
@@ -267,7 +209,7 @@ public class TableImportPlanner {
             String key = keyOf(raw);
             RowEntity entity = collected.byKey.computeIfAbsent(key,
                     k -> new RowEntity(k, Names.normalizeName(raw)));
-            for (BoundColumn c : bound.columns()) {
+            for (TableMappingRules.BoundColumn c : bound.columns()) {
                 String cell = cells.get(c.column());
                 if (cell.isBlank()) {
                     continue;
@@ -407,7 +349,7 @@ public class TableImportPlanner {
         // ② 关系列的宾语：值域类（含下级）里按名字找；文件里的行实体也是候选（表里「母公司」
         //    那一格写的多半就是下面某一行），沿用库里那一个的行与库里那一个不数两遍
         Map<Prop, Map<String, Candidates>> objects = new HashMap<>();
-        for (BoundColumn col : reader.bound.columns()) {
+        for (TableMappingRules.BoundColumn col : reader.bound.columns()) {
             Prop prop = col.prop();
             if (prop.attribute()) {
                 continue;

@@ -35,8 +35,26 @@ public interface DataImportsMapper {
     /** 单条（任务取原文指纹与文件名、界面轮询进度）。库外的 id 查不到。 */
     ImportRow selectById(@Param("kbId") UUID kbId, @Param("id") UUID id);
 
-    /** 一个库的导入历史（近 50 条）。 */
+    /** 一个库的导入历史（近 50 条；数据库来源的锚点不在其中）。 */
     List<ImportRow> selectByKb(@Param("kbId") UUID kbId);
+
+    // ---- 数据库来源的常驻锚点（V0127）----
+
+    /**
+     * 建数据库来源时建它的锚点：此后这个来源写下的实体与事实都盖这条记录的 id。
+     * 没有原文——指纹取来源 id 的摘要，大小 0；filename 跟着来源名。
+     */
+    int insertAnchor(@Param("id") UUID id, @Param("kbId") UUID kbId,
+                     @Param("sourceId") UUID sourceId, @Param("sha256") String sha256,
+                     @Param("filename") String filename, @Param("actor") UUID actor,
+                     @Param("mapping") JsonNode mapping);
+
+    /** 某个来源的锚点 id；没有（不是数据库来源）为 null。 */
+    UUID selectAnchorIdBySource(@Param("sourceId") UUID sourceId);
+
+    /** 改来源的名字 / 映射 / 建它的人时锚点跟着改；传 null 的项不动。 */
+    int updateAnchor(@Param("sourceId") UUID sourceId, @Param("filename") String filename,
+                     @Param("mapping") JsonNode mapping, @Param("actor") UUID actor);
 
     /** 任务开跑。只认 queued（重放一个已完成的记录不是这里的事）。 */
     int markRunning(@Param("kbId") UUID kbId, @Param("id") UUID id);

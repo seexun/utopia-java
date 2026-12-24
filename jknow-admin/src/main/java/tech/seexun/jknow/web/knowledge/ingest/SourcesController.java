@@ -20,11 +20,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import tech.seexun.jknow.common.AppException;
+import tech.seexun.jknow.framework.web.service.PermissionService;
 import tech.seexun.jknow.search.ChunkIndexer;
 import tech.seexun.jknow.web.knowledge.auth.AuditService;
 import tech.seexun.jknow.web.knowledge.auth.ClientContext;
 import tech.seexun.jknow.web.knowledge.auth.SessionFilter;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
+import tech.seexun.jknow.web.knowledge.import_.TableSourceConfig;
+import tech.seexun.jknow.web.knowledge.import_.TableSourceService;
 import tech.seexun.jknow.web.knowledge.rbac.KbAccess;
 import tech.seexun.jknow.web.knowledge.rbac.Role;
 import tech.seexun.jknow.store.DocumentsWriteService;
@@ -59,8 +62,12 @@ public class SourcesController {
     /** sources_routes.rs:340 runs 的固定页大小。 */
     private static final long RUNS_LIMIT = 20;
 
-    /** sources_routes.rs:107 拉取型建好立即同步一次（有配置即产出，无需等下一个调度周期）。 */
-    private static final List<String> IMMEDIATELY_SYNCED = List.of("url", "rss", "custom");
+    /**
+     * sources_routes.rs:107 拉取型建好立即同步一次（有配置即产出，无需等下一个调度周期）。
+     * 数据库表来源（V0127）同理：映射配好就有产出，第一次同步等于一次性导入。
+     */
+    private static final List<String> IMMEDIATELY_SYNCED =
+            List.of("url", "rss", "custom", TableSourceConfig.KIND);
 
     private final SourcesService sources;
     private final ReasoningService reasoning;
@@ -74,12 +81,15 @@ public class SourcesController {
     private final KbMapper kbs;
     private final ObjectMapper mapper;
     private final BlobGc blobGc;
+    private final TableSourceService tableSources;
+    private final PermissionService perms;
 
     public SourcesController(SourcesService sources, DocumentsWriteService documents,
                              SourceIngestService ingest, JobsService jobs, KbAccess rbac,
                              AuditService audit, AppEventBus events, ChunkIndexer search,
                              KbMapper kbs, ObjectMapper mapper, ReasoningService reasoning,
-                             BlobGc blobGc) {
+                             BlobGc blobGc, PermissionService perms,
+                             TableSourceService tableSources) {
         this.sources = sources;
         this.reasoning = reasoning;
         this.documents = documents;
@@ -92,6 +102,8 @@ public class SourcesController {
         this.kbs = kbs;
         this.mapper = mapper;
         this.blobGc = blobGc;
+        this.perms = perms;
+        this.tableSources = tableSources;
     }
 
     /** create/update 响应里的来源（models.rs:142-165 Source 的序列出面：无 ingest_token）。 */
@@ -145,13 +157,22 @@ public class SourcesController {
     public CreateResponse create(@PathVariable UUID kbId, @RequestBody JsonNode body,
                                  HttpServletRequest request) {
         UserRow user = user(request);
-        rbac.requireKb(user, kbId, Role.EDITOR);
+        KbRow kb = rbac.requireKb(user, kbId, Role.EDITOR);
         String kind = body.path("kind").asText(null);
         JsonNode config = body.path("config");
-        validateRssConfig(kind, config);
-        SourceRow source = sources.create(kbId, kind, body.path("name").asText(null), config,
-                textOrNull(body, "icon"),
-                intOrNull(body, "sync_interval_minutes"), textOrNull(body, "sync_cron"));
+        SourceRow source;
+        if (TableSourceConfig.KIND.equals(kind)) {
+            // 数据库表来源：配置要对上数据源的表和本库的本体，落库前先校验一遍（TableSourceService）
+            requireGraphEdit(user);
+            source = tableSources.create(kb, user, body.path("name").asText(null), config,
+                    textOrNull(body, "icon"), intOrNull(body, "sync_interval_minutes"),
+                    textOrNull(body, "sync_cron"));
+        } else {
+            validateRssConfig(kind, config);
+            source = sources.create(kbId, kind, body.path("name").asText(null), config,
+                    textOrNull(body, "icon"),
+                    intOrNull(body, "sync_interval_minutes"), textOrNull(body, "sync_cron"));
+        }
         // 拉取型来源建好立即同步一次
         if (IMMEDIATELY_SYNCED.contains(source.kind())) {
             sources.markQueued(source.id());
@@ -178,26 +199,37 @@ public class SourcesController {
     public UpdateResponse update(@PathVariable UUID kbId, @PathVariable UUID sourceId,
                                  @RequestBody JsonNode body, HttpServletRequest request) {
         UserRow user = user(request);
-        rbac.requireKb(user, kbId, Role.EDITOR);
+        KbRow kb = rbac.requireKb(user, kbId, Role.EDITOR);
         SourceRow existing = sourceInKb(kbId, sourceId);
-        // 凭据只进不出：响应从不回显，表单留空/没传=保留库里原值，显式 null=删，有值=换
-        JsonNode config = body.get("config");
-        if (config != null && config.isObject()) {
-            keepSecrets((ObjectNode) config, existing.config());
-            validateRssConfig(existing.kind(), config);
-        }
         JsonNode schedule = body.get("schedule");
         boolean scheduleTouched = schedule != null && schedule.isObject();
-        SourceRow source = sources.update(sourceId, textOrNull(body, "name"), config,
-                textOrNull(body, "icon"),
-                scheduleTouched ? intOrNull(schedule, "sync_interval_minutes") : null,
-                scheduleTouched ? textOrNull(schedule, "sync_cron") : null,
-                scheduleTouched);
+        SourceRow source;
+        if (TableSourceConfig.KIND.equals(existing.kind())) {
+            // 数据库表来源：改映射要先过同步中的闸、再对着最新表结构校验（TableSourceService）
+            requireGraphEdit(user);
+            source = tableSources.update(kb, user, existing,
+                    textOrNull(body, "name"), body.get("config"), textOrNull(body, "icon"),
+                    scheduleTouched ? intOrNull(schedule, "sync_interval_minutes") : null,
+                    scheduleTouched ? textOrNull(schedule, "sync_cron") : null,
+                    scheduleTouched);
+        } else {
+            // 凭据只进不出：响应从不回显，表单留空/没传=保留库里原值，显式 null=删，有值=换
+            JsonNode config = body.get("config");
+            if (config != null && config.isObject()) {
+                keepSecrets((ObjectNode) config, existing.config());
+                validateRssConfig(existing.kind(), config);
+            }
+            source = sources.update(sourceId, textOrNull(body, "name"), config,
+                    textOrNull(body, "icon"),
+                    scheduleTouched ? intOrNull(schedule, "sync_interval_minutes") : null,
+                    scheduleTouched ? textOrNull(schedule, "sync_cron") : null,
+                    scheduleTouched);
+        }
         events.emitSource(kbId);
         // 审计不落凭据：config 只记「改没改」（name 没传记 null，与 Rust json! 同形）
         ObjectNode detail = mapper.createObjectNode();
         detail.put("name", body.path("name").isTextual() ? body.path("name").asText() : null);
-        detail.put("config_changed", config != null);
+        detail.put("config_changed", body.get("config") != null);
         audit.record(client(request), kbId, user.id(), "source.updated", "source", sourceId,
                 detail.toString());
         return new UpdateResponse(mask(source));
@@ -216,13 +248,19 @@ public class SourcesController {
         if (SourcesService.MEMORY_SOURCE_KIND.equals(source.kind())) {
             throw AppException.invalid("memory_source_permanent", "The Memory source is permanent.");
         }
-        sources.delete(sourceId);
-        // 文档随删除保留（source_id 置 NULL），多数文件仍被引用——GC 按引用全集判，
-        // 谁都不指的才收（13）。回收失败只记日志，删除本身已经成功
-        try {
-            blobGc.sweepOnce();
-        } catch (Exception e) {
-            log.warn("source={} 删除后的文件回收失败: {}", sourceId, e.toString());
+        if (TableSourceConfig.KIND.equals(source.kind())) {
+            // 数据库表来源：先清掉它同步进来的实体与事实，再删来源本身（TableSourceService）
+            requireGraphEdit(user);
+            tableSources.delete(kbId, source);
+        } else {
+            sources.delete(sourceId);
+            // 文档随删除保留（source_id 置 NULL），多数文件仍被引用——GC 按引用全集判，
+            // 谁都不指的才收（13）。回收失败只记日志，删除本身已经成功
+            try {
+                blobGc.sweepOnce();
+            } catch (Exception e) {
+                log.warn("source={} 删除后的文件回收失败: {}", sourceId, e.toString());
+            }
         }
         events.emitSource(kbId);
         audit.record(client(request), kbId, user.id(), "source.deleted", "source", sourceId, "{}");
@@ -362,6 +400,13 @@ public class SourcesController {
     private static void validateRssConfig(String kind, JsonNode config) {
         if ("rss".equals(kind)) {
             SourcesService.rssContentMode(config);
+        }
+    }
+
+    /** 数据库表来源往图谱里写实：来源编辑权之外还要图谱编辑权（与表格导入同一个门槛）。 */
+    private void requireGraphEdit(UserRow user) {
+        if (!perms.hasPermi("knowledge:graph:edit")) {
+            throw AppException.FORBIDDEN;
         }
     }
 

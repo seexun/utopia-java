@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import tech.seexun.jknow.store.entity.DataSourceView;
 import tech.seexun.jknow.store.mapper.DatasourcesMapper;
 import tech.seexun.jknow.store.mapper.DatasourcesMapper.DataSourceRow;
+import tech.seexun.jknow.store.mapper.SourcesMapper;
 import tech.seexun.jknow.store.secrets.SecretsBox;
 
 /**
@@ -25,10 +26,29 @@ public class DatasourcesService {
 
     private final DatasourcesMapper datasources;
     private final SecretsBox secrets;
+    private final SourcesMapper sources;
 
-    public DatasourcesService(DatasourcesMapper datasources, SecretsBox secrets) {
+    public DatasourcesService(DatasourcesMapper datasources, SecretsBox secrets,
+                              SourcesMapper sources) {
         this.datasources = datasources;
         this.secrets = secrets;
+        this.sources = sources;
+    }
+
+    /**
+     * 有数据库来源的配置指向这个数据源时拒绝（V0127）：卸载、收回授权、删除之后，那些来源
+     * 下一次同步必然失败，而且失败在后台——不如在点按钮的这一下说清楚。{@code kbId} /
+     * {@code workspaceId} 为 null 表示不限那一项。
+     */
+    private void requireNotInUse(UUID dataSourceId, UUID kbId, UUID workspaceId) {
+        List<SourcesMapper.DatabaseDependent> using =
+                sources.selectDatabaseSourcesUsing(dataSourceId, kbId, workspaceId);
+        if (!using.isEmpty()) {
+            throw tech.seexun.jknow.common.AppException.invalid("data_source_in_use",
+                    "Data source is used by database sources: "
+                            + using.stream().map(d -> d.name() + " (" + d.kbName() + ")")
+                                    .collect(java.util.stream.Collectors.joining(", ")));
+        }
     }
 
     /** datasources.rs:163-175 mounted：本库挂载的。 */
@@ -64,6 +84,7 @@ public class DatasourcesService {
      */
     @org.springframework.transaction.annotation.Transactional
     public long revoke(UUID dataSourceId, UUID workspaceId) {
+        requireNotInUse(dataSourceId, null, workspaceId);
         int unmounted = datasources.deleteMountsInWorkspace(dataSourceId, workspaceId);
         datasources.deleteGrant(dataSourceId, workspaceId);
         return unmounted;
@@ -79,8 +100,9 @@ public class DatasourcesService {
         datasources.insertMount(kbId, dataSourceId);
     }
 
-    /** datasources.rs:154-160 unmount（幂等——0 行也是 ok）。 */
+    /** datasources.rs:154-160 unmount（幂等——0 行也是 ok）。被数据库来源用着的不能卸。 */
     public void unmount(UUID kbId, UUID dataSourceId) {
+        requireNotInUse(dataSourceId, kbId, null);
         datasources.deleteMount(kbId, dataSourceId);
     }
 
@@ -109,6 +131,7 @@ public class DatasourcesService {
      * datasources.rs:107-117 delete：删一个源。0 行 → NotFound（不存在/已删）。
      */
     public void delete(UUID id) {
+        requireNotInUse(id, null, null);
         if (datasources.deleteDataSource(id) == 0) {
             throw tech.seexun.jknow.common.AppException.NOT_FOUND;
         }

@@ -16,6 +16,7 @@ import tech.seexun.jknow.common.AppException;
 import tech.seexun.jknow.common.jobs.JobFailures;
 import tech.seexun.jknow.store.secrets.SecretsBox;
 import tech.seexun.jknow.web.knowledge.events.AppEventBus;
+import tech.seexun.jknow.web.knowledge.import_.TableSourceSync;
 import tech.seexun.jknow.web.knowledge.ingest.SourceIngestService;
 import tech.seexun.jknow.web.knowledge.ingest.WebdavConnector;
 import tech.seexun.jknow.store.mapper.DocumentsWriteMapper;
@@ -81,15 +82,18 @@ public class SyncSourceJob {
     private final DocumentsWriteMapper documents;
     private final AppEventBus events;
     private final tech.seexun.jknow.store.RssFullContentService rss;
+    private final TableSourceSync tableSources;
 
     public SyncSourceJob(SourcesService sources, SourceIngestService ingest,
                          DocumentsWriteMapper documents, AppEventBus events,
-                         tech.seexun.jknow.store.RssFullContentService rss) {
+                         tech.seexun.jknow.store.RssFullContentService rss,
+                         TableSourceSync tableSources) {
         this.sources = sources;
         this.ingest = ingest;
         this.documents = documents;
         this.events = events;
         this.rss = rss;
+        this.tableSources = tableSources;
     }
 
     /** dispatcher 入口：payload.source_id。 */
@@ -135,6 +139,12 @@ public class SyncSourceJob {
                 case "s3", "azure_blob", "gcs" -> syncObjectStorage(source);
                 case "webdav" -> syncWebdav(source);
                 case "notion" -> syncNotion(source);
+                // 数据库表来源（V0127，原系统没有）：逐表把行落成实体、连关系。失效的行数
+                // 连同逐表明细由 TableSourceSync 记在这次运行上；这里只回报新建与更新
+                case "database" -> {
+                    TableSourceSync.Result r = tableSources.sync(source, runId);
+                    yield new SyncStats(r.created(), r.updated(), 0, 0, 0);
+                }
                 // 被动容器：folder/api/statements/memory/upload 没有拉取语义
                 // （ingest_sources.rs:92-99）
                 case "folder", "api", "statements", "memory", "upload" -> SyncStats.ZERO;

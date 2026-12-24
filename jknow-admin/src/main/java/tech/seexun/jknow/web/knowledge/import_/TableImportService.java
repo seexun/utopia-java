@@ -98,7 +98,7 @@ public class TableImportService {
                 }, kbId);
         if (mapping != null) {
             Snapshot onto = ImportOntology.load(jdbc, kbId);
-            out.set("targets", targets(kbId, onto, mapping.entityType()));
+            out.set("targets", targets(jdbc, kbId, onto, mapping.entityType()));
             if (mapping.nameColumn() != null) {
                 out.set("plan", compute(kbId, bytes, table, mapping, onto).toJson());
             }
@@ -203,8 +203,11 @@ public class TableImportService {
         return planner.plan(kbId, onto, reader, mapping, table.sheet());
     }
 
-    /** 这个类能映射的属性与关系（定义域含它的）：{kind, key, label}。 */
-    private ArrayNode targets(UUID kbId, Snapshot onto, String entityType) {
+    /**
+     * 这个类能映射的属性与关系（定义域含它的）：{kind, key, label}。表格导入的预览与数据库
+     * 来源的向导（{@link TableSourceService#ontology}）共用这一份——两边下拉里的选项一个口径。
+     */
+    static ArrayNode targets(JdbcTemplate jdbc, UUID kbId, Snapshot onto, String entityType) {
         Clazz type = onto.classesByKey().get(entityType);
         if (type == null) {
             throw AppException.invalid("unknown_entity_class",
