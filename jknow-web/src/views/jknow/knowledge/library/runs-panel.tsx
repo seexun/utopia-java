@@ -57,12 +57,27 @@ export const RunsPanel = defineComponent({
                     {r.started_at.slice(0, 16).replace("T", " ")}
                   </span>
                   <span class="shrink-0 whitespace-nowrap text-ink-2">
-                    {r.created_docs > 0 && S.library.runNew(r.created_docs)}
-                    {r.created_docs > 0 && r.updated_docs > 0 && " · "}
-                    {r.updated_docs > 0 && S.library.runUpdated(r.updated_docs)}
+                    {/* 数据库来源（带逐表明细的）同步的是实体：列新增 / 更新 / 失效三笔。
+                        它的文档计数装的也是实体数，不再按文档列一遍 */}
+                    {r.detail === null && r.created_docs > 0 && S.library.runNew(r.created_docs)}
+                    {r.detail === null &&
+                      r.created_docs > 0 &&
+                      r.updated_docs > 0 &&
+                      " · "}
+                    {r.detail === null && r.updated_docs > 0 && S.library.runUpdated(r.updated_docs)}
+                    {r.created_entities > 0 && S.dbSource.createdN(r.created_entities)}
+                    {r.created_entities > 0 &&
+                      (r.updated_entities > 0 || r.removed_entities > 0) &&
+                      " · "}
+                    {r.updated_entities > 0 && S.dbSource.updatedN(r.updated_entities)}
+                    {r.updated_entities > 0 && r.removed_entities > 0 && " · "}
+                    {r.removed_entities > 0 && S.library.runRemoved(r.removed_entities)}
                     {r.status === "ok" &&
                       r.created_docs === 0 &&
-                      r.updated_docs === 0 && (
+                      r.updated_docs === 0 &&
+                      r.created_entities === 0 &&
+                      r.updated_entities === 0 &&
+                      r.removed_entities === 0 && (
                         <span class="text-ink-2">{S.library.runNothing}</span>
                       )}
                   </span>

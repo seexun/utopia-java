@@ -11,14 +11,20 @@ import { kbDetail } from "@/api/knowledge/kbs";
 import { queryClient } from "@/store/knowledge/query";
 import { store as globalPinia } from "@/store/knowledge";
 import Library from "@/views/jknow/knowledge/library/index.vue";
+import { SourceModal } from "@/views/jknow/knowledge/library/source-modal";
 import Pagination from "@/components/Pagination/index.vue";
+import useUserStore from "@/store/modules/user";
 import { S } from "@/i18n";
 
-const { documentsMock, sourcesMock, dropsMock } = vi.hoisted(() => ({
-  documentsMock: vi.fn(),
-  sourcesMock: vi.fn(),
-  dropsMock: vi.fn()
-}));
+const { documentsMock, sourcesMock, dropsMock, entitiesMock, ontologyMock, runsMock } =
+  vi.hoisted(() => ({
+    documentsMock: vi.fn(),
+    sourcesMock: vi.fn(),
+    dropsMock: vi.fn(),
+    entitiesMock: vi.fn(),
+    ontologyMock: vi.fn(),
+    runsMock: vi.fn()
+  }));
 vi.mock("@/api/knowledge/documents", () => ({
   documents: documentsMock,
   extractionDrops: dropsMock
@@ -29,7 +35,17 @@ vi.mock("@/api/knowledge/sources", () => ({
   sources: sourcesMock,
   syncSource: vi.fn(),
   cleanupMissing: vi.fn(),
-  reExtractSource: vi.fn()
+  reExtractSource: vi.fn(),
+  sourceRuns: runsMock,
+  deleteSource: vi.fn()
+}));
+// 数据库来源（V0127）的右侧实体列表：选中那种来源时页面会取它的实体与本体里的类
+vi.mock("@/api/knowledge/tableSources", () => ({
+  tableSourceEntities: entitiesMock,
+  tableSourceOntology: ontologyMock,
+  tableSourceOptions: vi.fn(),
+  tableSourceSchema: vi.fn(),
+  tableSourcePreview: vi.fn()
 }));
 // 库详情：文库页现在按 scope 错误渲染「库不存在/无权访问」状态页（审查 L6）——
 // 不给一份好的详情，页面会停在状态页而不是表格
@@ -289,6 +305,150 @@ describe("Library 页危险确认：重建图谱", () => {
       expect(confirm.disabled).toBe(true);
     } finally {
       vi.mocked(kbDetail).mockResolvedValue({ id: "kb1", my_role: "owner" } as never);
+    }
+  });
+});
+
+/* 数据库来源（V0127，原系统没有这个功能）：左栏数的是它同步进来的实体、右侧换成实体列表、
+   状态条多一项「失效 N」；它往图谱里写实，只给有图谱编辑权的人建。 */
+describe("Library 页：数据库来源", () => {
+  const database = () => ({
+    id: "s-db",
+    kb_id: "kb1",
+    kind: "database",
+    name: "ERP",
+    config: {
+      data_source_id: "ds1",
+      tables: [
+        {
+          table: "public.supplier",
+          key_columns: ["id"],
+          entity_type: "supplier",
+          name_column: "name",
+          columns: []
+        }
+      ]
+    },
+    icon: null,
+    sync_interval_minutes: 60,
+    sync_cron: null,
+    last_sync_at: "2026-12-24T05:00:00Z",
+    last_sync_status: "ok",
+    last_sync_error: null,
+    last_sync_added: 0,
+    doc_count: 0,
+    entity_count: 412,
+    missing_count: 0
+  });
+  const run = (over: Record<string, unknown> = {}) => ({
+    id: "r1",
+    started_at: "2026-12-24T05:00:00Z",
+    finished_at: "2026-12-24T05:01:00Z",
+    status: "ok",
+    created_docs: 0,
+    updated_docs: 0,
+    created_entities: 3,
+    updated_entities: 2,
+    removed_entities: 5,
+    detail: null,
+    error: null,
+    ...over
+  });
+
+  beforeEach(() => {
+    sourcesMock.mockResolvedValue({ sources: [database()] });
+    entitiesMock.mockResolvedValue({
+      entities: [
+        {
+          id: "e1",
+          name: "Acme",
+          type_key: "supplier",
+          type_label: "Supplier",
+          table: "public.supplier",
+          updated_at: "2026-12-24T05:00:00Z"
+        }
+      ],
+      total: 412,
+      page: 1,
+      size: 20
+    });
+    ontologyMock.mockResolvedValue({
+      entity_types: [{ key: "supplier", label: "Supplier" }]
+    });
+    runsMock.mockResolvedValue({ runs: [] });
+  });
+
+  it("选中它：左栏数的是实体数，右侧换成它的实体列表（文档表让位）", async () => {
+    const w = await mountLibrary("/kb/kb1/library?src=s-db");
+    await flushPromises();
+    expect(entitiesMock).toHaveBeenCalledWith("kb1", "s-db", { page: 1, size: 20 });
+    expect(w.find('[data-testid="db-entities"]').exists()).toBe(true);
+    expect(w.text()).toContain("Acme");
+    expect(w.text()).not.toContain(S.library.colFile);
+    // 左栏那一行：来源名后面跟的是实体数（它没有文档，doc_count 是 0）
+    const railRow = w
+      .findAll("button")
+      .find(b => b.text().includes("ERP") && b.text().includes("412"));
+    expect(railRow, "左栏那行带着实体数").toBeTruthy();
+    // 状态条：映射了几张表
+    const bar = w.find(".mb-3.rounded-card.border.border-line.bg-card");
+    expect(bar.text()).toContain(S.dbSource.tablesN(1));
+  });
+
+  it("状态条报最近一次同步失效了多少；同步历史列的是实体的新增 / 更新 / 失效", async () => {
+    runsMock.mockResolvedValue({ runs: [run()] });
+    const w = await mountLibrary("/kb/kb1/library?src=s-db");
+    await flushPromises();
+    expect(runsMock).toHaveBeenCalledWith("kb1", "s-db");
+    expect(w.find('[data-testid="source-last-removed"]').text()).toBe(S.library.runRemoved(5));
+
+    const history = w
+      .findAll("button")
+      .find(b => b.text().includes(S.library.syncHistory));
+    await history!.trigger("click");
+    await flushPromises();
+    expect(w.text()).toContain(S.dbSource.createdN(3));
+    expect(w.text()).toContain(S.dbSource.updatedN(2));
+    expect(w.text()).toContain(S.library.runRemoved(5));
+    // 同步历史打开后，实体列表让位
+    expect(w.find('[data-testid="db-entities"]').exists()).toBe(false);
+  });
+
+  it("失效数是 0 就不占状态条的位置", async () => {
+    runsMock.mockResolvedValue({ runs: [run({ removed_entities: 0, created_entities: 40 })] });
+    const w = await mountLibrary("/kb/kb1/library?src=s-db");
+    await flushPromises();
+    expect(w.find('[data-testid="source-last-removed"]').exists()).toBe(false);
+  });
+
+  it("「数据库」只给有图谱编辑权的人建", async () => {
+    const user = useUserStore(globalPinia);
+    try {
+      user.permissions = [];
+      let w = await mountLibrary();
+      await flushPromises();
+      expect(w.findComponent(SourceModal).exists()).toBe(false);
+      await w
+        .findAll("button")
+        .find(b => b.text().includes(S.library.newSourceTitle))!
+        .trigger("click");
+      await flushPromises();
+      expect(w.findComponent(SourceModal).props("canCreateDatabase")).toBe(false);
+      w.unmount();
+      el?.remove();
+      mounted = null;
+
+      user.permissions = ["knowledge:graph:edit"];
+      w = await mountLibrary();
+      await flushPromises();
+      await w
+        .findAll("button")
+        .find(b => b.text().includes(S.library.newSourceTitle))!
+        .trigger("click");
+      await flushPromises();
+      expect(w.findComponent(SourceModal).props("canCreateDatabase")).toBe(true);
+    } finally {
+      user.permissions = [];
     }
   });
 });

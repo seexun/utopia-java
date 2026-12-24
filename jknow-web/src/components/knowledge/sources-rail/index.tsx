@@ -80,10 +80,11 @@ export const KIND_ICON: Record<string, Component> = {
   webdav: FolderOpenIcon,
   notion: NotebookIcon,
   memory: BrainIcon,
-  upload: UploadIcon
+  upload: UploadIcon,
+  database: DatabaseIcon
 };
 
-/** 有拉取/同步语义的来源类型（folder/api 无同步概念） */
+/** 有拉取/同步语义的来源类型（folder/api 无同步概念）。database 同步的是表里的行，也是按计划拉 */
 export const SYNCING_KINDS = new Set([
   "url",
   "rss",
@@ -94,7 +95,8 @@ export const SYNCING_KINDS = new Set([
   "azure_blob",
   "gcs",
   "webdav",
-  "notion"
+  "notion",
+  "database"
 ]);
 
 /** 同步状态点：实色小点 */
@@ -189,7 +191,8 @@ export const SourcesRail = defineComponent({
                 key={s.id}
                 active={props.active === s.id}
                 onClick={() => emit("select", s.id)}
-                count={s.doc_count}
+                // 数据库来源里没有文档，数的是它同步进来的实体
+                count={s.kind === "database" ? s.entity_count : s.doc_count}
                 dot={
                   SYNCING_KINDS.has(s.kind) ||
                   s.kind === "api" ||

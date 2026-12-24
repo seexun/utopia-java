@@ -45,7 +45,9 @@ export const SourceEditModal = defineComponent({
     /** 保存成功（父级失效查询并关窗） */
     onDone: { type: Function as PropType<() => void>, required: true },
     /** 删除确认后（父级关窗并调删除 mutation——与旧仓 onDelete 同分工） */
-    onDelete: { type: Function as PropType<() => void>, required: true }
+    onDelete: { type: Function as PropType<() => void>, required: true },
+    /** 数据库来源：改「表与映射」走向导（DatabaseSourceWizard），这个弹窗收起 */
+    onEditMapping: { type: Function as PropType<() => void>, default: null }
   },
   setup(props) {
     const kind = props.source.kind;
@@ -265,13 +267,40 @@ export const SourceEditModal = defineComponent({
                 </Field>
               )}
 
+              {/* 数据库来源：表与映射在这里只列出来，改走向导 */}
+              {kind === "database" && (
+                <Field label={S.dbSource.mappingTitle}>
+                  <div
+                    class="rounded-card border border-line bg-card"
+                    data-testid="source-edit-tables"
+                  >
+                    {(props.source.config?.tables ?? []).map(t => (
+                      <div
+                        key={t.table}
+                        class="flex items-center gap-3 border-b border-line px-4 py-2 text-sub last:border-0"
+                      >
+                        <span class="min-w-0 flex-1 truncate font-mono text-ink">{t.table}</span>
+                        <span class="shrink-0 text-ink-2">{t.entity_type}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <el-button
+                    class="mt-2"
+                    data-testid="source-edit-mapping"
+                    onClick={() => props.onEditMapping?.()}
+                  >
+                    {S.dbSource.editMapping}
+                  </el-button>
+                </Field>
+              )}
+
               {save.isError.value && (
                 <p class="mb-2 text-sub text-danger">
                   {String((save.error.value as Error)?.message ?? "")}
                 </p>
               )}
 
-              {/* Danger zone：删除来源（文档保留，落回 Uploads） */}
+              {/* Danger zone：删除来源（别的类型文档保留，落回 Uploads；数据库来源连它同步进来的实体与事实一起清） */}
               <div class="mt-4 border-t border-line pt-3">
                 <div class="flex items-center justify-between gap-3">
                   <div class="text-aux font-medium text-ink-2">
@@ -290,6 +319,7 @@ export const SourceEditModal = defineComponent({
               {confirmingDelete.value && (
                 <DangerConfirm
                   title={S.library.deleteSourceTitle}
+                  hint={kind === "database" ? S.dbSource.deleteWarning : undefined}
                   requireText={props.source.name}
                   confirmLabel={S.library.deleteSource}
                   cancelLabel={S.library.cancel}

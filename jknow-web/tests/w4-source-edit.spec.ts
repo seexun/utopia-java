@@ -48,11 +48,11 @@ function source(over: Partial<SourceView> = {}): SourceView {
 
 let mounted: ReturnType<typeof mount> | null = null;
 
-function mountModal(src: SourceView) {
+function mountModal(src: SourceView, extra: Record<string, unknown> = {}) {
   const el = document.createElement("div");
   document.body.appendChild(el);
   mounted = mount(SourceEditModal, {
-    props: { kbId: "k1", source: src, onDone: vi.fn(), onDelete: vi.fn() },
+    props: { kbId: "k1", source: src, onDone: vi.fn(), onDelete: vi.fn(), ...extra },
     attachTo: el,
     global: {
       // UDialog Teleport 到 body——挂在当前文档即可
@@ -265,5 +265,72 @@ describe("SourceEditModal：danger zone 删除闸", () => {
     await flushPromises();
     expect((w.props() as { onDelete: () => void }).onDelete).toHaveBeenCalled();
     expect(deleteMock).not.toHaveBeenCalled();
+  });
+});
+
+/* 数据库来源（V0127）：表与映射在这里只列出来，改走同一个向导；删除会一并清掉它同步进来的
+   实体与事实，确认框里要说。映射不经这个弹窗提交——保存只送名字与日程。 */
+describe("SourceEditModal：数据库来源", () => {
+  const TABLES = [
+    {
+      table: "public.supplier",
+      key_columns: ["id"],
+      entity_type: "supplier",
+      name_column: "name",
+      columns: [{ column: "phone", target: { kind: "attribute", key: "phone" } }]
+    },
+    {
+      table: "public.supplier_group",
+      key_columns: ["id"],
+      entity_type: "supplier_group",
+      name_column: "title",
+      columns: []
+    }
+  ];
+  const database = () =>
+    source({ kind: "database", config: { data_source_id: "ds1", tables: TABLES } });
+
+  it("列出表与映射；「修改映射」上报给父级；保存只送名字与日程", async () => {
+    const onEditMapping = vi.fn();
+    const w = mountModal(database(), { onEditMapping });
+    await flushPromises();
+    const listed = document.body.querySelector('[data-testid="source-edit-tables"]')!.textContent ?? "";
+    expect(listed).toContain("public.supplier");
+    expect(listed).toContain("public.supplier_group");
+    expect(listed).toContain("supplier_group");
+
+    document.body.querySelector<HTMLButtonElement>('[data-testid="source-edit-mapping"]')!.click();
+    await flushPromises();
+    expect(onEditMapping).toHaveBeenCalledTimes(1);
+    expect(updateMock).not.toHaveBeenCalled();
+
+    await setInput(w, 0, "ERP 改");
+    await submit(w);
+    expect(updateMock).toHaveBeenCalledWith("k1", "s1", {
+      name: "ERP 改",
+      schedule: { sync_interval_minutes: 60, sync_cron: null }
+    });
+  });
+
+  it("删除确认框：说明会一并清掉它同步进来的实体与事实；别的类型没有这句", async () => {
+    const confirmText = async () => {
+      // 底部 danger zone 的删除按钮 → 确认框叠在设置弹窗之上（取最上面那只）
+      Array.from(document.body.querySelectorAll("button"))
+        .find(b => b.textContent?.includes(S.library.deleteSource))!
+        .click();
+      await flushPromises();
+      const dialogs = document.body.querySelectorAll('[role="dialog"]');
+      return dialogs[dialogs.length - 1].textContent ?? "";
+    };
+    let w = mountModal(database());
+    await flushPromises();
+    expect(await confirmText()).toContain(S.dbSource.deleteWarning);
+    w.unmount();
+    document.body.innerHTML = "";
+
+    w = mountModal(source());
+    await flushPromises();
+    expect(await confirmText()).not.toContain(S.dbSource.deleteWarning);
+    w.unmount();
   });
 });

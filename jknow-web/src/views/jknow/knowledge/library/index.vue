@@ -49,6 +49,7 @@ import {
   sources as sourcesApi,
   deleteSource,
   syncSource,
+  sourceRuns,
   reExtractSource as reExtractSourceApi
 } from "@/api/knowledge/sources";
 import type { Doc, ExtractionDrop, SourceView } from "@/api/knowledge/types";
@@ -82,6 +83,10 @@ import { SourceModal, SourceTokenModal } from "./source-modal";
 /* 来源设置弹窗（遗留 3 收口）：改名/图标（custom）/摄取配置/日程 + danger zone
    删除——已建来源不再需要走 API 手改。 */
 import { SourceEditModal } from "./source-edit-modal";
+/* 数据库来源（V0127，原系统没有这个功能）：向导（新建与改映射共用）与选中它时右侧的实体列表 */
+import { DatabaseSourceWizard } from "./database-source-wizard";
+import { DatabaseSourceEntities } from "./database-source-entities";
+import { checkPermi } from "@/utils/permission";
 import { LinkButton } from "@/components/knowledge/kit";
 /* PageHeader（T1 自 gvdata 零改写迁入）：22/800 标题 + 副题 + extra 动作区 */
 import PageHeader from "@/components/PageHeader/index.vue";
@@ -138,6 +143,25 @@ function onSourceCreated(id?: string, pushKind?: string) {
   queryClient.invalidateQueries({ queryKey: ["docCount", kbId.value] });
   if (id && pushKind) tokenTarget.value = { id, kind: pushKind };
 }
+// 数据库来源向导（V0127）：不带 source 是新建，带 source 是改映射。从新建来源弹窗的类型下拉
+// 或来源设置里的「修改映射」进来，那两个弹窗随之收起
+const wizardOpen = ref(false);
+const wizardSource = ref<SourceView | null>(null);
+function openWizard(source: SourceView | null = null) {
+  addingSource.value = false;
+  editingSource.value = false;
+  wizardSource.value = source;
+  wizardOpen.value = true;
+}
+function onWizardDone(id?: string) {
+  wizardOpen.value = false;
+  wizardSource.value = null;
+  queryClient.invalidateQueries({ queryKey: ["sources", kbId.value] });
+  queryClient.invalidateQueries({ queryKey: ["docCount", kbId.value] });
+  if (id) selection.value = id;
+}
+/** 「数据库」只给有图谱编辑权的人建：它往图谱里写实，与导入表格同一个门槛 */
+const canCreateDatabase = computed(() => canWrite.value && checkPermi(["knowledge:graph:edit"]));
 watch(srcParam, v => (selection.value = v || "all"));
 const page = ref(0);
 const filter = ref("");
@@ -434,6 +458,13 @@ const sourceBusy = computed(
     selectedSource.value?.last_sync_status === "running" ||
     selectedSource.value?.last_sync_status === "queued"
 );
+/** 数据库来源状态条上的「失效 N」：最近一次同步的账（与同步历史面板同一个查询键，共用缓存） */
+const latestRun = useQuery({
+  queryKey: computed(() => ["sourceRuns", kbId.value, selectedSource.value?.id]),
+  queryFn: () => sourceRuns(kbId.value, selectedSource.value!.id),
+  enabled: computed(() => selectedSource.value?.kind === "database")
+});
+const lastRemoved = computed(() => latestRun.data.value?.runs?.[0]?.removed_entities ?? 0);
 /** RSS 内容模式徽标（对照旧仓 SourceBar rssMode）：config 缺省按 feed 档 */
 const rssMode = computed<"feed" | "full_new_items">(() =>
   selectedSource.value?.config?.content_mode === "full_new_items"
@@ -450,6 +481,10 @@ const rssHydration = computed(() =>
 function sourceConfigSummary(s: SourceView): string {
   const cfg = s.config ?? {};
   const urls = cfg.urls;
+  // 数据库来源报的是它映射了几张表
+  if (s.kind === "database") {
+    return S.dbSource.tablesN(cfg.tables?.length ?? 0);
+  }
   return (
     cfg.feed_url ??
     cfg.endpoint ??
@@ -637,6 +672,14 @@ function rowSourceIcon(row: SourceDoc): Component | null {
               >
                 {{ S.library.lastSyncAdded(selectedSource.last_sync_added) }}
               </span>
+              <!-- 数据库来源：行从表里消失、这个来源写给它的事实随之作废的那些 -->
+              <span
+                v-if="selectedSource.kind === 'database' && lastRemoved > 0"
+                class="shrink-0 whitespace-nowrap tabular-nums text-ink-2"
+                data-testid="source-last-removed"
+              >
+                {{ S.library.runRemoved(lastRemoved) }}
+              </span>
               <span
                 v-if="selectedSource.last_sync_error"
                 class="min-w-0 truncate text-danger"
@@ -821,6 +864,13 @@ function rowSourceIcon(row: SourceDoc): Component | null {
           v-if="showHistory && selectedSource"
           :kb-id="kbId"
           :source-id="selectedSource.id"
+        />
+        <!-- 数据库来源里没有文档：右侧换成它同步进来的实体 -->
+        <DatabaseSourceEntities
+          v-else-if="selectedSource?.kind === 'database'"
+          :key="selectedSource.id"
+          :kb-id="kbId"
+          :source="selectedSource"
         />
         <template v-else>
           <!-- 搜索卡 + 表格卡（示例系统的列表骨架，与若依列表页 / 个人中心五页同款）。
@@ -1220,11 +1270,21 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       @cancel="reExtracting = false"
     />
 
-    <!-- 新建来源（W3 补迁）：建成 api/statements 直接转令牌窗（0014 的一次性显形） -->
+    <!-- 新建来源（W3 补迁）：建成 api/statements 直接转令牌窗（0014 的一次性显形）。
+         类型里选「数据库」不在这里建，转给下面的向导 -->
     <SourceModal
       v-if="addingSource"
       :kb-id="kbId"
       :on-done="onSourceCreated"
+      :can-create-database="canCreateDatabase"
+      :on-database="openWizard"
+    />
+    <!-- 数据库来源向导（V0127）：新建与改映射共用 -->
+    <DatabaseSourceWizard
+      v-if="wizardOpen"
+      :kb-id="kbId"
+      :source="wizardSource"
+      :on-done="onWizardDone"
     />
     <!-- 来源设置（遗留 3 收口）：保存 → 关窗失效；删除 → 关窗再删（旧仓同分工）。
         选中来源随查询刷新，删除后 selection 落回 all（removeSource onSuccess） -->
@@ -1234,6 +1294,7 @@ function rowSourceIcon(row: SourceDoc): Component | null {
       :source="selectedSource"
       :on-done="closeEdit"
       :on-delete="deleteEditing"
+      :on-edit-mapping="() => openWizard(selectedSource)"
     />
     <SourceTokenModal
       v-if="tokenTarget"

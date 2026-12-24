@@ -21,11 +21,11 @@ vi.mock("@/api/knowledge/documents", () => ({ documents: vi.fn() }));
 
 let mounted: ReturnType<typeof mount> | null = null;
 
-function mountModal() {
+function mountModal(extra: Record<string, unknown> = {}) {
   const el = document.createElement("div");
   document.body.appendChild(el);
   mounted = mount(SourceModal, {
-    props: { kbId: "k1", onDone: vi.fn() },
+    props: { kbId: "k1", onDone: vi.fn(), ...extra },
     attachTo: el,
     global: {
       // UDialog Teleport 到 body——挂在当前文档即可
@@ -133,5 +133,33 @@ describe("SourceModal：创建请求体按类型装配", () => {
     const btns = Array.from(document.body.querySelectorAll(".dialog-foot button"));
     const createBtn = btns.find(b => b.textContent?.includes(S.library.createSource)) as HTMLButtonElement;
     expect(createBtn.disabled).toBe(true);
+  });
+});
+
+/* 数据库来源（V0127）是另一套表单（选数据源、勾表、做映射），走 DatabaseSourceWizard：
+   这个弹窗只负责把人选过去。它往图谱里写实，所以只给有图谱编辑权的人看——权限由父级判。 */
+describe("SourceModal：「数据库」转给向导", () => {
+  const databaseOption = (w: ReturnType<typeof mount>) =>
+    w
+      .findComponent({ name: "ElSelect" })
+      .findAllComponents({ name: "ElOption" })
+      .find(o => o.props("value") === "database");
+
+  it("选「数据库」：上报 onDatabase，这个弹窗不提交", async () => {
+    const onDatabase = vi.fn();
+    const w = mountModal({ canCreateDatabase: true, onDatabase });
+    await flushPromises();
+    expect(databaseOption(w)).toBeTruthy();
+    await pickKind(w, "database");
+    expect(onDatabase).toHaveBeenCalledTimes(1);
+    expect(createMock).not.toHaveBeenCalled();
+    mounted!.unmount();
+  });
+
+  it("没有图谱编辑权：类型里没有「数据库」这一项", async () => {
+    const w = mountModal({ canCreateDatabase: false });
+    await flushPromises();
+    expect(databaseOption(w)).toBeUndefined();
+    mounted!.unmount();
   });
 });

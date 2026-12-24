@@ -176,6 +176,9 @@ export interface SourceView {
     project?: string;
     /** false = 这个来源下的文档只检索、不抽取（schema 文档，0035 决定 7）；缺省抽取 */
     extract?: boolean;
+    /** database：挂在哪个数据源上、各张表怎么映射 */
+    data_source_id?: string;
+    tables?: TableSourceTable[];
   } | null;
   icon: string | null;
   sync_interval_minutes: number | null;
@@ -186,9 +189,37 @@ export interface SourceView {
   last_sync_added: number;
   doc_count: number;
   missing_count: number;
+  /** database：从表里同步进来的实体数（已消失的行不算）；别的类型是 0 */
+  entity_count: number;
   /** 全文补全那一块；**不是 RSS 全文来源的就是 null**，不用再拿 kind 与
    *  content_mode 自己推一遍适不适用（0026 / #417） */
   rss_full_content: RssFullContentSummary | null;
+}
+
+/** 数据库表来源里的一列落到哪：属性，或关系（按名字连，或按本来源另一张表的主键连） */
+export interface TableSourceColumn {
+  column: string;
+  target: {
+    kind: "attribute" | "relation";
+    key: string;
+    /** 关系的连法：name（缺省）= 格子里是对方的名字；key = 格子里是另一行的主键值 */
+    by?: "name" | "key";
+    /** by=key 时：目标表（schema.table）与它的主键列 */
+    table?: string;
+    column?: string;
+  };
+}
+
+/** 数据库表来源里的一张表：主键列定身份、名称列当名字、其余列各落到哪 */
+export interface TableSourceTable {
+  /** schema.table */
+  table: string;
+  key_columns: string[];
+  entity_type: string;
+  name_column: string;
+  /** SQL 的 WHERE 片段，只读符合条件的行 */
+  filter?: string;
+  columns: TableSourceColumn[];
 }
 
 /** 一个 RSS 来源当前代的全文补全进度。五个计数一起读，所以一起给。 */
@@ -298,7 +329,27 @@ export interface SyncRun {
   status: "running" | "ok" | "failed";
   created_docs: number;
   updated_docs: number;
+  /** database 来源的三个计数（别的类型是 0） */
+  created_entities: number;
+  updated_entities: number;
+  removed_entities: number;
+  /** database 来源逐表的明细；别的类型是 null */
+  detail: { tables: TableSourceRunTable[] } | null;
   error: string | null;
+}
+
+/** 一次同步里一张表的账 */
+export interface TableSourceRunTable {
+  table: string;
+  created: number;
+  updated: number;
+  removed: number;
+  relations: number;
+  objects_created: number;
+  object_not_found: number;
+  object_ambiguous: number;
+  value_mismatch: number;
+  row_without_name: number;
 }
 
 /** 分块的抽取产物（文档查看器右栏）。 */

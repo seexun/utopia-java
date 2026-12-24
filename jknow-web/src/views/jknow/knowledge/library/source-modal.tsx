@@ -48,7 +48,11 @@ export const SourceModal = defineComponent({
     onDone: {
       type: Function as PropType<(id?: string, pushKind?: string) => void>,
       required: true
-    }
+    },
+    /** 「数据库」这一项只给有图谱编辑权的人看（它往图谱里写实）；由父级判，这里不碰权限仓库 */
+    canCreateDatabase: { type: Boolean, default: false },
+    /** 选了「数据库」：换成向导（DatabaseSourceWizard），这个弹窗收起 */
+    onDatabase: { type: Function as PropType<() => void>, default: null }
   },
   setup(props) {
     const queryClient = useQueryClient();
@@ -274,11 +278,19 @@ export const SourceModal = defineComponent({
                     class="w-full"
                     modelValue={k}
                     {...{
-                      "onUpdate:modelValue": (v: CreatableSourceKind) =>
-                        (kind.value = v)
+                      "onUpdate:modelValue": (v: CreatableSourceKind) => {
+                        // 数据库来源是另一套表单（选数据源、勾表、做映射）：直接换成向导
+                        if (v === "database") {
+                          props.onDatabase?.();
+                          return;
+                        }
+                        kind.value = v;
+                      }
                     }}
                   >
-                    {CREATABLE_SOURCE_KINDS.map(kk => {
+                    {CREATABLE_SOURCE_KINDS.filter(
+                      kk => kk !== "database" || props.canCreateDatabase
+                    ).map(kk => {
                       const KIcon = kindIcon(kk);
                       return ( 
                         <el-option key={kk} value={kk} label={kindLabels[kk]}>

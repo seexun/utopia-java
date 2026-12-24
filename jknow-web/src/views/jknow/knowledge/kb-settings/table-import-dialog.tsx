@@ -15,20 +15,10 @@ import type {
 import { S } from "@/i18n";
 import { UDialog } from "@/components/knowledge/dialog";
 import { UChip } from "@/components/knowledge/kit";
+import { TableMappingForm } from "@/components/knowledge/table-mapping-form";
 import { ImportProgress, useImportTracking } from "./import-tracking";
 
 const ACCEPT = ".csv,.tsv,.xlsx,.xls";
-
-/** 下拉里「不导入」那一项的值（其余项是 `kind:key`） */
-const SKIP = "-";
-
-const encode = (t: TableImportTarget | null | undefined) => (t ? `${t.kind}:${t.key}` : SKIP);
-
-function decode(value: string): TableImportTarget | null {
-  if (value === SKIP || !value) return null;
-  const at = value.indexOf(":");
-  return { kind: value.slice(0, at) as TableImportTarget["kind"], key: value.slice(at + 1) };
-}
 
 /** 计划：多少行、建多少、沿用多少、连多少，哪些导不了（名单只列前几条） */
 const PlanCard = defineComponent({
@@ -211,8 +201,8 @@ const TableImportPanel = defineComponent({
       preview();
     }
 
-    function changeTarget(column: string, value: string) {
-      chosen.value = { ...chosen.value, [column]: decode(value) };
+    function changeTarget(column: string, target: TableImportTarget | null) {
+      chosen.value = { ...chosen.value, [column]: target };
       preview();
     }
 
@@ -277,152 +267,43 @@ const TableImportPanel = defineComponent({
 
         {shape.value && (
           <div class="mt-4 space-y-4">
-            {/* 第一步：哪张工作表、行是哪个类、哪一列是名字 */}
-            <div class="grid gap-3 sm:grid-cols-2">
-              {shape.value.sheets.length > 1 && (
-                <div class="flex items-center gap-2 text-sub">
-                  <span class="shrink-0 whitespace-nowrap text-ink-2">{S.tableImport.sheet}</span>
-                  <el-select
-                    modelValue={sheet.value}
-                    size="small"
-                    class="w-full"
-                    disabled={previewing.value || applying.value}
-                    data-testid="table-import-sheet"
-                    onChange={(v: string) => changeSheet(v)}
-                  >
-                    {shape.value.sheets.map(name => (
-                      <el-option key={name} value={name} label={name} />
-                    ))}
-                  </el-select>
-                </div>
-              )}
-              <div class="flex items-center gap-2 text-sub">
-                <span class="shrink-0 whitespace-nowrap text-ink-2">{S.tableImport.entityType}</span>
-                <el-select
-                  modelValue={entityType.value}
-                  size="small"
-                  class="w-full"
-                  filterable
-                  disabled={previewing.value || applying.value}
-                  data-testid="table-import-entity-type"
-                  onChange={(v: string) => changeEntityType(v)}
-                >
-                  {shape.value.entity_types.map(t => (
-                    <el-option key={t.key} value={t.key} label={`${t.label} ${t.key}`} />
-                  ))}
-                </el-select>
-              </div>
-              <div class="flex items-center gap-2 text-sub">
-                <span class="shrink-0 whitespace-nowrap text-ink-2">{S.tableImport.nameColumn}</span>
-                <el-select
-                  modelValue={nameColumn.value}
-                  size="small"
-                  class="w-full"
-                  filterable
-                  disabled={!entityType.value || previewing.value || applying.value}
-                  data-testid="table-import-name-column"
-                  onChange={(v: string) => changeNameColumn(v)}
-                >
-                  {header.value.map(column => (
-                    <el-option key={column} value={column} label={column} />
-                  ))}
-                </el-select>
-              </div>
-            </div>
-
-            {/* 数据长什么样：表头 + 前 20 行（接口给多少显示多少）；列多时横向滚动 */}
-            <div
-              class="overflow-x-auto rounded-card border border-line bg-card"
-              data-testid="table-import-sample"
-            >
-              <table class="w-full text-sub">
-                <thead>
-                  <tr class="text-left text-ink-2">
-                    {header.value.map(column => (
-                      <th key={column} class="whitespace-nowrap px-4 py-2 font-mono font-normal">
-                        {column}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {shape.value.sample_rows.map((cells, r) => (
-                    <tr key={r} class="border-t border-line">
-                      {header.value.map((column, i) => (
-                        <td
-                          key={column}
-                          class="max-w-64 truncate whitespace-nowrap px-4 py-1.5"
-                          title={cells[i]}
-                        >
-                          {cells[i]}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* 第二步：其余每一列落到哪个属性 / 关系 */}
-            {entityType.value && (
-              <div class="rounded-card border border-line bg-card" data-testid="table-import-columns">
-                <table class="w-full text-sub">
-                  <thead>
-                    <tr class="text-left text-ink-2">
-                      <th class="px-4 py-2 font-normal">{S.tableImport.column}</th>
-                      <th class="py-2 pr-4 font-normal">{S.tableImport.target}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {header.value.map(column => (
-                      <tr key={column} class="border-t border-line">
-                        <td class="max-w-40 truncate px-4 py-1.5 font-mono text-ink" title={column}>
-                          {column}
-                        </td>
-                        <td class="py-1.5 pr-4">
-                          {column === nameColumn.value ? (
-                            <UChip tone="info">{S.tableImport.nameColumn}</UChip>
-                          ) : (
-                            <el-select
-                              modelValue={encode(chosen.value[column])}
-                              size="small"
-                              class="w-full"
-                              disabled={previewing.value || applying.value}
-                              data-testid={`table-import-target-${column}`}
-                              onChange={(v: string) => changeTarget(column, v)}
-                            >
-                              <el-option value={SKIP} label={S.tableImport.skipColumn} />
-                              <el-option-group label={S.tableImport.attributes}>
-                                {targets.value
-                                  .filter(t => t.kind === "attribute")
-                                  .map(t => (
-                                    <el-option
-                                      key={t.key}
-                                      value={`attribute:${t.key}`}
-                                      label={t.label ?? t.key}
-                                    />
-                                  ))}
-                              </el-option-group>
-                              <el-option-group label={S.tableImport.relations}>
-                                {targets.value
-                                  .filter(t => t.kind === "relation")
-                                  .map(t => (
-                                    <el-option
-                                      key={t.key}
-                                      value={`relation:${t.key}`}
-                                      label={t.label ?? t.key}
-                                    />
-                                  ))}
-                              </el-option-group>
-                            </el-select>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            {/* 哪张工作表、行是哪个类、哪一列是名字，数据长什么样，其余每一列落到哪——
+                与数据库来源的向导共用一张表单（table-mapping-form）；工作表是这里独有的一格 */}
+            <TableMappingForm
+              header={header.value}
+              entityTypes={shape.value.entity_types}
+              targets={targets.value}
+              entityType={entityType.value}
+              nameColumn={nameColumn.value}
+              chosen={chosen.value}
+              sample={shape.value.sample_rows}
+              disabled={previewing.value || applying.value}
+              onEntityType={(key: string) => changeEntityType(key)}
+              onNameColumn={(column: string) => changeNameColumn(column)}
+              onTarget={(column: string, target: TableImportTarget | null) =>
+                changeTarget(column, target)
+              }
+              v-slots={{
+                leading: () =>
+                  shape.value!.sheets.length > 1 ? (
+                    <div class="flex items-center gap-2 text-sub">
+                      <span class="shrink-0 whitespace-nowrap text-ink-2">{S.tableImport.sheet}</span>
+                      <el-select
+                        modelValue={sheet.value}
+                        size="small"
+                        class="w-full"
+                        disabled={previewing.value || applying.value}
+                        data-testid="table-import-sheet"
+                        onChange={(v: string) => changeSheet(v)}
+                      >
+                        {shape.value!.sheets.map(name => (
+                          <el-option key={name} value={name} label={name} />
+                        ))}
+                      </el-select>
+                    </div>
+                  ) : undefined
+              }}
+            />
 
             {plan.value && <PlanCard plan={plan.value} />}
 

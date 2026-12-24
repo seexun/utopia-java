@@ -16,11 +16,13 @@ import {
 } from "vue";
 import { S } from "@/i18n";
 
-export type DialogWidth = "sm" | "md" | "lg";
+export type DialogWidth = "sm" | "md" | "lg" | "xl";
 const WIDTH: Record<DialogWidth, string> = {
   sm: "w-96",
   md: "w-[32rem]",
-  lg: "w-[44rem]"
+  lg: "w-[44rem]",
+  // 左边一张清单、右边一张表单的向导（数据库来源）
+  xl: "w-[64rem]"
 };
 
 const UDialog = defineComponent({

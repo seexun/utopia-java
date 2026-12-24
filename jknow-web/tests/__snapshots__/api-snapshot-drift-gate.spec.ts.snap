@@ -2,6 +2,10 @@
 
 exports[`API 快照漂移闸：domain/api.ts ⊆ src/api > 两侧端点都在百级规模（提取器失灵即炸） 1`] = `
 [
+  "GET /v1/kbs/:v/database-sources/:v/entities",
+  "GET /v1/kbs/:v/database-sources/ontology",
+  "GET /v1/kbs/:v/database-sources/options",
+  "GET /v1/kbs/:v/database-sources/schema",
   "GET /v1/kbs/:v/graph/centrality",
   "GET /v1/kbs/:v/graph/path",
   "GET /v1/kbs/:v/ontology/versions",
@@ -14,6 +18,7 @@ exports[`API 快照漂移闸：domain/api.ts ⊆ src/api > 两侧端点都在百
   "GET /v1/kbs/:v/shacl/shapes",
   "GET /v1/kbs/:v/sparql/graphs",
   "GET /v1/overview",
+  "POST /v1/kbs/:v/database-sources/preview",
   "POST /v1/kbs/:v/imports/table",
   "POST /v1/kbs/:v/imports/table/preview",
   "POST /v1/kbs/:v/ontology/versions",

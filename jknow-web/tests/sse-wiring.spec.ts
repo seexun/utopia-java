@@ -14,10 +14,12 @@
 //     / ["kbDataSources", kbId]
 // 事件映射与旧仓 useKbEvents 同表：document→documents+graph；graph→graph+
 // ontologyRegressions；review→review+mappings+ontologyRegressions；pending→pending+
-// review；source→sources+documents；alert→alerts。只有一处是本仓自己加的（2026-12-23）：
-// document 多带 extraction-drops——丢弃记录是抽取任务在后台一行一行写的，点「抽取 /
-// 重新抽取」那一刻的失效看不到后来写进去的行；不随事件刷，文库页的「丢弃 N 条」要等下一次
-// 重取才出现。source 事件不带它（改来源不改丢弃记录）。其余不在表上的键（me/search/
+// review；source→sources+documents+sourceRuns；alert→alerts。本仓自己加了两处：
+// document 多带 extraction-drops（2026-12-23）——丢弃记录是抽取任务在后台一行一行写的，
+// 点「抽取 / 重新抽取」那一刻的失效看不到后来写进去的行；不随事件刷，文库页的「丢弃 N 条」
+// 要等下一次重取才出现。source 事件不带它（改来源不改丢弃记录）。
+// source 多带 sourceRuns（2026-12-24，数据库来源上线）——同步结束发的就是 source，开着的
+// 同步历史与状态条上的「失效 N」要跟着换。其余不在表上的键（me/search/
 // readiness/docCount/entity/evidence/kbOne/reviewHistory/reviewSummary/questionReport/
 // storedProposals/mappingRevisions/kbDataSources）不被事件失效——旧仓同口径（写路径的
 // mutation 自带逐键 invalidate）。
@@ -95,6 +97,7 @@ const PAGE_KEYS = {
   kbOne: ["kbOne", KB] as const, // 库详情（KbScope/各页共用）
   documents: ["documents", KB, "all", "", "", 0] as const, // 文库列表（作用域+名+态+页）
   sources: ["sources", KB] as const, // 来源栏
+  sourceRuns: ["sourceRuns", KB, "s-1"] as const, // 同步历史（状态条上的「失效 N」是同一个键）
   docCount: ["docCount", KB] as const, // 来源栏计数
   drops: ["extraction-drops", KB] as const,
   entity: ["entity", KB, "e-1"] as const, // 实体侧栏
@@ -188,11 +191,15 @@ describe("六个读页的键真被事件失效（接线核对表）", () => {
     unmount();
   });
 
-  it("source → 来源栏 + 文库列表（docCount/drops 走写路径失效，不随 source 事件）", async () => {
+  it("source → 来源栏 + 文库列表 + 同步历史（docCount/drops 走写路径失效，不随 source 事件）", async () => {
     const { source, invalidated, unmount } = setup();
     source.emit("source");
     await vi.advanceTimersByTimeAsync(300);
-    expect(invalidated(PAGE_KEYS.sources, PAGE_KEYS.documents)).toEqual([true, true]);
+    expect(invalidated(PAGE_KEYS.sources, PAGE_KEYS.documents, PAGE_KEYS.sourceRuns)).toEqual([
+      true,
+      true,
+      true
+    ]);
     expect(invalidated(PAGE_KEYS.docCount, PAGE_KEYS.drops)).toEqual([false, false]);
     unmount();
   });

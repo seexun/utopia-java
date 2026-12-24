@@ -98,6 +98,8 @@ export const entityDetail = (kbId: string, entityId: string) =>
     /** 同名的其他实体。**打开面板就给**——合并入口要长在能看见同名的地方，
      *  而不是藏在「改一次名」之后 */
     same_name: GraphNode[];
+    /** 数据库表来源同步进来的实体：来自哪个来源的哪张表（V0127）；别的实体是 null */
+    table_source: { source_id: string; source_name: string; table: string } | null;
   }>(`/v1/kbs/${kbId}/entities/${entityId}`);
 
 /** 人工修正实体的类型或名字。同名不拦——返回的 same_name 供界面提示是否合并。 */

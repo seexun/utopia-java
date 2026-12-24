@@ -976,6 +976,17 @@ export const EntityPanel = defineComponent({
                     " " +
                     S.graph.facts}
                 </div>
+                {/* 数据库表来源同步进来的实体：标出它来自哪张表（悬停见来源与表名） */}
+                {detail.data.value?.table_source && (
+                  <UChip
+                    tone="info"
+                    class="mt-1"
+                    title={`${detail.data.value.table_source.source_name} · ${detail.data.value.table_source.table}`}
+                    data-testid="entity-from-table"
+                  >
+                    {S.dbSource.entityTag}
+                  </UChip>
+                )}
               </>
             )}
           </div>

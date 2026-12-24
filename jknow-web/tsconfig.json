@@ -43,6 +43,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "src/**/*.tsx",
     "src/**/*.vue",
     "vite/**/*.ts",
     "auto-imports.d.ts",

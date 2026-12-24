@@ -46,7 +46,9 @@ export function useKbEvents(kbId: MaybeRefOrGetter<string | undefined>) {
             push(["review", id], ["mappings", id], ["ontologyRegressions", id]),
           // 一句记忆抽出了等人点头的事实（0015）：对话里那张确认卡跟着长出来
           pending: () => push(["pending", id], ["review", id]),
-          source: () => push(["sources", id], ["documents", id]),
+          // 同步历史随 source 事件刷：一次同步结束发的就是 source，开着的历史面板和状态条上的
+          // 「失效 N」要跟着换（2026-12-24，数据库来源上线后这两处成了要盯的东西）
+          source: () => push(["sources", id], ["documents", id], ["sourceRuns", id]),
           // 告警搭这条流过来（#1028）：打开着一个库的页不再另开告警流
           alert: () => push(["alerts"])
         },

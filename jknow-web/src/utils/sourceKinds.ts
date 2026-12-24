@@ -21,7 +21,8 @@ export const CREATABLE_SOURCE_KINDS = [
   "notion",
   "api",
   "statements",
-  "custom"
+  "custom",
+  "database"
 ] as const;
 
 export type CreatableSourceKind = (typeof CREATABLE_SOURCE_KINDS)[number];
