@@ -391,7 +391,8 @@ final class TableSourceRows {
 
     /**
      * 这个来源同步进来的一页实体（已消失的行与被合并掉的实体不列）。{@code q} 按名称模糊，
-     * {@code typeKey} 按类的 key，{@code tableKey} 按表。按名称排序。
+     * {@code typeKey} 按类的 key，{@code tableKey} 按表。按名称排序，名称相同再按表与主键值：
+     * 一个实体可以由几张表里的行指着（并过的），只按名称排的话这几行每页的先后会变，翻页会重会漏。
      */
     List<EntityRow> entities(UUID sourceId, String q, String typeKey, String tableKey, int offset,
                              int limit) {
@@ -405,7 +406,8 @@ final class TableSourceRows {
                         + "JOIN entities e ON e.id = r.entity_id "
                         + "LEFT JOIN entity_types t ON t.id = e.type_id "
                         + "WHERE r.source_id = ? AND r.missing_since IS NULL AND e.merged_into IS NULL"
-                        + where + " ORDER BY e.canonical_name, r.row_key LIMIT ? OFFSET ?",
+                        + where + " ORDER BY e.canonical_name, r.table_key, r.row_key "
+                        + "LIMIT ? OFFSET ?",
                 (rs, i) -> new EntityRow(rs.getObject("id", UUID.class),
                         rs.getString("canonical_name"), rs.getString("type_key"),
                         rs.getString("type_label"), rs.getString("table_key"),

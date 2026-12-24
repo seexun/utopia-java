@@ -667,7 +667,16 @@ public class TableSourceSync {
         }
     }
 
-    private static TerminalFailure terminal(String message, Throwable cause) {
-        return new TerminalFailure(message, cause);
+    /**
+     * 不会因为重试而变好的失败。说明只写一遍：落进运行记录的失败文本是错误链逐层拼起来的
+     * （{@link tech.seexun.jknow.common.jobs.JobFailures#chainText}），把原异常挂在 cause 上会
+     * 同义反复（「X: X」）——原异常挂成 suppressed，只留给日志。
+     */
+    private static TerminalFailure terminal(String message, Throwable original) {
+        TerminalFailure failure = new TerminalFailure(message, null);
+        if (original != null) {
+            failure.addSuppressed(original);
+        }
+        return failure;
     }
 }

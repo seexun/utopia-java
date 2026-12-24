@@ -26,8 +26,10 @@ import tech.seexun.jknow.common.jobs.TerminalFailure;
 import tech.seexun.jknow.common.uuids.Uuids;
 import tech.seexun.jknow.store.DatasourcesService;
 import tech.seexun.jknow.store.GraphWriteService;
+import tech.seexun.jknow.store.JobsService;
 import tech.seexun.jknow.store.OntologyService;
 import tech.seexun.jknow.store.ResolutionService;
+import tech.seexun.jknow.store.SourcesService;
 import tech.seexun.jknow.store.temporal.Validity;
 import tech.seexun.jknow.web.knowledge.import_.RdfImportService;
 import tech.seexun.jknow.web.knowledge.pipeline.SyncSourceJob;
@@ -103,6 +105,10 @@ class TableSourceSyncTests extends ApiTestBase {
     GraphWriteService writes;
     @Autowired
     OntologyService ontology;
+    @Autowired
+    SourcesService sourcesService;
+    @Autowired
+    JobsService jobsService;
 
     private UUID orgId;
     private UUID ownerId;
@@ -632,6 +638,9 @@ class TableSourceSyncTests extends ApiTestBase {
         // 空主键的行按游标永远翻不到：开读之前就数出来报错，不是悄悄跳过
         TerminalFailure empty = assertThrows(TerminalFailure.class, () -> run(source));
         assertTrue(empty.getMessage().contains("empty primary key"), empty.getMessage());
+        // 落进运行记录的失败文本是错误链拼出来的：说明只出现一遍，不同义反复
+        String error = String.valueOf(lastRun(source).get("error"));
+        assertEquals(1, error.split("empty primary key", -1).length - 1, error);
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM entities WHERE kb_id = ?",
                 Integer.class, kb));
     }
@@ -919,7 +928,105 @@ class TableSourceSyncTests extends ApiTestBase {
 
         assertEquals(11, counts(source, "created_entities"), lastRun(source).toString());
         assertEquals(12, jdbc.queryForObject("SELECT count(*) FROM entities WHERE kb_id = ? "
-                + "AND merged_into IS NULL", Integer.class, kb), "11 行 + 1 个替缺失宾语建的");
+                        + "AND merged_into IS NULL", Integer.class, kb), "11 行 + 1 个替缺失宾语建的");
+    }
+
+    @Test
+    void deletingTheKbTakesItsDatabaseSourcesAndQueuedSyncsWithIt() throws Exception {
+        // 同步过的一座：行状态、锚点、同步记录、实体都落地了
+        UUID syncedKb = freshKb();
+        UUID synced = createSource(syncedKb, "ERP",
+                config(ds, COMPANIES, PERSONS, MACHINES, PLANTS, PARTS));
+        run(synced);
+        // 来源刚建、首次同步还排着队的一座（建来源时顺手把没挂载的数据源挂上了）
+        UUID queuedKb = freshKb();
+        UUID queued = createSource(queuedKb, "排队中", config(dsIdle, COMPANIES));
+        assertEquals("queued", status(queued));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kb_data_sources WHERE kb_id = ? "
+                + "AND data_source_id = ?", Integer.class, queuedKb, dsIdle));
+
+        ApiTestBase.Resp first = delete("/api/v1/kbs/" + syncedKb, ownerId);
+        ApiTestBase.Resp second = delete("/api/v1/kbs/" + queuedKb, ownerId);
+
+        assertEquals(200, first.status(), first.raw());
+        assertEquals(200, second.status(), second.raw());
+        for (UUID source : List.of(synced, queued)) {
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM sources WHERE id = ?",
+                    Integer.class, source), "来源随库删了");
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM data_imports WHERE "
+                    + "source_id = ?", Integer.class, source), "锚点随来源删了");
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM source_table_rows WHERE "
+                    + "source_id = ?", Integer.class, source), "行状态随来源删了");
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM source_sync_runs WHERE "
+                    + "source_id = ?", Integer.class, source), "同步记录随来源删了");
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM jobs WHERE kind = 'sync_source' "
+                            + "AND payload->>'source_id' = ?", Integer.class, source.toString()),
+                    "排着的同步任务先于库删了");
+        }
+        for (UUID kb : List.of(syncedKb, queuedKb)) {
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM knowledge_bases WHERE id = ?",
+                    Integer.class, kb));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM entities WHERE kb_id = ?",
+                    Integer.class, kb), "实体随库删了");
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM facts WHERE kb_id = ?",
+                    Integer.class, kb), "事实随库删了");
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kb_data_sources WHERE "
+                    + "kb_id = ?", Integer.class, kb), "挂载随库删了");
+        }
+        // 两个数据源都没有数据库来源占着了：卸载、收回授权、删除都放行
+        assertTrue(sourcesService.databaseSourcesUsing(ds, null, null).isEmpty());
+        assertTrue(sourcesService.databaseSourcesUsing(dsIdle, null, null).isEmpty());
+    }
+
+    @Test
+    void aDueDatabaseSourceIsPickedByTheSchedulerAndSyncsAgain() throws Exception {
+        UUID kb = freshKb();
+        ApiTestBase.Resp hourly = post(base(kb) + "/sources", ownerId,
+                "{\"kind\":\"database\",\"name\":\"每小时\",\"sync_interval_minutes\":60,\"config\":"
+                        + config(ds, COMPANIES) + "}");
+        ApiTestBase.Resp newYear = post(base(kb) + "/sources", ownerId,
+                "{\"kind\":\"database\",\"name\":\"元旦\",\"sync_cron\":\"0 3 1 1 *\",\"config\":"
+                        + config(ds, PERSONS) + "}");
+        assertEquals(200, hourly.status(), hourly.raw());
+        assertEquals(200, newYear.status(), newYear.raw());
+        UUID byInterval = UUID.fromString(hourly.body().get("source").get("id").asText());
+        UUID byCron = UUID.fromString(newYear.body().get("source").get("id").asText());
+        run(byInterval);
+        run(byCron);
+        assertFalse(due(byInterval), "刚同步过，下一次在一小时后");
+        assertFalse(due(byCron), "刚同步过，下一次在元旦");
+
+        // 把上次同步往回拨：下一轮扫描该选中它们（cron 型以上次同步时刻为基准算下一次）
+        jdbc.update("UPDATE sources SET last_sync_at = now() - interval '2 hours' WHERE id = ?",
+                byInterval);
+        jdbc.update("UPDATE sources SET last_sync_at = now() - interval '368 days' WHERE id = ?",
+                byCron);
+        assertTrue(due(byInterval));
+        assertTrue(due(byCron));
+
+        // 调度器那一步（worker 关着，这里替它做）：标记排队、入队；排着的不重复入队
+        for (UUID source : List.of(byInterval, byCron)) {
+            assertTrue(sourcesService.markQueued(source));
+            jobsService.enqueue("sync_source", JsonNodeFactory.instance.objectNode()
+                    .put("source_id", source.toString()));
+            assertFalse(due(source));
+        }
+        jdbc.update("INSERT INTO " + S + ".company VALUES (9, 'Due Co', '2024', 9, NULL)");
+        jdbc.update("INSERT INTO " + S + ".person VALUES (19, 'Cron', 'cron@acme.test')");
+        run(byInterval);
+        run(byCron);
+
+        assertEquals("ok", status(byInterval));
+        assertEquals("ok", status(byCron));
+        assertEquals(1, counts(byInterval, "created_entities"));
+        assertEquals(1, counts(byCron, "created_entities"));
+        assertFalse(due(byInterval));
+        assertFalse(due(byCron));
+    }
+
+    /** 调度器这一轮会不会选中它。 */
+    private boolean due(UUID source) {
+        return sourcesService.dueSources().stream().anyMatch(s -> s.id().equals(source));
     }
 
     @Test
