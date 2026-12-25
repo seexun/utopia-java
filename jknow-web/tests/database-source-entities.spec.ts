@@ -252,6 +252,33 @@ describe("数据库来源的实体列表", () => {
     expect(rows().length).toBe(0);
   });
 
+  it("首次同步还在跑、列表是空的：说「同步中」，不说「还没有实体」", async () => {
+    m.entities.mockResolvedValue({ entities: [], total: 0, page: 1, size: 20 });
+    await mountList();
+    expect(document.body.textContent).toContain(S.dbSource.noEntities);
+
+    // 刚建好、来源排上了同步（大表要跑好几分钟）
+    await mounted!.setProps({
+      source: { ...SOURCE, last_sync_status: "queued" } as unknown as SourceView
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain(S.dbSource.syncing);
+    expect(document.body.textContent).not.toContain(S.dbSource.noEntities);
+
+    // 带着筛子查空：仍是筛子那一套（暂无数据），同步中不插嘴
+    await type("nobody");
+    expect(document.body.textContent).not.toContain(S.dbSource.syncing);
+
+    // 同步失败了：不再说「同步中」
+    await clickButton(S.ui.reset);
+    await mounted!.setProps({
+      source: { ...SOURCE, last_sync_status: "failed" } as unknown as SourceView
+    });
+    await flushPromises();
+    expect(document.body.textContent).toContain(S.dbSource.noEntities);
+    expect(document.body.textContent).not.toContain(S.dbSource.syncing);
+  });
+
   it("同步一结束列表跟着重取：刚建好时实体还没落库，落完不能还写着「还没有」", async () => {
     m.entities.mockResolvedValue({ entities: [], total: 0, page: 1, size: 20 });
     await mountList();

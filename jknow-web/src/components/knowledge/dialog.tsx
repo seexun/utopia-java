@@ -34,7 +34,11 @@ const UDialog = defineComponent({
     width: {
       type: String as PropType<DialogWidth>,
       default: "md" as DialogWidth
-    }
+    },
+    /** 内容可能高过屏幕的对话框（左边清单、右边表单的向导那种）：面板限高、正文自己滚，
+     *  标题行与底栏留在屏幕里。不开的话整块面板随遮罩一起滚，矮屏上底栏会被挤出屏幕。
+     *  限高按视口算：遮罩四边各留 1rem（p-4） */
+    scrollBody: { type: Boolean, default: false }
   },
   emits: ["update:open"],
   setup(props, { slots, emit }) {
@@ -54,7 +58,11 @@ const UDialog = defineComponent({
             }}
           >
             <div
-              class={["dialog-panel modal-in max-w-full outline-none", WIDTH[props.width]]}
+              class={[
+                "dialog-panel modal-in max-w-full outline-none",
+                WIDTH[props.width],
+                props.scrollBody ? "flex max-h-[calc(100vh-2rem)] flex-col" : null
+              ]}
               role="dialog"
               aria-modal="true"
             >
@@ -79,7 +87,17 @@ const UDialog = defineComponent({
                   </svg>
                 </button>
               </div>
-              {slots.default ? <div class="dialog-body">{slots.default()}</div> : null}
+              {slots.default ? (
+                <div
+                  class={[
+                    "dialog-body",
+                    // 弹性层里的正文：占掉头与底栏之外的高度，超了在这里滚
+                    props.scrollBody ? "min-h-0 flex-1 overflow-y-auto" : null
+                  ]}
+                >
+                  {slots.default()}
+                </div>
+              ) : null}
               {slots.footer ? <div class="dialog-foot">{slots.footer()}</div> : null}
             </div>
           </div>

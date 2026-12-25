@@ -843,6 +843,7 @@ export const zh: Strings = {
     colTable: "表",
     colUpdated: "更新时间",
     noEntities: "还没有实体",
+    syncing: "同步中…",
     entityTag: "数据表",
     deleteWarning: "会同时移除它同步进来的实体和事实。"
   },

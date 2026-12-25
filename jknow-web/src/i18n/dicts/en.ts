@@ -917,6 +917,7 @@ export const en = {
     colTable: "Table",
     colUpdated: "Updated",
     noEntities: "No entities yet",
+    syncing: "Syncing…",
     entityTag: "From table",
     deleteWarning: "The entities and facts it synced into the graph are removed too."
   },

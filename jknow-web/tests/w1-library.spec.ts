@@ -421,6 +421,62 @@ describe("Library 页：数据库来源", () => {
     expect(w.find('[data-testid="source-last-removed"]').exists()).toBe(false);
   });
 
+  it("状态条把新增与更新分开说，不再显示两笔加在一起的「+N」", async () => {
+    // last_sync_added 是新增 + 更新（3 + 2）：数据库来源不看它，看最近一次同步的账
+    sourcesMock.mockResolvedValue({ sources: [{ ...database(), last_sync_added: 5 }] });
+    runsMock.mockResolvedValue({ runs: [run()] });
+    const w = await mountLibrary("/kb/kb1/library?src=s-db");
+    await flushPromises();
+    const changes = w.find('[data-testid="source-last-changes"]');
+    expect(changes.text()).toBe(`${S.dbSource.createdN(3)} · ${S.dbSource.updatedN(2)}`);
+    expect(w.text()).not.toContain(S.library.lastSyncAdded(5));
+    expect(w.find('[data-testid="source-last-removed"]').text()).toBe(S.library.runRemoved(5));
+  });
+
+  it("只更新、没新增的一次（比如改了映射）：状态条只说「更新 N」，读起来不再像新增", async () => {
+    runsMock.mockResolvedValue({
+      runs: [run({ created_entities: 0, updated_entities: 60, removed_entities: 0 })]
+    });
+    const w = await mountLibrary("/kb/kb1/library?src=s-db");
+    await flushPromises();
+    expect(w.find('[data-testid="source-last-changes"]').text()).toBe(S.dbSource.updatedN(60));
+    expect(w.find('[data-testid="source-last-removed"]').exists()).toBe(false);
+    expect(w.text()).not.toContain(S.dbSource.createdN(60));
+  });
+
+  it("最近一次同步没有变化、还没跑完或没有记录：新增与更新都不占状态条的位置", async () => {
+    for (const runs of [
+      [],
+      [run({ created_entities: 0, updated_entities: 0, status: "ok" })],
+      [run({ status: "running", finished_at: null })]
+    ]) {
+      runsMock.mockResolvedValue({ runs });
+      const w = await mountLibrary("/kb/kb1/library?src=s-db");
+      await flushPromises();
+      expect(w.find('[data-testid="source-last-changes"]').exists()).toBe(false);
+      w.unmount();
+    }
+  });
+
+  it("文档类来源不变：仍显示上次同步的「+N」", async () => {
+    sourcesMock.mockResolvedValue({
+      sources: [
+        {
+          ...database(),
+          id: "s-rss",
+          kind: "rss",
+          config: {},
+          last_sync_added: 12,
+          entity_count: undefined
+        }
+      ]
+    });
+    const w = await mountLibrary("/kb/kb1/library?src=s-rss");
+    await flushPromises();
+    expect(w.text()).toContain(S.library.lastSyncAdded(12));
+    expect(w.find('[data-testid="source-last-changes"]').exists()).toBe(false);
+  });
+
   it("「数据库」只给有图谱编辑权的人建", async () => {
     const user = useUserStore(globalPinia);
     try {

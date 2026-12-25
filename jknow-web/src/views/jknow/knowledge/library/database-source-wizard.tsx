@@ -191,8 +191,21 @@ export const DatabaseSourceWizard = defineComponent({
       if (entityType) autoMap(table, entityType);
     }
 
-    /** 选了类：列名与属性 / 关系的标签或 key 一模一样的自动对上（与导入表格同一条规矩）；外键指向
-     *  本来源里另一张已勾选的表的关系列，默认按主键连 */
+    /**
+     * 这一列按主键连的话，外键指的那条线：外键指向本来源里另一张已勾选的表、且它在向导里选定的
+     * 主键只有一列，就按那一列连；其余情况（没有外键、指向自己、那张表没勾或主键是多列）是 null。
+     * 自动映射与手动选关系走同一条规矩——原先只有自动映射看外键，手动选一律「按名字」，
+     * 外键列按名字连会把主键值（1001、1002…）当名字各建一个新实体。
+     */
+    function keyLinkToReferenced(table: string, column: string): Link | null {
+      const referenced = columnsOf(table).find(c => c.name === column)?.references_table;
+      if (!referenced || referenced === table) return null;
+      const key = keyColumnsOf(referenced);
+      return key.length === 1 ? { by: "key", table: referenced, column: key[0] } : null;
+    }
+
+    /** 选了类：列名与属性 / 关系的标签或 key 一模一样的自动对上（与导入表格同一条规矩）；
+     *  外键指向本来源里另一张已勾选的表的关系列，默认按主键连 */
     async function autoMap(table: string, entityType: string) {
       const res = await tableSourceOntology(props.kbId, entityType);
       if (drafts.value[table]?.entity_type !== entityType) return;
@@ -202,11 +215,8 @@ export const DatabaseSourceWizard = defineComponent({
         const hit = res.targets?.find(t => t.label === c.name || t.key === c.name);
         if (!hit) continue;
         chosen[c.name] = { kind: hit.kind, key: hit.key };
-        // 外键指向本来源里已勾选的另一张表：按它选定的主键连
-        const ref = c.references_table && c.references_table !== table ? drafts.value[c.references_table] : null;
-        if (hit.kind === "relation" && ref && ref.key_columns.length === 1) {
-          link[c.name] = { by: "key", table: c.references_table!, column: ref.key_columns[0] };
-        }
+        const byKey = hit.kind === "relation" ? keyLinkToReferenced(table, c.name) : null;
+        if (byKey) link[c.name] = byKey;
       }
       patch(table, { chosen, link });
     }
@@ -219,7 +229,9 @@ export const DatabaseSourceWizard = defineComponent({
     function changeTarget(table: string, column: string, target: TableImportTarget | null) {
       const chosen = { ...drafts.value[table].chosen, [column]: target };
       const link = { ...drafts.value[table].link };
-      if (!target || target.kind !== "relation") link[column] = null;
+      // 选了关系：外键指向本来源里另一张表就按主键连（与自动映射同一条规矩），否则按名字
+      link[column] =
+        target?.kind === "relation" ? keyLinkToReferenced(table, column) : null;
       patch(table, { chosen, link });
     }
 
@@ -245,7 +257,7 @@ export const DatabaseSourceWizard = defineComponent({
       const inRange = keyTargets.value.filter(n =>
         ranges.includes(drafts.value[n].entity_type ?? "")
       );
-      const referenced = columnsOf(table).find(c => c.name === column)?.references_table;
+      const referenced = keyLinkToReferenced(table, column)?.table;
       return inRange.find(n => n === referenced) ?? inRange[0] ?? keyTargets.value[0];
     }
 
@@ -437,6 +449,8 @@ export const DatabaseSourceWizard = defineComponent({
         {...{ "onUpdate:open": (o: boolean) => !o && props.onDone() }}
         closeLabel={S.library.close}
         width="xl"
+        // 映射那一步（左边清单、右边表单加预演）比常见的笔记本屏幕高：正文自己滚，底栏常驻
+        scrollBody={true}
         v-slots={{
           title: () => (editing ? S.dbSource.mappingTitle : S.dbSource.wizardTitle),
           default: () => (

@@ -749,6 +749,75 @@ describe("数据库来源向导：关系列怎么连", () => {
     });
     expect(chip("public.supplier")).toContain(S.dbSource.complete);
   });
+
+  it("手动给外键列选关系：外键指向本来源里勾了的另一张表，就默认按主键连（原先一律按名字）", async () => {
+    mountWizard();
+    await flushPromises();
+    await pickDataSource("ds1");
+    await toTables();
+    // 先勾分组表再勾供应商表：自动映射是在勾上供应商表那一刻跑的，那时分组表已经在了
+    await check("public.supplier_group", true);
+    await check("public.supplier", true);
+    await toMapping();
+    // 先勾的那张排在左边第一位：切到供应商表
+    await click(byId("db-source-pick-public.supplier"));
+    // 自动映射已经按主键连上了
+    expect(select("db-source-link-group_id")!.props("modelValue")).toBe("key");
+
+    // 这一列先改成不导入，再手动把关系选回来：还是按主键连到外键指的那张表。
+    // 按名字连的话，预演会把主键值（10、11…）当名字各建一个新实体
+    await choose("table-import-target-group_id", "-");
+    expect(select("db-source-link-group_id")).toBeUndefined();
+    await choose("table-import-target-group_id", "relation:in_group");
+    expect(select("db-source-link-group_id")!.props("modelValue")).toBe("key");
+    expect(select("db-source-link-table-group_id")!.props("modelValue")).toBe("public.supplier_group");
+    expect(lastPreview().table.columns).toContainEqual({
+      column: "group_id",
+      target: { kind: "relation", key: "in_group", by: "key", table: "public.supplier_group", column: "id" }
+    });
+
+    // 换成属性再换回关系：同一条规矩
+    await choose("table-import-target-group_id", "attribute:phone");
+    await choose("table-import-target-group_id", "relation:in_group");
+    expect(select("db-source-link-group_id")!.props("modelValue")).toBe("key");
+  });
+
+  it("手动选关系的那一列没有外键可依（外键指的表没勾）：仍默认按名字", async () => {
+    mountWizard();
+    await flushPromises();
+    await pickDataSource("ds1");
+    await toTables();
+    await check("public.supplier", true);
+    await toMapping();
+    // 只勾了供应商表：group_id 的外键指向的分组表不在来源里，自动映射按名字连
+    expect(select("db-source-link-group_id")!.props("modelValue")).toBe("name");
+
+    await choose("table-import-target-group_id", "-");
+    await choose("table-import-target-group_id", "relation:in_group");
+    expect(select("db-source-link-group_id")!.props("modelValue")).toBe("name");
+    expect(select("db-source-link-table-group_id")).toBeUndefined();
+    expect(lastPreview().table.columns).toContainEqual({
+      column: "group_id",
+      target: { kind: "relation", key: "in_group" }
+    });
+  });
+});
+
+describe("数据库来源向导：弹窗在矮屏上", () => {
+  it("面板限高、正文自己滚：底栏在正文外面，不会被挤出屏幕；别的对话框不受影响", async () => {
+    mountWizard();
+    await flushPromises();
+    const panel = document.body.querySelector('[role="dialog"]') as HTMLElement;
+    expect(panel.className).toContain("max-h-[calc(100vh-2rem)]");
+    expect(panel.className).toContain("flex-col");
+    const body = panel.querySelector(".dialog-body") as HTMLElement;
+    expect(body.className).toContain("min-h-0");
+    expect(body.className).toContain("overflow-y-auto");
+    // 步骤条与表单在正文里；上一页 / 下一页在底栏
+    expect(body.querySelector('[data-testid="db-source-step-1"]')).not.toBeNull();
+    expect(body.querySelector('[data-testid="db-source-next"]')).toBeNull();
+    expect(panel.querySelector('[data-testid="db-source-next"]')).not.toBeNull();
+  });
 });
 
 describe("数据库来源向导：预演出错", () => {

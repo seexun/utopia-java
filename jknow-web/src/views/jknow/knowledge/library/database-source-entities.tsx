@@ -69,6 +69,13 @@ export const DatabaseSourceEntities = defineComponent({
 
     /** 带着筛子：查空了要说「暂无数据」，不能说「还没有实体」（那会让人以为没同步进来） */
     const filtered = computed(() => Boolean(q.value.trim() || type.value || table.value));
+    /** 首次同步还没跑完：列表是空的，但这不是「还没有」——大表要同步好几分钟，这期间说「同步中」 */
+    const syncing = computed(() =>
+      ["queued", "running"].includes(props.source.last_sync_status)
+    );
+    const emptyText = computed(() =>
+      filtered.value ? undefined : syncing.value ? S.dbSource.syncing : S.dbSource.noEntities
+    );
 
     /** 改筛子回第 1 页：停在后几页再搜，结果可能没那么多页。和筛子同一步改，列表只重取一次 */
     function setFilter(which: "q" | "type" | "table", value: string | null) {
@@ -133,7 +140,7 @@ export const DatabaseSourceEntities = defineComponent({
               {list.isLoading.value ? (
                 <div class="py-20 text-center text-body text-ink-2">{S.nav.loading}</div>
               ) : (
-                  <el-table data={rows} rowKey="id" emptyText={filtered.value ? undefined : S.dbSource.noEntities}>
+                  <el-table data={rows} rowKey="id" emptyText={emptyText.value}>
                   <el-table-column
                     label={S.dbSource.colName}
                     minWidth={280}

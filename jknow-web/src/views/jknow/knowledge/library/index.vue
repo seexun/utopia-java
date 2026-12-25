@@ -464,7 +464,19 @@ const latestRun = useQuery({
   queryFn: () => sourceRuns(kbId.value, selectedSource.value!.id),
   enabled: computed(() => selectedSource.value?.kind === "database")
 });
-const lastRemoved = computed(() => latestRun.data.value?.runs?.[0]?.removed_entities ?? 0);
+const lastRun = computed(() => latestRun.data.value?.runs?.[0]);
+const lastRemoved = computed(() => lastRun.value?.removed_entities ?? 0);
+/** 数据库来源状态条上的「新增 N · 更新 N」：最近一次同步成功且确有变化才有，否则是空串（不占位） */
+const lastCounts = computed(() => {
+  const run = lastRun.value;
+  if (selectedSource.value?.kind !== "database" || !run || run.status !== "ok") return "";
+  return [
+    run.created_entities > 0 ? S.dbSource.createdN(run.created_entities) : null,
+    run.updated_entities > 0 ? S.dbSource.updatedN(run.updated_entities) : null
+  ]
+    .filter(Boolean)
+    .join(" · ");
+});
 /** RSS 内容模式徽标（对照旧仓 SourceBar rssMode）：config 缺省按 feed 档 */
 const rssMode = computed<"feed" | "full_new_items">(() =>
   selectedSource.value?.config?.content_mode === "full_new_items"
@@ -664,14 +676,25 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                 <!-- 本地时区：原先直接截 UTC 原文，与文档列表的时间差着时区 -->
                 {{ localDateTime(selectedSource.last_sync_at) }}
               </span>
+              <!-- 文档类来源：上次同步拉到的条数 -->
               <span
                 v-if="
+                  selectedSource.kind !== 'database' &&
                   selectedSource.last_sync_status === 'ok' &&
                   selectedSource.last_sync_added > 0
                 "
                 class="text-success"
               >
                 {{ S.library.lastSyncAdded(selectedSource.last_sync_added) }}
+              </span>
+              <!-- 数据库来源：新增与更新分开说。「+N」把两笔加在一起，改映射后 60 行更新读起来像
+                   新增 60。数字取最近一次同步的账（与同步历史面板同一个查询） -->
+              <span
+                v-if="lastCounts"
+                class="shrink-0 whitespace-nowrap tabular-nums text-success"
+                data-testid="source-last-changes"
+              >
+                {{ lastCounts }}
               </span>
               <!-- 数据库来源：行从表里消失、这个来源写给它的事实随之作废的那些 -->
               <span
