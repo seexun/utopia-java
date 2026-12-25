@@ -25,7 +25,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  *
  * <p>dist 素材面（vite 产物）：/index.html（登录/壳入口）、/static/{js,css,png}/*
  * （素材目录恰好也叫 static，落在 classpath:/static/static/ 下）、
- * /favicon.ico、/logo.svg、/platform-config.json、/version。
+ * /logo.svg、/platform-config.json、/version。浏览器标签页的小图标不在这里：
+ * 它是站点品牌（V0128），由 /api/v1/branding/logo 给。
  *
  * <p>**缓存口径**（终审 Minor-5）：hash 文件名的 /static/** 给
  * {@code public, max-age=31536000, immutable}；入口 HTML 与 version.json 给
@@ -39,13 +40,13 @@ public class StaticWebConfig implements WebMvcConfigurer {
     private static final String[] ASSET_PREFIXES = {"/static/**"};
 
     /**
-     * dist 根下的具名文件（favicon/logo/平台配置/版本探针）。
+     * dist 根下的具名文件（logo/平台配置/版本探针）。
      * 版本探针的实际产物是 <b>version.json</b>（generate-version-file 产出，App.vue 每 5 分钟
      * 轮询它做新版本提示）——窄名单漏了它会让 jar 部署下探针每 5 分钟吃一个 404 JSON、
      * 新版本提示永不工作（终审 I-1）。
      */
     private static final String[] ROOT_FILES = {
-        "/favicon.ico", "/logo.svg", "/platform-config.json", "/version.json", "/index.html"
+        "/logo.svg", "/platform-config.json", "/version.json", "/index.html"
     };
 
     /** hash 文件名（Vite 产物 /static/js/app-<hash>.js）：内容变 → 名字变，

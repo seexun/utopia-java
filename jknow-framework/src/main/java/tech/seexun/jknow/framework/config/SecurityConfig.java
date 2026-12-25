@@ -156,6 +156,9 @@ public class SecurityConfig
                     // 放行；推送端点自带 requireBearer 推送密钥/404 判定（ApiPushController），
                     // 安全面与源等价；auth/oidc 族继续舍弃不放开
                     .requestMatchers(HttpMethod.GET, "/api/v1/health", "/health").permitAll()
+                    // 系统信息（V0128）：名称与 logo 免登录可读——登录页、浏览器标签页标题
+                    // 在登录前就要用；改动走 PUT /api/v1/admin/branding，仍要鉴权
+                    .requestMatchers(HttpMethod.GET, "/api/v1/branding", "/api/v1/branding/logo").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/sources/*/ingest", "/api/v1/sources/*/statements").permitAll()
                     // 除上面外的所有请求全部需要鉴权认证
                     .anyRequest().authenticated();

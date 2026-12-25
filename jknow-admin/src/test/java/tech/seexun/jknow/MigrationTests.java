@@ -59,8 +59,8 @@ class MigrationTests {
 
     /** V0000 + 99（源拷） + V0100 + V0101 + V0102 + V0103 + V0104 + V0105 + V0106 + V0107 + V0108
      *  + V0109 + V0110 + V0111 + V0112 + V0113 + V0114 + V0115 + V0116 + V0117 + V0118 + V0119
-     *  + V0120 + V0121 + V0122 + V0123 + V0124 + V0125 + V0126 + V0127 */
-    private static final int MIGRATION_COUNT = 128;
+     *  + V0120 + V0121 + V0122 + V0123 + V0124 + V0125 + V0126 + V0127 + V0128 */
+    private static final int MIGRATION_COUNT = 129;
 
     /** V0105 后 2100-2299 区间 27 行（3 M + 8 C + 16 F，见下）+ V0121 的 2 行（C 2204 图谱查询
      *  + F 2191 权限位载体）= 29 */
@@ -68,15 +68,17 @@ class MigrationTests {
 
     /** 31（V0000：20 sys/gen + 11 qrtz）+ 80（V0001-V0099 业务表）+ 1 视图 derivation_premises
      *  - 1（V0101 DROP users）+ 1（V0122 entity_iri_aliases）+ 2（V0123 shacl_violations、kb_shacl_state）
-     *  + 1（V0124 ontology_versions）+ 1（V0127 source_table_rows）；information_schema.tables 含普通视图 */
-    private static final int TABLE_COUNT = 116;
+     *  + 1（V0124 ontology_versions）+ 1（V0127 source_table_rows）+ 1（V0128 site_branding）；
+     *  information_schema.tables 含普通视图 */
+    private static final int TABLE_COUNT = 117;
 
     /** V0000 种子 85 行 + V0100 新增 25 行 + V0103 净变动 -1（删 11：官网 1 + 旧目录/C 8 + 工作空间 F 2；
      *  增 10：新 M 3 + 新 C 7——2120 图谱为保留 UPDATE 不计新增）+ V0105 补回 2（工作空间
      *  perms 载体 F）+ V0109 部署级配置页 4（2300-2303，不在知识区间内）+ V0111 通用上传
      *  权限位载体 F（2310，也不在知识区间内）+ V0121 SPARQL 查询页 2（C 2204 + F 2191）
-     *  = 118；V0116 只改 menu_name，不增不减行 */
-    private static final int MENU_COUNT = 118;
+     *  = 118 + V0128 系统信息页 1（C 118，挂在系统管理下，不在知识区间内）= 119；
+     *  V0116 只改 menu_name，不增不减行 */
+    private static final int MENU_COUNT = 119;
 
     /** V0121 加的权限位（SPARQL 端点）：区间内 knowledge:* F 行里唯一不来自 V0100 原集合的一项。 */
     private static final String SPARQL_PERM = "knowledge:sparql:list";
@@ -121,16 +123,17 @@ class MigrationTests {
     @Order(1)
     void replayFullChainCreatesAllTables() throws SQLException {
         var result = flyway().migrate();
-        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0127 共 128 个迁移");
+        assertEquals(MIGRATION_COUNT, result.migrationsExecuted, "应执行 V0000-V0128 共 129 个迁移");
         assertEquals(TABLE_COUNT, queryInt(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'"
                         + " AND table_name <> 'flyway_schema_history'"),
-                "public schema 应有 116 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名"
-                        + " + 2 SHACL + 1 本体版本 + 1 数据库来源的行状态，不含 flyway_schema_history）");
+                "public schema 应有 117 张表（31 sys/qrtz + 80 业务表 + 1 视图 - 1 已删 users + 1 身份别名"
+                        + " + 2 SHACL + 1 本体版本 + 1 数据库来源的行状态 + 1 系统信息，不含 flyway_schema_history）");
         assertEquals("admin", queryInt2Str("select user_name from sys_user where user_id=1"));
         assertEquals(MENU_COUNT, queryInt("select count(*) from sys_menu"),
-                "sys_menu 应为 118 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
-                        + " + V0109 部署级配置页 4 + V0111 通用上传权限位 1 + V0121 SPARQL 查询页 2）");
+                "sys_menu 应为 119 行（V0000 种子 85 + V0100 菜单 25 + V0103 净变动 -1 + V0105 补回 2"
+                        + " + V0109 部署级配置页 4 + V0111 通用上传权限位 1 + V0121 SPARQL 查询页 2"
+                        + " + V0128 系统信息页 1）");
         assertEquals(3, queryInt("select count(*) from sys_job where invoke_target like 'jknowTask.%'"),
                 "sys_job 3 个任务 invoke_target 应全部为 jknowTask.* 前缀（钉住任务 2 改名联动）");
         // —— V0120 断言：导入记录改名 data_imports、装两类导入（kind / mapping），索引与约束的名跟到位 ——
@@ -551,6 +554,23 @@ class MigrationTests {
                 "select count(*) from sys_role_menu rm"
                         + " where not exists (select 1 from sys_menu m where m.menu_id = rm.menu_id)"),
                 "全表 sys_role_menu 不应存在孤儿行（menu_id 指向已删菜单——V0106 通用清后归零）");
+        // —— V0128 断言：系统信息——单行表带着种好的品牌（名称 = 后端应用名、logo = 原先内置那张的
+        //    图形）；菜单挂在系统管理下、不授任何角色 ——
+        assertEquals(1, queryInt("SELECT count(*) FROM site_branding"),
+                "V0128：site_branding 恒有一行");
+        assertEquals("JKnow", queryInt2Str("SELECT name FROM site_branding"),
+                "V0128：种进去的系统名称是后端应用名");
+        assertEquals("image/svg+xml", queryInt2Str("SELECT media_type FROM site_branding"),
+                "V0128：种进去的 logo 是 SVG");
+        assertEquals(1, queryInt("SELECT count(*) FROM site_branding"
+                        + " WHERE convert_from(logo, 'UTF8') LIKE '<svg%' AND octet_length(logo) > 400"),
+                "V0128：logo 是原先内置那张的图形（<svg 起头）");
+        assertEquals(1, queryInt("select count(*) from sys_menu where menu_id = 118 and parent_id = 1"
+                        + " and menu_type = 'C' and path = 'branding'"
+                        + " and component = 'jknow/knowledge/admin/branding'"),
+                "V0128：系统管理下有「系统信息」页");
+        assertEquals(0, queryInt("select count(*) from sys_role_menu where menu_id = 118"),
+                "V0128：这一页不授任何角色（系统管理本来就只有超级管理员看得见）");
     }
 
     @Test
