@@ -6,6 +6,7 @@ import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import ElementPlus from "element-plus";
 import { RunsPanel } from "@/views/jknow/knowledge/library/runs-panel";
 import type { SyncRun } from "@/api/knowledge/types";
+import { localDateTime } from "@/domain/ui";
 import { S } from "@/i18n";
 
 const { runsMock } = vi.hoisted(() => ({ runsMock: vi.fn() }));
@@ -91,7 +92,7 @@ describe("同步历史面板", () => {
     mountPanel([run({ created_docs: 4, updated_docs: 2 })]);
     await flushPromises();
     expect(lineOf()).toBe(
-      "2026-12-24 06:04" + S.library.runNew(4) + " · " + S.library.runUpdated(2)
+      localDateTime(run().started_at) + S.library.runNew(4) + " · " + S.library.runUpdated(2)
     );
   });
 
@@ -109,7 +110,7 @@ describe("同步历史面板", () => {
     ]);
     await flushPromises();
     expect(lineOf()).toBe(
-      "2026-12-24 06:04" +
+      localDateTime(run().started_at) +
         S.dbSource.createdN(3) +
         " · " +
         S.dbSource.updatedN(2) +

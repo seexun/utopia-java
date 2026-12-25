@@ -661,7 +661,8 @@ function rowSourceIcon(row: SourceDoc): Component | null {
                 v-if="selectedSource.last_sync_at"
                 class="shrink-0 whitespace-nowrap tabular-nums text-ink-2"
               >
-                {{ selectedSource.last_sync_at.slice(0, 16).replace("T", " ") }}
+                <!-- 本地时区：原先直接截 UTC 原文，与文档列表的时间差着时区 -->
+                {{ localDateTime(selectedSource.last_sync_at) }}
               </span>
               <span
                 v-if="

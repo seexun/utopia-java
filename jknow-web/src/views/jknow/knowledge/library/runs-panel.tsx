@@ -2,6 +2,7 @@
 import { computed, defineComponent } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { sourceRuns } from "@/api/knowledge/sources";
+import { localDateTime } from "@/domain/ui";
 import { S } from "@/i18n";
 
 export const RunsPanel = defineComponent({
@@ -54,7 +55,8 @@ export const RunsPanel = defineComponent({
                     }}
                   />
                   <span class="shrink-0 whitespace-nowrap tabular-nums text-ink-2">
-                    {r.started_at.slice(0, 16).replace("T", " ")}
+                    {/* 本地时区：与实体列表的更新时间同一个写法（原先直接截 UTC 原文，差着时区） */}
+                    {localDateTime(r.started_at)}
                   </span>
                   <span class="shrink-0 whitespace-nowrap text-ink-2">
                     {/* 数据库来源（带逐表明细的）同步的是实体：列新增 / 更新 / 失效三笔。

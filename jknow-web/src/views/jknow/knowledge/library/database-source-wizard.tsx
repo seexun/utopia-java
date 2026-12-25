@@ -230,12 +230,31 @@ export const DatabaseSourceWizard = defineComponent({
       return selected.value.filter(n => n !== table && keyColumnsOf(n).length === 1);
     });
 
+    /**
+     * 按主键连接时默认指到哪张表：映射成关系的值域里那几个类的表。其中优先这一列外键指向的那张
+     * （同一个类有好几张表时它最准）；值域里一张都对不上（或接口没给值域）才退到来源里的第一张。
+     */
+    function defaultKeyTarget(table: string, column: string) {
+      const relation = drafts.value[table].chosen[column];
+      const ranges =
+        relation?.kind === "relation"
+          ? (targets.data.value?.targets?.find(
+              t => t.kind === "relation" && t.key === relation.key
+            )?.ranges ?? [])
+          : [];
+      const inRange = keyTargets.value.filter(n =>
+        ranges.includes(drafts.value[n].entity_type ?? "")
+      );
+      const referenced = columnsOf(table).find(c => c.name === column)?.references_table;
+      return inRange.find(n => n === referenced) ?? inRange[0] ?? keyTargets.value[0];
+    }
+
     function changeLink(table: string, column: string, byKey: boolean, targetTable?: string) {
       if (!byKey) {
         patch(table, { link: { ...drafts.value[table].link, [column]: null } });
         return;
       }
-      const target = targetTable ?? keyTargets.value[0];
+      const target = targetTable ?? defaultKeyTarget(table, column);
       if (!target) return;
       patch(table, {
         link: { ...drafts.value[table].link, [column]: { by: "key", table: target, column: keyColumnsOf(target)[0] } }
@@ -517,7 +536,15 @@ export const DatabaseSourceWizard = defineComponent({
                             modelValue={t.table in drafts.value}
                             onChange={(v: boolean) => toggleTable(t.table, v)}
                           />
-                          <span class="min-w-0 truncate font-mono text-ink">{t.table}</span>
+                          <span class="min-w-0 max-w-[62%] shrink-0 truncate font-mono text-ink">
+                            {t.table}
+                          </span>
+                          {/* 建表时写的注释（PostgreSQL、MySQL 读得出）：认表靠它 */}
+                          {t.comment && (
+                            <span class="min-w-0 truncate text-ink-2" data-testid="db-source-table-comment">
+                              {t.comment}
+                            </span>
+                          )}
                           <span class="ml-auto shrink-0 text-ink-2">
                             {S.dbSource.columnsN(t.columns.length)}
                           </span>

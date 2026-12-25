@@ -68,6 +68,7 @@ const col = (name: string, over: Partial<Column> = {}): Column => ({
 });
 const SUPPLIER: TableSourceSchemaTable = {
   table: "public.supplier",
+  comment: null,
   columns: [
     col("id", { type: "integer", primary_key: true }),
     col("name"),
@@ -77,6 +78,7 @@ const SUPPLIER: TableSourceSchemaTable = {
 };
 const GROUP: TableSourceSchemaTable = {
   table: "public.supplier_group",
+  comment: null,
   columns: [
     col("id", { type: "integer", primary_key: true }),
     col("title"),
@@ -85,6 +87,7 @@ const GROUP: TableSourceSchemaTable = {
 };
 const REGION: TableSourceSchemaTable = {
   table: "public.region",
+  comment: null,
   columns: [
     col("code", { primary_key: true }),
     col("title"),
@@ -93,6 +96,7 @@ const REGION: TableSourceSchemaTable = {
 };
 const AUDIT: TableSourceSchemaTable = {
   table: "public.audit_log",
+  comment: null,
   columns: [col("id", { primary_key: true }), col("note")]
 };
 /** PostgreSQL：读得出主键与外键 */
@@ -649,6 +653,73 @@ describe("数据库来源向导：关系列怎么连", () => {
     await click(byId("db-source-pick-public.supplier"));
     expect(chip("public.supplier")).toContain(S.dbSource.incomplete);
     expect(button("db-source-submit").disabled).toBe(true);
+  });
+
+  it("表清单里带出建表时写的注释；没写注释的表只有表名", async () => {
+    m.schema.mockResolvedValue({
+      engine: "mysql",
+      tables: [{ ...GROUP, comment: "供应商分组" }, SUPPLIER]
+    });
+    mountWizard();
+    await flushPromises();
+    await pickDataSource("ds1");
+    await toTables();
+    expect(
+      byId("db-source-table-public.supplier_group")!.querySelector(
+        '[data-testid="db-source-table-comment"]'
+      )!.textContent
+    ).toBe("供应商分组");
+    expect(
+      byId("db-source-table-public.supplier")!.querySelector('[data-testid="db-source-table-comment"]')
+    ).toBeNull();
+  });
+
+  it("按主键连接默认指到关系值域对应的表：这一列外键指向的那张优先，值域里对不上才退到第一张", async () => {
+    // 先勾地区、后勾分组：只看「来源里的第一张」会指到地区
+    const supplier: TableSourceSchemaTable = {
+      ...SUPPLIER,
+      columns: [...SUPPLIER.columns, col("backup_group"), col("any_link")]
+    };
+    m.schema.mockResolvedValue({ engine: "postgresql", tables: [supplier, GROUP, REGION] });
+    m.ontology.mockImplementation(async (_kb: string, entityType?: string) => {
+      if (entityType !== "supplier") {
+        return entityType
+          ? { entity_types: ENTITY_TYPES, targets: TARGETS[entityType] }
+          : { entity_types: ENTITY_TYPES };
+      }
+      return {
+        entity_types: ENTITY_TYPES,
+        targets: [
+          { kind: "relation", key: "in_group", label: "group_id", ranges: ["supplier_group", "region"] },
+          { kind: "relation", key: "fallback_group", label: null, ranges: ["supplier_group"] },
+          { kind: "relation", key: "any_link", label: null, ranges: ["nowhere"] }
+        ]
+      };
+    });
+    mountWizard();
+    await flushPromises();
+    await pickDataSource("ds1");
+    await toTables();
+    await check("public.supplier", true);
+    await check("public.region", true);
+    await check("public.supplier_group", true);
+    await toMapping();
+
+    // group_id 的外键指着分组表：值域里地区也行，还是指到外键指的那张
+    await choose("db-source-link-group_id", "key");
+    expect(select("db-source-link-table-group_id")!.props("modelValue")).toBe("public.supplier_group");
+
+    // 没有外键的列：按值域挑，不指到排在前面的地区
+    await choose("table-import-target-backup_group", "relation:fallback_group");
+    await choose("db-source-link-backup_group", "key");
+    expect(select("db-source-link-table-backup_group")!.props("modelValue")).toBe(
+      "public.supplier_group"
+    );
+
+    // 值域里一张都对不上：才退到来源里的第一张
+    await choose("table-import-target-any_link", "relation:any_link");
+    await choose("db-source-link-any_link", "key");
+    expect(select("db-source-link-table-any_link")!.props("modelValue")).toBe("public.region");
   });
 
   it("读不出主键的引擎：按主键连用的是目标表在向导里选定的那一列", async () => {

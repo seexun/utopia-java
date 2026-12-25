@@ -21,7 +21,7 @@ export interface TableSourceOption {
   mounted: boolean;
 }
 
-/** 一个数据源的表与列。表名是 schema.table；只有 PostgreSQL、MySQL 带得出主键与外键 */
+/** 一个数据源的表与列。表名是 schema.table；只有 PostgreSQL、MySQL 带得出主键、外键与表注释 */
 export const tableSourceSchema = (kbId: string, dataSourceId: string) =>
   http.request<{ engine: string; tables: TableSourceSchemaTable[] }>(
     `/v1/kbs/${kbId}/database-sources/schema`,
@@ -30,6 +30,8 @@ export const tableSourceSchema = (kbId: string, dataSourceId: string) =>
 
 export interface TableSourceSchemaTable {
   table: string;
+  /** 建表时写的注释；没写、或引擎读不出（PostgreSQL、MySQL 之外）是 null */
+  comment: string | null;
   columns: {
     name: string;
     type: string;
@@ -43,7 +45,13 @@ export interface TableSourceSchemaTable {
 export const tableSourceOntology = (kbId: string, entityType?: string) =>
   http.request<{
     entity_types: { key: string; label: string }[];
-    targets?: { kind: "attribute" | "relation"; key: string; label: string | null }[];
+    /** 关系带值域（类的 key，含下级）：按主键连接时默认指到映射成这些类的表上 */
+    targets?: {
+      kind: "attribute" | "relation";
+      key: string;
+      label: string | null;
+      ranges?: string[];
+    }[];
   }>(`/v1/kbs/${kbId}/database-sources/ontology`, {
     params: entityType ? { entity_type: entityType } : {}
   });
