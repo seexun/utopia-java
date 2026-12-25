@@ -152,7 +152,10 @@ public class TableSourceService {
         return out;
     }
 
-    /** 一个数据源的表与列，按表归拢。表名是 {@code schema.table}，列保持读出来的顺序。 */
+    /**
+     * 一个数据源的表与列，按表归拢。表名是 {@code schema.table}，列保持读出来的顺序。
+     * 表的注释跟着表走（PostgreSQL、MySQL 读得出，别的引擎是 null）。
+     */
     public ObjectNode schema(KbRow kb, UserRow user, UUID dataSourceId) {
         requireAccessible(kb, user, dataSourceId);
         Schema schema = readSchema(dataSourceId);
@@ -170,14 +173,66 @@ public class TableSourceService {
             n.put("references_table", c.referencesTable());
             columns.add(n);
         }
+        Map<String, String> comments = tableComments(dataSourceId, schema.engine(), tables.keySet());
         ArrayNode arr = out.putArray("tables");
         tables.forEach((table, columns) -> {
             ObjectNode t = arr.addObject();
             t.put("table", table);
+            t.put("comment", comments.get(table));
             ArrayNode cols = t.putArray("columns");
             columns.forEach(cols::add);
         });
         return out;
+    }
+
+    /**
+     * 各表的注释，没写注释的表不在结果里。查询通道一次最多回一页（{@link TableSourceSql#PAGE} 行）：
+     * 表多的数据源分几批问，后几批的注释不丢。
+     */
+    private Map<String, String> tableComments(UUID dataSourceId, String engine, Set<String> tableKeys) {
+        boolean mysql = "mysql".equals(engine);
+        if (!mysql && !"postgres".equals(engine)) {
+            return Map.of();
+        }
+        List<String> keys = new ArrayList<>();
+        for (String key : tableKeys) {
+            if (key.indexOf('.') > 0) {
+                keys.add(key);
+            }
+        }
+        Map<String, String> out = new HashMap<>();
+        for (int from = 0; from < keys.size(); from += TableSourceSql.PAGE) {
+            List<String> where = new ArrayList<>();
+            for (String key : keys.subList(from, Math.min(from + TableSourceSql.PAGE, keys.size()))) {
+                int dot = key.indexOf('.');
+                String schema = literal(key.substring(0, dot));
+                String table = literal(key.substring(dot + 1));
+                where.add("(" + (mysql ? "table_schema = " : "n.nspname = ") + schema
+                        + " AND " + (mysql ? "table_name = " : "c.relname = ") + table + ")");
+            }
+            String sql = mysql
+                    ? "SELECT CAST(table_schema AS CHAR) AS t_schema, CAST(table_name AS CHAR) AS t_name, "
+                            + "CAST(table_comment AS CHAR) AS t_comment, CAST(table_type AS CHAR) AS t_type "
+                            + "FROM information_schema.tables WHERE " + String.join(" OR ", where)
+                    : "SELECT n.nspname AS t_schema, c.relname AS t_name, "
+                            + "obj_description(c.oid, 'pg_class') AS t_comment, 'BASE TABLE' AS t_type "
+                            + "FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                            + "WHERE c.relkind IN ('r', 'v', 'm', 'p') AND " + String.join(" OR ", where);
+            for (ObjectNode row : readRows(dataSourceId, sql)) {
+                String comment = row.path("t_comment").isTextual()
+                        ? row.path("t_comment").textValue().trim() : "";
+                // MySQL 给视图的 table_comment 固定写 VIEW，不是谁写的注释
+                boolean placeholder = "VIEW".equals(row.path("t_type").asText()) && "VIEW".equals(comment);
+                if (!comment.isEmpty() && !placeholder) {
+                    out.put(row.path("t_schema").asText() + "." + row.path("t_name").asText(), comment);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String literal(String s) {
+        return "'" + s.replace("'", "''") + "'";
     }
 
     /**
@@ -194,10 +249,39 @@ public class TableSourceService {
                     t.put("label", rs.getString("label"));
                 }, kbId);
         if (entityType != null && !entityType.isBlank()) {
-            out.set("targets", TableImportService.targets(jdbc, kbId,
-                    ImportOntology.load(jdbc, kbId), entityType));
+            ImportOntology.Snapshot onto = ImportOntology.load(jdbc, kbId);
+            ArrayNode targets = TableImportService.targets(jdbc, kbId, onto, entityType);
+            // 关系的值域（含下级类）写成类的 key：向导给「按主键连接」挑默认的目标表时用——
+            // 值域是哪个类，就指到映射成那个类的表上，而不是来源里的第一张表
+            for (JsonNode t : targets) {
+                if (!"relation".equals(t.path("kind").asText())) {
+                    continue;
+                }
+                ImportOntology.Prop p = onto.propsByKey().get(t.path("key").asText());
+                ArrayNode ranges = ((ObjectNode) t).putArray("ranges");
+                if (p != null) {
+                    for (UUID range : p.ranges()) {
+                        for (UUID id : onto.family(range)) {
+                            String key = classKey(onto, id);
+                            if (key != null) {
+                                ranges.add(key);
+                            }
+                        }
+                    }
+                }
+            }
+            out.set("targets", targets);
         }
         return out;
+    }
+
+    private static String classKey(ImportOntology.Snapshot onto, UUID id) {
+        for (ImportOntology.Clazz c : onto.classesByKey().values()) {
+            if (c.id().equals(id)) {
+                return c.key();
+            }
+        }
+        return null;
     }
 
     /**
