@@ -67,12 +67,18 @@ const getLogoTextColor = computed(() => {
   height: 54px;
   line-height: 54px;
   background: v-bind(getLogoBackground);
-  text-align: center;
   overflow: hidden;
 
   & .sidebar-logo-link {
+    // 左对齐（2026-12-25 用户要求与下面的菜单对齐）：logo 的左缘落在菜单图标的左缘上。
+    // 菜单项是 margin 8px + padding-left 20px（sidebar.scss 一级分档的两处规则），合计 28px。
+    // 这条链接是 inline-block、overflow hidden（sidebar.scss 给侧栏里所有 a 的规则，带 id
+    // 权重改不回来），所以对齐靠内边距，排法仍是行内 + vertical-align
+    box-sizing: border-box;
     height: 100%;
-    width: 100%;
+    padding-left: 28px;
+    text-align: left;
+    white-space: nowrap;
 
     & .sidebar-logo {
       width: 32px;
@@ -82,8 +88,14 @@ const getLogoTextColor = computed(() => {
     }
 
     & .sidebar-title {
+      // 系统名称最长 40 个字符，侧栏只有 240px：放不下时省略，与菜单项同一处理。
+      // 可用宽度要扣掉前面的 logo（32）和间距（12）
       display: inline-block;
+      max-width: calc(100% - 44px);
       margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       color: v-bind(getLogoTextColor);
       font-weight: 600;
       line-height: 54px;
@@ -93,7 +105,13 @@ const getLogoTextColor = computed(() => {
     }
   }
 
+  // 折叠成窄条时只放 logo：居中
   &.collapse {
+    .sidebar-logo-link {
+      padding-left: 0;
+      text-align: center;
+    }
+
     .sidebar-logo {
       margin-right: 0px;
     }
