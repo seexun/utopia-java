@@ -5,12 +5,13 @@
 import { ref } from "vue";
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
+import { appName } from "@/store/knowledge/modules/branding";
 import ConfigPage from "./config-page.vue";
 import ModelsTab from "./models-tab.vue";
 
 defineOptions({ name: "ConfigModels" });
 
-usePageTitle(S.app.name, S.settings.tabModels as string);
+usePageTitle(appName, S.settings.tabModels as string);
 
 const tab = ref<InstanceType<typeof ModelsTab>>();
 </script>

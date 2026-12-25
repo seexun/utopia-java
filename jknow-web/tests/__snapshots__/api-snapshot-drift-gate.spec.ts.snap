@@ -2,6 +2,7 @@
 
 exports[`API 快照漂移闸：domain/api.ts ⊆ src/api > 两侧端点都在百级规模（提取器失灵即炸） 1`] = `
 [
+  "GET /v1/branding",
   "GET /v1/kbs/:v/database-sources/:v/entities",
   "GET /v1/kbs/:v/database-sources/ontology",
   "GET /v1/kbs/:v/database-sources/options",
@@ -27,5 +28,6 @@ exports[`API 快照漂移闸：domain/api.ts ⊆ src/api > 两侧端点都在百
   "POST /v1/kbs/:v/shacl/validate",
   "POST /v1/kbs/:v/sparql",
   "POST /v1/workspaces/:v/settings/:v/test",
+  "PUT /v1/admin/branding",
 ]
 `;

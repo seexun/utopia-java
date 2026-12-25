@@ -3,12 +3,13 @@
 <script setup lang="ts">
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
+import { appName } from "@/store/knowledge/modules/branding";
 import ConfigPage from "./config-page.vue";
 import SsoTab from "./sso-tab.vue";
 
 defineOptions({ name: "ConfigSso" });
 
-usePageTitle(S.app.name, S.settings.tabSso as string);
+usePageTitle(appName, S.settings.tabSso as string);
 </script>
 
 <template>

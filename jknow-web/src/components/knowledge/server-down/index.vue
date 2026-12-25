@@ -4,12 +4,13 @@
 <script setup lang="ts">
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
+import { appName } from "@/store/knowledge/modules/branding";
 import Wordmark from "@/components/knowledge/wordmark/index.vue";
 import RefreshCwIcon from "~icons/lucide/refresh-cw";
 
 const reportUrl = `${S.login.githubUrl}/issues`;
 
-usePageTitle(S.app.name, "Punishment 500");
+usePageTitle(appName, "Punishment 500");
 
 function reload() {
   window.location.reload();

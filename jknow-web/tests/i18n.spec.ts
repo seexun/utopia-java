@@ -40,7 +40,6 @@ describe("i18n 词典：结构同构（en 定结构，zh 补齐）", () => {
       "account",
       "alerts",
       "err",
-      "app",
       "legal",
       "settings",
       "search",

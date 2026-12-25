@@ -6,12 +6,13 @@ import { ref } from "vue";
 import { Icon } from "@iconify/vue/dist/offline";
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
+import { appName } from "@/store/knowledge/modules/branding";
 import ConfigPage from "./config-page.vue";
 import DataSourcesTab from "./datasources-tab.vue";
 
 defineOptions({ name: "ConfigDatasources" });
 
-usePageTitle(S.app.name, S.settings.datasources.tab as string);
+usePageTitle(appName, S.settings.datasources.tab as string);
 
 const tab = ref<InstanceType<typeof DataSourcesTab>>();
 </script>

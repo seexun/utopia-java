@@ -3,12 +3,13 @@
 <script setup lang="ts">
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
+import { appName } from "@/store/knowledge/modules/branding";
 import ConfigPage from "./config-page.vue";
 import DeploymentTab from "./deployment-tab.vue";
 
 defineOptions({ name: "ConfigDeployment" });
 
-usePageTitle(S.app.name, S.settings.tabDeployment as string);
+usePageTitle(appName, S.settings.tabDeployment as string);
 </script>
 
 <template>

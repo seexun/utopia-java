@@ -14,6 +14,7 @@ import { Icon } from "@iconify/vue/dist/offline";
 import { me as meApi } from "@/api/knowledge/auth";
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
+import { appName } from "@/store/knowledge/modules/branding";
 
 defineOptions({ name: "AccountShell" });
 
@@ -23,7 +24,7 @@ const onAdmin = computed(() => route.path === "/admin");
 const me = useQuery({ queryKey: ["me"], queryFn: meApi });
 
 // 标题跟随当前页：`Utopia | 账户`（品牌在前，与主壳同口径）
-usePageTitle(S.app.name, S.account.titleTag as string);
+usePageTitle(appName, S.account.titleTag as string);
 </script>
 
 <template>

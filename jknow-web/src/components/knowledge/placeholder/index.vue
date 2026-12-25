@@ -3,19 +3,21 @@
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { S } from "@/i18n";
+import { useBrandingStoreHook } from "@/store/knowledge/modules/branding";
 
 defineOptions({
   name: "UtopiaPlaceholder"
 });
 
 const route = useRoute();
+const branding = useBrandingStoreHook();
 const title = computed(() => (route.meta?.title as string) ?? "");
 </script>
 
 <template>
   <div class="placeholder">
     <div class="panel">
-      <h2 class="title">{{ title || S.app.name }}</h2>
+      <h2 class="title">{{ title || branding.name }}</h2>
       <p class="hint">{{ S.nav.loading }}</p>
     </div>
   </div>

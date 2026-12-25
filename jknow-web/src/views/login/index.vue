@@ -7,8 +7,8 @@
 <template>
   <div class="login-viewport" data-testid="login-page">
     <header class="brand" data-testid="login-brand">
-      <img :src="logo" class="brand-logo" alt="" />
-      <span class="brand-name">{{ S.app.name }}</span>
+      <img :src="branding.logo" class="brand-logo" alt="" />
+      <span class="brand-name">{{ branding.name }}</span>
     </header>
 
     <div class="values" data-testid="login-values">
@@ -91,9 +91,10 @@ import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from "@/store/modules/user"
 import type { LoginForm } from "@/types/api/login"
 import { S } from "@/i18n"
-import logo from "@/assets/logo/logo.svg"
+import { useBrandingStoreHook } from "@/store/knowledge/modules/branding"
 import { LoginGraph } from "./login-graph"
 
+const branding = useBrandingStoreHook()
 const userStore = useUserStore()
 const route = useRoute()
 const router = useRouter()

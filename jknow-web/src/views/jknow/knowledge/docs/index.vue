@@ -18,6 +18,7 @@ import { me as meApi } from "@/api/knowledge/auth";
 import { health } from "@/api/knowledge/admin";
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
+import { appName, useBrandingStoreHook } from "@/store/knowledge/modules/branding";
 import { UMarkdown } from "@/views/jknow/knowledge/chat/markdown";
 import UserMenu from "@/components/knowledge/user-menu/index.vue";
 /* 重造新增 import（polish-harden）：页头件（七页现形态） */
@@ -29,6 +30,7 @@ defineOptions({ name: "UtopiaDocs" });
 
 const route = useRoute();
 const router = useRouter();
+const branding = useBrandingStoreHook();
 
 const doc = computed(() =>
   docBySlug(typeof route.params.slug === "string" ? route.params.slug : "")
@@ -36,8 +38,9 @@ const doc = computed(() =>
 const toc = computed(() => tocOf(doc.value.body));
 const results = computed(() => searchDocs(q.value));
 
-// 标题：`Utopia | {文章名}`——Charter 是门脸字标，标题直接给文章（旧仓同口径）
-usePageTitle(S.app.name, doc.value.title);
+// 标题：`{系统名称} | {文章名}`——名称是门脸字标，标题直接给文章（旧仓同口径）；
+// 名称来自站点品牌（系统管理 → 系统信息里改）
+usePageTitle(appName, doc.value.title);
 
 // 公开页也感知登录态：已登录给用户菜单，未登录给 Sign in（旧仓同口径；
 // me 自带 skipGlobal401——公开页 401 不触发全局硬跳）
@@ -137,9 +140,9 @@ const isMac = navigator.platform.toUpperCase().includes("MAC");
       <RouterLink
         to="/graph"
         class="docs-brand"
-        :title="S.docs.backTitle as string"
+        :title="S.docs.backTitle(branding.name)"
       >
-        {{ S.docs.brand }}
+        {{ branding.name }}
       </RouterLink>
 
       <!-- 居中搜索：检索打包在本地的全部文档；宽度对齐正文栏（旧仓同值） -->

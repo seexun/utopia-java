@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, watch } from 'vue'
 
 // 服务端状态层（源仓 main.ts 的 QueryClientProvider 对等物）：vue-query 承担
 // react-query 的职责——切库与 KB 事件流的失效面都打在它的 queryClient 上。
@@ -65,6 +65,10 @@ import elementIcons from '@/components/SvgIcon/svgicon'
 
 import './permission' // permission control
 
+// 站点品牌（系统名称与 logo）：登录页、浏览器标签页标题在登录前就要用
+import { appName, useBrandingStoreHook } from '@/store/knowledge/modules/branding'
+import { useDynamicTitle } from '@/utils/dynamicTitle'
+
 import { useDict } from '@/utils/dict'
 import { getConfigKey } from "@/api/system/config"
 import { parseTime, resetForm, addDateRange, handleTree, selectDictLabel, selectDictLabels } from '@/utils/ruoyi'
@@ -108,6 +112,10 @@ app.component('Editor', Editor)
 
 app.use(router)
 app.use(store)
+// 一启动就取站点品牌。不挡挂载——取不到就先不显示品牌，后端不可达由壳的探活那一层报；
+// 取到之后标签页标题按新名称重写一次（路由守卫那一下可能在它之前就跑过了）
+useBrandingStoreHook().load().catch(() => undefined)
+watch(appName, () => useDynamicTitle())
 // 知识页面族的服务端状态层（views 里不带显式 client 的 useQuery 走它）
 app.use(VueQueryPlugin, { queryClient })
 app.use(plugins)

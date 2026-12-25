@@ -1,4 +1,4 @@
-/* 登录页左下的图谱纹样：把登录图标（src/assets/logo/logo.svg）那张「中心枢纽 + 卫星节点 + 连线」
+/* 登录页左下的图谱纹样：把默认登录图标（V0128 起种在 site_branding 表里）那张「中心枢纽 + 卫星节点 + 连线」
    放大成一条横向网络。数据是写死的字面量（login-graph-data.ts），这里只画——内联 SVG，
    不加载任何图形库。颜色与动效的样式在 index.vue 里（页面级变量，深浅色各一套）。 */
 import { defineComponent } from "vue";

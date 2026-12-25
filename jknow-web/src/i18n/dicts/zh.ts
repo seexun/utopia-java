@@ -5,15 +5,17 @@
 // 抽取 / 摄入 / 来源 / 文本块 / 图谱 / 审核 / 冲突 / 合并 / 置信度 / 时态 /
 // 函数性 / 提示词 / 三元组。审核页专属基准见 docs/design/review-glossary.md。
 //
-// **不译的东西**：品牌字标（Utopia / Persona / Charter）、标识符（key、IRI）、
-// 产品名（DeepSeek、Ollama…）、URL。字标不译是因为它们是标记不是词。
+// **不译的东西**：标识符（key、IRI）、产品名（DeepSeek、Ollama…）、URL。系统名称不在这里——
+// 它是站点品牌（系统管理 → 系统信息里改，存库），不是文案。
 import type { Strings } from "./en";
 
 export const zh: Strings = {
-  app: {
-    name: "Utopia",
-  },
   err: {
+    // 系统信息（名称与 logo）：上传与改名的 422
+    branding_name_invalid: "系统名称需要 1–40 个字符，且不能换行。",
+    branding_logo_too_large: "Logo 不能超过 200 KB。",
+    branding_logo_type: "Logo 只支持 SVG 或 PNG 图片。",
+    branding_logo_unsafe: "这张 SVG 里含有脚本、外链或动画，不能用作 Logo。",
     // 5xx 的统一口径：服务端原文（"Internal server error" 之类）对人没有信息量
     server_internal: "服务器内部错误，请稍后重试或联系管理员。",
     bad_email: "这看起来不像一个邮箱地址。",
@@ -232,8 +234,7 @@ export const zh: Strings = {
     }
   },
   docs: {
-    brand: "Utopia Charter",
-    backTitle: "返回 Utopia",
+    backTitle: (name: string) => `返回 ${name}`,
     searchPlaceholder: "搜索文档…",
     noResults: "没有匹配。"
   },
@@ -1071,10 +1072,17 @@ export const zh: Strings = {
     tabMembers: "用户",
     tabDeployment: "部署",
     tabSso: "单点登录",
+    tabBranding: "系统信息",
     newUser: "创建用户",
     initialPassword: "初始密码",
     createUserBtn: "创建",
     searchUsers: "按名称或邮箱筛选…",
+    branding: {
+      name: "系统名称",
+      logo: "Logo",
+      chooseImage: "选择图片",
+      save: "保存"
+    },
     deployment: {
       workers: "后台工作线程",
       workersApply: "应用",

@@ -2,20 +2,20 @@
   <div class="sidebar-logo-container" :class="{ 'collapse': collapse }">
     <transition name="sidebarLogoFade">
       <router-link v-if="collapse" key="collapse" class="sidebar-logo-link" to="/">
-        <img v-if="logo" :src="logo" class="sidebar-logo" />
-        <h1 v-else class="sidebar-title">{{ title }}</h1>
+        <img v-if="branding.logo" :src="branding.logo" class="sidebar-logo" />
+        <h1 v-else class="sidebar-title">{{ branding.name }}</h1>
       </router-link>
       <router-link v-else key="expand" class="sidebar-logo-link" to="/">
-        <img v-if="logo" :src="logo" class="sidebar-logo" />
-        <h1 class="sidebar-title">{{ title }}</h1>
+        <img v-if="branding.logo" :src="branding.logo" class="sidebar-logo" />
+        <h1 class="sidebar-title">{{ branding.name }}</h1>
       </router-link>
     </transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import logo from '@/assets/logo/logo.svg'
 import useSettingsStore from '@/store/modules/settings'
+import { useBrandingStoreHook } from '@/store/knowledge/modules/branding'
 import variables from '@/assets/styles/variables.module.scss'
 
 defineProps({
@@ -25,7 +25,7 @@ defineProps({
   }
 })
 
-const title = import.meta.env.VITE_APP_TITLE
+const branding = useBrandingStoreHook()
 const settingsStore = useSettingsStore()
 const sideTheme = computed(() => settingsStore.sideTheme)
 

@@ -67,9 +67,10 @@ import { ElMessageBox } from "element-plus"
 import { register } from "@/api/login"
 import defaultSettings from '@/settings'
 import { usePasswordRule } from "@/utils/passwordRule"
+import { appName } from "@/store/knowledge/modules/branding"
 import type { RegisterForm } from '@/types/api/login'
 
-const title = import.meta.env.VITE_APP_TITLE
+const title = appName
 const footerContent = defaultSettings.footerContent
 const router = useRouter()
 const { proxy } = getCurrentInstance()

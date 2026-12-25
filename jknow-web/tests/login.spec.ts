@@ -1,5 +1,5 @@
-/* 登录页（views/login）：品牌区与文案全部来自词典、必填校验、记住密码的 cookie、登录后的去向、
-   cookie 回填、登录中 / 失败时按钮的状态；以及图谱纹样数据的不变量。
+/* 登录页（views/login）：品牌区来自站点品牌（系统名称与 logo 存库，V0128），其余文案来自词典；
+   必填校验、记住密码的 cookie、登录后的去向、cookie 回填、登录中 / 失败时按钮的状态；以及图谱纹样数据的不变量。
    登录接口与 RSA 加解密打桩（这里测的是页面怎么用它们，不是它们自己）。
    表单校验也打桩：vitest 外置加载 element-plus，async-validator 的默认导入在 Node 里不是构造函数，
    Element Plus 的校验在 jsdom 下会静默失效（真机走查钉着真实行为：空表单出两条必填提示、不发请求）。 */
@@ -12,7 +12,7 @@ import ElementPlus from "element-plus";
 import Cookies from "js-cookie";
 import LoginPage from "@/views/login/index.vue";
 import { S } from "@/i18n";
-import logo from "@/assets/logo/logo.svg";
+import { useBrandingStoreHook } from "@/store/knowledge/modules/branding";
 import {
   GRAPH_EDGES,
   GRAPH_HEIGHT,
@@ -111,11 +111,12 @@ describe("登录页", () => {
     expect(mounted!.text()).not.toMatch(/RuoYi|Copyright/);
   });
 
-  it("品牌区：图标、产品名、标语两行、要点行、英文小字行；右上三组要点", async () => {
+  it("品牌区：图标与系统名称取自站点品牌；标语两行、要点行、英文小字行；右上三组要点", async () => {
+    useBrandingStoreHook().set({ name: "智造知识库", logo: "/api/v1/branding/logo?v=7" });
     await mountLogin();
     const brand = byId("login-brand");
-    expect(brand.find("img").attributes("src")).toBe(logo);
-    expect(brand.find(".brand-name").text()).toBe(S.app.name);
+    expect(brand.find("img").attributes("src")).toBe("/api/v1/branding/logo?v=7");
+    expect(brand.find(".brand-name").text()).toBe("智造知识库");
     const slogan = byId("login-slogan");
     expect(slogan.findAll(".line").map(l => l.text())).toEqual([S.login.sloganLine1, S.login.sloganLine2]);
     expect(slogan.find(".tags").text()).toBe(S.login.sloganTags);

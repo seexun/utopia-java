@@ -3,12 +3,15 @@
 //
 // 加新文案时先加在这里，再补其余语言包——顺序反了会得到一个类型错误，那正是本意。
 export const en = {
-  app: {
-    name: "Utopia",
-  },
   /** 服务端校验错误的措辞。key = 服务端给的 code；缺一条就退回英文原句，不会崩。
       契约守卫（调错接口才碰得到）刻意不在这里——它们的读者是开发者 */
   err: {
+    // 系统信息（名称与 logo）：上传与改名的 422
+    branding_name_invalid: "The system name must be 1 to 40 characters on one line.",
+    branding_logo_too_large: "The logo must be at most 200 KB.",
+    branding_logo_type: "The logo must be an SVG or PNG image.",
+    branding_logo_unsafe:
+      "This SVG contains scripts, external links or animation, so it cannot be used as a logo.",
     // 5xx 的统一口径：服务端原文（"Internal server error" 之类）对人没有信息量
     server_internal:
       "Internal server error. Please try again later or contact the administrator.",
@@ -266,9 +269,7 @@ export const en = {
     } as Record<string, string>
   },
   docs: {
-    /* 文档区字标：Charter——理想之城的立城宪章，与主字标同字体同字号 */
-    brand: "Utopia Charter",
-    backTitle: "Back to Utopia",
+    backTitle: (name: string) => `Back to ${name}`,
     searchPlaceholder: "Search the docs…",
     noResults: "No matches."
   },
@@ -1183,10 +1184,17 @@ export const en = {
     tabMembers: "Users",
     tabDeployment: "Deployment",
     tabSso: "Single sign-on",
+    tabBranding: "Site info",
     newUser: "Create user",
     initialPassword: "Initial password",
     createUserBtn: "Create",
     searchUsers: "Filter by name or email…",
+    branding: {
+      name: "System name",
+      logo: "Logo",
+      chooseImage: "Choose image",
+      save: "Save"
+    },
     deployment: {
       workers: "Background workers",
       workersApply: "Apply",

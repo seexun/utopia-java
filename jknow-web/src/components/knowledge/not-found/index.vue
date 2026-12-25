@@ -3,10 +3,11 @@
 <script setup lang="ts">
 import { S } from "@/i18n";
 import { usePageTitle } from "@/composables/usePageTitle";
+import { appName } from "@/store/knowledge/modules/branding";
 import Wordmark from "@/components/knowledge/wordmark/index.vue";
 import HomeIcon from "~icons/lucide/home";
 
-usePageTitle(S.app.name, "Punishment 404");
+usePageTitle(appName, "Punishment 404");
 
 // 回首页 = 回 "/"（重定向到 /graph——旧路径接管页解析出库再跳）
 function goHome() {
